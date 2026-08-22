@@ -1,0 +1,87 @@
+-- allium: 3
+-- combat.allium
+--
+-- Scope: Defense calculation, attack resolution, graves
+-- Includes: Defense number, attack rules, unit death
+-- Excludes: AI targeting decisions, animation
+
+use "./hex-grid.allium" as grid
+use "./units.allium" as units
+use "./provinces.allium" as prov
+
+config {
+    defense_town: Integer = 1
+    defense_tower: Integer = 2
+    defense_strong_tower: Integer = 3
+    knight_always_wins: Boolean = true      -- Generic ruleset: strength 4 always succeeds
+}
+
+-- Defense of a hex is the maximum of:
+-- 1. The strength of any unit on the hex
+-- 2. The defense value of any building on the hex (town=1, tower=2, strong_tower=3)
+-- 3. The strength of any unit on adjacent friendly hexes
+-- 4. The defense value of any building on adjacent friendly hexes
+--
+-- This means towers and units "project" defense to their neighbours.
+
+value DefenseNumber {
+    hex: grid/Hex
+    value: Integer
+
+    -- Own hex defense
+    let own_building_defense =
+        if hex.object_inside = town: config.defense_town
+        else if hex.object_inside = tower: config.defense_tower
+        else if hex.object_inside = strong_tower: config.defense_strong_tower
+        else: 0
+
+    let own_unit_defense =
+        if hex.unit != null: hex.unit.strength
+        else: 0
+
+    -- Adjacent friendly defense
+    let adjacent_defense = max(
+        hex.friendly_neighbours,
+        n => max(building_defense(n), unit_defense(n))
+    )
+
+    value: max(own_building_defense, own_unit_defense, adjacent_defense)
+}
+
+-- Attack succeeds if:
+-- 1. Attacker strength > defender's defense number, OR
+-- 2. Attacker is a Knight (strength 4) — always wins in Generic ruleset
+rule UnitAttacks {
+    when: UnitMovesToHex(unit, target_hex)
+    requires: target_hex.fraction != unit.fraction
+    requires: target_hex.active
+
+    let defense = DefenseNumber(target_hex).value
+
+    requires:
+        unit.strength > defense
+        or (config.knight_always_wins and unit.strength = 4)
+
+    -- Defender dies, becomes a grave
+    if target_hex.unit != null:
+        ensures: not exists target_hex.unit
+    ensures: target_hex.object_inside = grave
+
+    -- Hex changes ownership — triggers province split/merge
+    ensures: HexConquered(target_hex, unit.fraction)
+
+    -- Attacker moves to conquered hex
+    ensures: unit.current_hex = target_hex
+    ensures: unit.ready_to_move = false
+}
+
+-- When computing defense for attack purposes, the attacking unit
+-- should be excluded from adjacent defense calculations.
+-- (A unit cannot defend against its own attack from its current position.)
+-- When implementing DefenseNumber for attack validation,
+-- pass the attacking unit as an exclusion parameter.
+-- Adjacent hexes that contain the attacking unit should not
+-- contribute their defense value.
+
+deferred building_defense  -- maps object_inside to defense value
+deferred unit_defense      -- returns unit strength or 0

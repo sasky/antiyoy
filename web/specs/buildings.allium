@@ -1,0 +1,86 @@
+-- allium: 3
+-- buildings.allium
+--
+-- Scope: Tower, Strong Tower, Farm — placement rules, costs, defense values
+-- Includes: Building placement, farm adjacency rules, cost escalation
+-- Excludes: Capital placement (see provinces.allium), rendering
+
+use "./hex-grid.allium" as grid
+use "./provinces.allium" as prov
+
+config {
+    price_tower: Integer = 15
+    price_strong_tower: Integer = 35
+    price_farm: Integer = 12                -- base cost, increases with count
+    price_tree: Integer = 10                -- planting a tree
+    farm_cost_increment: Integer = 2        -- each existing farm adds 2 to next farm cost
+}
+
+-- Tower: defensive structure, projects defense to adjacent hexes.
+-- Can be built on any friendly hex without a building or unit.
+rule BuildTower {
+    when: BuildTower(province, hex)
+
+    requires: hex.fraction = province.fraction
+    requires: hex in province.hexes
+    requires: hex.is_free
+    requires: province.money >= config.price_tower
+
+    ensures: hex.object_inside = tower
+    ensures: province.money = province.money - config.price_tower
+}
+
+-- Strong Tower: upgraded defensive structure.
+-- Can be built on any friendly hex without a building or unit.
+rule BuildStrongTower {
+    when: BuildStrongTower(province, hex)
+
+    requires: hex.fraction = province.fraction
+    requires: hex in province.hexes
+    requires: hex.is_free
+    requires: province.money >= config.price_strong_tower
+
+    ensures: hex.object_inside = strong_tower
+    ensures: province.money = province.money - config.price_strong_tower
+}
+
+-- Farm: income building. Must be adjacent to capital (town) or another farm.
+-- Cost escalates: base 12, +2 per existing farm in the province.
+rule BuildFarm {
+    when: BuildFarm(province, hex)
+
+    requires: hex.fraction = province.fraction
+    requires: hex in province.hexes
+    requires: hex.is_free
+
+    -- Farm adjacency: must be next to a town or another farm
+    requires: hex.adjacent.any(n =>
+        n.fraction = province.fraction
+        and n.object_inside in {town, farm}
+    )
+
+    let existing_farms = province.hexes.count(h => h.object_inside = farm)
+    let cost = config.price_farm + existing_farms * config.farm_cost_increment
+
+    requires: province.money >= cost
+    ensures: hex.object_inside = farm
+    ensures: province.money = province.money - cost
+}
+
+-- Plant tree: player can manually plant a tree on a friendly hex.
+rule PlantTree {
+    when: PlantTree(province, hex)
+
+    requires: hex.fraction = province.fraction
+    requires: hex in province.hexes
+    requires: hex.is_free
+    requires: province.money >= config.price_tree
+
+    -- Tree type depends on water adjacency
+    if hex.is_near_water:
+        ensures: hex.object_inside = palm
+    else:
+        ensures: hex.object_inside = pine
+
+    ensures: province.money = province.money - config.price_tree
+}

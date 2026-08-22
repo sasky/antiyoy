@@ -1,0 +1,110 @@
+-- allium: 3
+-- economy.allium
+--
+-- Scope: Per-province income, upkeep, bankruptcy, starvation
+-- Includes: Income calculation, tax calculation, tree-cut reward, bankruptcy
+-- Excludes: Diplomacy dotations (cut from scope)
+
+use "./hex-grid.allium" as grid
+use "./provinces.allium" as prov
+use "./units.allium" as units
+
+config {
+    farm_income: Integer = 4                -- farm yields 4 + 1 base = 5 total
+    tree_cut_reward: Integer = 3            -- bonus for capturing/moving onto tree hex
+    tax_tower: Integer = 1
+    tax_strong_tower: Integer = 6
+    tax_peasant: Integer = 2                -- strength 1
+    tax_spearman: Integer = 6               -- strength 2
+    tax_baron: Integer = 18                 -- strength 3
+    tax_knight: Integer = 36                -- strength 4
+}
+
+-- Income per hex
+-- Trees block income (yield 0). Farms yield 5 (4 + 1 base). All other hexes yield 1.
+value HexIncome {
+    hex: grid/Hex
+    amount: Integer
+
+    amount:
+        if hex.contains_tree: 0
+        else if hex.object_inside = farm: config.farm_income + 1
+        else: 1
+}
+
+-- Tax per hex (from units and towers occupying it)
+value HexTax {
+    hex: grid/Hex
+    amount: Integer
+
+    amount:
+        if hex.unit != null: unit_tax(hex.unit.strength)
+        else if hex.object_inside = tower: config.tax_tower
+        else if hex.object_inside = strong_tower: config.tax_strong_tower
+        else: 0
+}
+
+value UnitTax {
+    strength: Integer
+    amount: Integer
+
+    amount:
+        if strength = 1: config.tax_peasant
+        else if strength = 2: config.tax_spearman
+        else if strength = 3: config.tax_baron
+        else if strength = 4: config.tax_knight
+        else: 0
+}
+
+-- Province profit = income - taxes (no diplomacy)
+-- Province income = sum of hex incomes for all hexes in province
+-- Province taxes = sum of hex taxes for all hexes in province
+
+rule CollectTributesAndPayTaxes {
+    when: TurnStart(fraction)
+    for province in prov/Provinces where province.fraction = fraction:
+        let income = sum(province.hexes, h => HexIncome(h).amount)
+        let taxes = sum(province.hexes, h => HexTax(h).amount)
+        let profit = income - taxes
+        ensures: province.money = province.money + profit
+}
+
+-- Tree cutting: when a unit moves onto or is placed on a tree hex,
+-- the province gets a bonus.
+rule TreeCutReward {
+    when: UnitCutsTree(province, hex)
+    requires: hex.contains_tree
+    ensures: province.money = province.money + config.tree_cut_reward
+}
+
+-- Bankruptcy: if province money goes negative after tax collection,
+-- set money to 0 and kill all units in the province.
+rule CheckBankruptcy {
+    when: TurnStart(fraction)
+    for province in prov/Provinces where province.fraction = fraction:
+        if province.money < 0:
+            ensures: province.money = 0
+            ensures: KillAllUnits(province)
+}
+
+-- Kill all units in a bankrupt province.
+-- Each unit is replaced by a grave on its hex.
+rule KillAllUnits {
+    when: KillAllUnits(province)
+    for hex in province.hexes where hex.unit != null:
+        ensures: not exists hex.unit
+        ensures: hex.object_inside = grave
+}
+
+-- Alone units: units with no friendly neighbours die of starvation.
+-- This happens after bankruptcy check.
+rule CheckAloneUnits {
+    when: TurnStart(fraction)
+    for unit in units/Units where unit.fraction = fraction:
+        if unit.current_hex.friendly_neighbours.count = 0:
+            ensures: not exists unit
+            ensures: unit.current_hex.object_inside = grave
+}
+
+deferred unit_tax  -- maps strength to tax amount
+deferred sum       -- sum over collection with mapper function

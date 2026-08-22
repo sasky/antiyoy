@@ -1,0 +1,69 @@
+-- allium: 3
+-- campaign.allium
+--
+-- Scope: Campaign structure, level loading, victory/defeat
+-- Includes: Level parameters, map loading, game flow
+-- Excludes: Tutorial (not in scope), map generation (levels are pre-authored)
+
+use "./hex-grid.allium" as grid
+use "./turns.allium" as turns
+
+-- Campaign levels are loaded from static JSON map files.
+-- No procedural generation. Level 1 is based on original Antiyoy level 71.
+-- Level 1: 3 factions (0=player, 1=AI, 2=AI), easy difficulty, no fog of war.
+-- Player is always fraction 0. AI controls all other fractions.
+
+entity CampaignLevel {
+    index: Integer
+    fractions_quantity: Integer
+    difficulty: easy | normal | hard | expert
+    fog_of_war: Boolean
+}
+
+default CampaignLevel level_one = {
+    index: 1,
+    fractions_quantity: 3,
+    difficulty: easy,
+    fog_of_war: false
+}
+
+-- Load a pre-authored map from JSON data.
+-- Each hex in the JSON specifies: coordinates, fraction, object, optional unit.
+-- Water hexes are implicit — any coordinate not in the JSON is water.
+rule LoadMap {
+    when: StartCampaignLevel(level)
+
+    ensures: turns/Game.created(
+        current_turn: 0,
+        fractions_quantity: level.fractions_quantity,
+        status: playing
+    )
+
+    -- Map loading must produce:
+    -- 1. Active hexes from the JSON data, all others are water (inactive)
+    -- 2. Each hex gets its fraction, object, and optional unit from the data
+    -- 3. Province detection runs after all hexes are placed
+    -- 4. Each province gets starting money from the level data
+
+    @guidance
+        -- Level JSON format:
+        -- { name, width, height, fractionsQuantity, difficulty, fogOfWar,
+        --   hexes: [{ i1, i2, fraction, object, unit?: { strength } }] }
+        -- Fraction 7 = neutral. Fraction 0 = player. Others = AI.
+}
+
+-- Game over states
+rule PlayerWins {
+    when: game: turns/Game.status becomes won
+
+    @guidance
+        -- Show victory screen with option to return to main menu.
+}
+
+rule PlayerLoses {
+    when: game: turns/Game.status becomes lost
+
+    @guidance
+        -- Show defeat screen with option to retry level
+        -- or return to main menu.
+}

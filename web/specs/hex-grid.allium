@@ -1,0 +1,72 @@
+-- allium: 3
+-- hex-grid.allium
+--
+-- Scope: Hex grid geometry, adjacency, coordinate system
+-- Includes: Hex entity, adjacency rules, water detection
+-- Excludes: Rendering, pixel coordinates, animation
+
+-- The hex grid uses an offset coordinate system.
+-- index1 is the row, index2 is the column.
+-- Adjacency follows 6 directions numbered 0-5.
+
+config {
+    field_width: Integer = 85
+    field_height: Integer = 55
+    max_fractions: Integer = 11
+    neutral_fraction: Integer = 7
+}
+
+entity Hex {
+    -- Position
+    index1: Integer
+    index2: Integer
+
+    -- State
+    active: Boolean
+    fraction: Integer                       -- owner (0-10 for players, 7 = neutral)
+
+    -- Content
+    object_inside: none | pine | palm | town | tower | grave | farm | strong_tower
+    unit: Unit?
+    block_from_expanding: Boolean
+
+    -- Derived
+    is_land: active
+    is_water: not active
+    is_neutral: fraction = config.neutral_fraction
+    is_owned: active and fraction != config.neutral_fraction
+    is_free: active and object_inside = none and unit = null
+    contains_tree: object_inside in {pine, palm}
+    contains_building: object_inside in {town, tower, farm, strong_tower}
+    contains_tower: object_inside in {tower, strong_tower}
+
+    -- Relationships
+    adjacent: Set<Hex>                      -- the 6 neighbouring hexes (fewer at edges)
+    friendly_neighbours: adjacent where fraction = this.fraction and active
+    enemy_neighbours: adjacent where fraction != this.fraction and active and fraction != config.neutral_fraction
+
+    -- Water adjacency (a hex is near water if any adjacent hex is inactive)
+    is_near_water: adjacent.any(h => not h.active)
+}
+
+-- Adjacency is computed from the offset coordinate system.
+-- For hex at (i, j):
+--   direction 0: (i+1, j)     — right
+--   direction 1: (i, j+1)     — down-right
+--   direction 2: (i-1, j+1)   — down-left
+--   direction 3: (i-1, j)     — left
+--   direction 4: (i, j-1)     — up-left
+--   direction 5: (i+1, j-1)   — up-right
+-- Out-of-bounds directions yield no neighbour.
+
+invariant HexFractionRange {
+    for hex in Hexes where hex.active:
+        hex.fraction >= 0 and hex.fraction < config.max_fractions
+}
+
+invariant HexCoordinatesUnique {
+    for h1 in Hexes:
+        for h2 in Hexes:
+            if h1 != h2:
+                not (h1.index1 = h2.index1 and h1.index2 = h2.index2)
+}

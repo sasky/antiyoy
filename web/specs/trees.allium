@@ -1,0 +1,74 @@
+-- allium: 3
+-- trees.allium
+--
+-- Scope: Tree types, natural spreading, grave-to-tree conversion
+-- Includes: Pine/Palm spawning rules, spreading conditions
+-- Excludes: Manual tree planting (see buildings.allium), tree cutting reward (see economy.allium)
+
+use "./hex-grid.allium" as grid
+
+config {
+    palm_spawn_chance: Float = 0.3          -- 30% chance per eligible hex per turn
+    pine_spawn_chance: Float = 0.2          -- 20% chance per eligible hex per turn
+    pine_min_neighbours: Integer = 2        -- pine needs 2+ tree neighbours to spread
+}
+
+-- Trees are Pine (inland) or Palm (coastal/near water).
+-- They spread naturally each turn, slowly consuming unused land.
+-- Trees block hex income (yield 0 coins).
+-- Graves left by dead units become trees the following turn.
+
+-- Tree expansion happens once per game turn (at the start of player 0's turn).
+-- A newly spawned tree cannot spread on the same turn it appeared
+-- (block_from_expanding flag).
+
+-- Palm spawning conditions:
+-- 1. Hex is free (no object, no unit)
+-- 2. Hex is near water (at least one adjacent inactive hex)
+-- 3. At least one adjacent palm is ready to expand (not newly spawned)
+-- 4. Random check passes (30%)
+rule PalmSpreads {
+    when: TreeExpansionPhase()
+    for hex in grid/Hexes:
+        if hex.is_free
+            and hex.is_near_water
+            and hex.adjacent.any(n => n.object_inside = palm and not n.block_from_expanding)
+            and random() < config.palm_spawn_chance:
+                ensures: hex.object_inside = palm
+                ensures: hex.block_from_expanding = true
+}
+
+-- Pine spawning conditions:
+-- 1. Hex is free (no object, no unit)
+-- 2. At least 2 adjacent hexes contain trees (pine or palm)
+-- 3. At least one adjacent pine is ready to expand (not newly spawned)
+-- 4. Random check passes (20%)
+rule PineSpreads {
+    when: TreeExpansionPhase()
+    for hex in grid/Hexes:
+        let tree_neighbours = hex.adjacent.count(n => n.contains_tree)
+        if hex.is_free
+            and tree_neighbours >= config.pine_min_neighbours
+            and hex.adjacent.any(n => n.object_inside = pine and not n.block_from_expanding)
+            and random() < config.pine_spawn_chance:
+                ensures: hex.object_inside = pine
+                ensures: hex.block_from_expanding = true
+}
+
+-- After all trees have expanded, unlock previously blocked trees.
+rule UnblockTrees {
+    when: TreeExpansionPhase()
+    for hex in grid/Hexes where hex.contains_tree and hex.block_from_expanding:
+        ensures: hex.block_from_expanding = false
+}
+
+-- Graves become trees the following turn.
+-- Type depends on water adjacency.
+rule GravesToTrees {
+    when: GraveTransformPhase()
+    for hex in grid/Hexes where hex.object_inside = grave:
+        if hex.is_near_water:
+            ensures: hex.object_inside = palm
+        else:
+            ensures: hex.object_inside = pine
+}

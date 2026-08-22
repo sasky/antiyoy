@@ -1,0 +1,106 @@
+-- allium: 3
+-- units.allium
+--
+-- Scope: Unit types, movement, merging, purchasing
+-- Includes: Unit entity, strength levels, movement rules, merge rules
+-- Excludes: AI decision-making, animation, rendering
+
+use "./hex-grid.allium" as grid
+
+config {
+    price_per_strength: Integer = 10        -- cost = strength * 10
+    move_limit: Integer = 4                 -- max movement distance per turn
+    max_strength: Integer = 4
+}
+
+entity Unit {
+    current_hex: grid/Hex
+    strength: Integer                       -- 1=Peasant, 2=Spearman, 3=Baron, 4=Knight
+    ready_to_move: Boolean
+
+    -- Derived
+    fraction: current_hex.fraction
+    purchase_cost: strength * config.price_per_strength
+}
+
+invariant UnitStrengthRange {
+    for unit in Units:
+        unit.strength >= 1 and unit.strength <= config.max_strength
+}
+
+invariant OneUnitPerHex {
+    for h in grid/Hexes where h.unit != null:
+        for u in Units:
+            if u.current_hex = h:
+                u = h.unit
+}
+
+-- Movement: BFS from unit's hex, up to move_limit friendly hops.
+-- Can traverse friendly hexes freely. Can enter ONE enemy hex at the end
+-- (as an attack) if combat rules allow. Cannot pass through enemy hexes.
+-- Cannot move onto friendly hexes containing buildings.
+-- Cannot move onto friendly hexes with units unless merging is valid.
+
+rule UnitMoves {
+    when: UnitMovesToHex(unit, target_hex)
+
+    requires: unit.ready_to_move
+    requires: target_hex != unit.current_hex
+    requires: target_hex in reachable_hexes(unit)
+
+    -- Moving to friendly hex
+    if target_hex.fraction = unit.fraction:
+        requires: not target_hex.contains_building
+        if target_hex.unit != null:
+            requires: unit.strength + target_hex.unit.strength <= config.max_strength
+
+    ensures: unit.ready_to_move = false
+
+    -- Tree cutting reward handled in economy spec
+    if target_hex.contains_tree:
+        ensures: target_hex.object_inside = none
+
+    -- Grave clearing
+    if target_hex.object_inside = grave:
+        ensures: target_hex.object_inside = none
+}
+
+-- Merging: two friendly units on the same hex combine strengths
+rule UnitsMerge {
+    when: UnitMovesToHex(unit, target_hex)
+    requires: target_hex.fraction = unit.fraction
+    requires: target_hex.unit != null
+    let other = target_hex.unit
+    requires: unit.strength + other.strength <= config.max_strength
+
+    ensures: not exists other
+    ensures: unit.current_hex = target_hex
+    ensures: unit.strength = unit.strength + other.strength
+
+    -- Merged unit can only move if BOTH original units were ready
+    if not other.ready_to_move:
+        ensures: unit.ready_to_move = false
+}
+
+-- Purchasing: place a new unit on a hex owned by the province
+rule PurchaseUnit {
+    when: PurchaseUnit(province, hex, strength)
+
+    requires: hex.fraction = province.fraction
+    requires: strength >= 1 and strength <= config.max_strength
+
+    -- If hex has a unit, must be able to merge
+    if hex.unit != null:
+        requires: hex.unit.strength + strength <= config.max_strength
+
+    -- If hex has a building, cannot place unit
+    requires: not hex.contains_building or hex.object_inside = town
+
+    ensures: Unit.created(
+        current_hex: hex,
+        strength: strength,
+        ready_to_move: true
+    )
+}
+
+deferred reachable_hexes  -- BFS pathfinding algorithm, see implementation

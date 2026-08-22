@@ -1,0 +1,129 @@
+-- allium: 3
+-- provinces.allium
+--
+-- Scope: Province detection, merge, split, capital placement
+-- Includes: Province entity, flood-fill detection, territorial changes
+-- Excludes: Economy (see economy.allium), rendering
+
+use "./hex-grid.allium" as grid
+
+config {
+    minimum_province_size: Integer = 2      -- single hexes have no province
+    starting_money: Integer = 10
+}
+
+entity Province {
+    hexes: Set<grid/Hex>                    -- connected same-fraction hexes
+    money: Integer
+    fraction: Integer
+
+    -- Derived
+    capital: (hexes where object_inside = town).first
+    has_capital: hexes.any(h => h.object_inside = town)
+    size: hexes.count
+}
+
+-- A province is a maximal connected group of 2+ hexes of the same fraction.
+-- Detection uses flood-fill: start from any unvisited active hex, follow
+-- same-fraction neighbours until no more are found. If the group has
+-- fewer than 2 hexes, those hexes are not part of any province.
+
+invariant ProvinceMinimumSize {
+    for p in Provinces:
+        p.size >= config.minimum_province_size
+}
+
+invariant ProvinceConnected {
+    -- Every hex in a province can reach every other hex in the same province
+    -- by traversing only same-fraction active neighbours.
+    for p in Provinces:
+        for h1 in p.hexes:
+            for h2 in p.hexes:
+                connected(h1, h2, p.fraction)
+}
+
+invariant ProvinceMaximal {
+    -- No hex adjacent to a province with the same fraction exists outside it.
+    for p in Provinces:
+        for h in p.hexes:
+            for n in h.adjacent where n.active and n.fraction = p.fraction:
+                n in p.hexes
+}
+
+invariant OneCapitalPerProvince {
+    for p in Provinces:
+        p.hexes.count(h => h.object_inside = town) = 1
+}
+
+-- When a hex changes fraction (conquest), the old province may split
+-- and the new province may merge with adjacent friendly provinces.
+
+rule HexChangesFraction {
+    when: HexConquered(hex, new_fraction)
+    let old_fraction = hex.fraction
+
+    ensures: hex.fraction = new_fraction
+    ensures: hex.object_inside = none           -- buildings destroyed on conquest
+
+    -- Split: old province fragments into connected components
+    ensures: ProvincesSplit(hex, old_fraction)
+
+    -- Merge: new hex joins or merges adjacent same-fraction provinces
+    ensures: ProvincesJoin(hex, new_fraction)
+}
+
+-- Province split after losing a hex.
+-- Each connected component of the old fraction becomes its own province.
+-- Components with <2 hexes lose their buildings (become orphans).
+-- The largest fragment inherits the old province's money.
+-- If the capital was on the lost hex, money is lost.
+rule ProvincesSplit {
+    when: ProvincesSplit(lost_hex, old_fraction)
+    -- Implementation: flood-fill from each neighbour of lost_hex
+    -- that still belongs to old_fraction.
+    -- Each flood-fill result with 2+ hexes becomes a new province.
+    -- Single orphan hexes have buildings destroyed.
+    -- Largest new province gets old province's money (unless capital was destroyed).
+
+    @guidance
+        -- Flood-fill from each direction of the lost hex.
+        -- Track visited hexes to avoid double-counting.
+        -- Money goes to largest fragment only.
+        -- If capital hex was the lost hex, money is lost entirely.
+}
+
+-- Province merge after gaining a hex.
+-- The new hex joins adjacent same-fraction provinces.
+-- If multiple provinces touch the new hex, they merge into one.
+-- Money pools combine.
+rule ProvincesJoin {
+    when: ProvincesJoin(gained_hex, new_fraction)
+    -- Implementation: find all adjacent provinces of new_fraction.
+    -- Merge them into a single province including gained_hex.
+    -- Combined money = sum of all merging provinces' money.
+    -- Capital placed on largest original fragment if none exists.
+
+    @guidance
+        -- Also pick up orphan hexes (single hexes of same fraction
+        -- adjacent to the gained hex that now form a province).
+}
+
+-- Capital auto-placement: when a province has no capital,
+-- one is placed at a random hex in the province.
+rule PlaceCapital {
+    when: province: Province where not province.has_capital
+    ensures: province.hexes.any(h => h.object_inside = town)
+}
+
+-- Orphan hex: a single hex that lost its province (split left <2 connected).
+-- Buildings on orphan hexes are destroyed.
+rule OrphanHex {
+    when: hex: grid/Hex where hex.active
+        and hex.fraction != grid/config.neutral_fraction
+        and hex.friendly_neighbours.count = 0
+    -- No friendly neighbours = not part of any province
+    if hex.contains_building:
+        ensures: hex.object_inside = none
+}
+
+deferred connected  -- flood-fill reachability check

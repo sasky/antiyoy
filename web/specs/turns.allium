@@ -1,0 +1,92 @@
+-- allium: 3
+-- turns.allium
+--
+-- Scope: Turn phases, player rotation, win/defeat conditions
+-- Includes: Turn lifecycle, phase ordering, game end
+-- Excludes: AI decision-making, input handling, rendering
+
+use "./hex-grid.allium" as grid
+use "./provinces.allium" as prov
+use "./units.allium" as units
+use "./economy.allium" as econ
+use "./trees.allium" as trees
+
+entity Game {
+    current_turn: Integer                   -- index of current player (0 = human)
+    fractions_quantity: Integer             -- total number of factions
+    status: playing | won | lost
+
+    -- Derived
+    is_player_turn: current_turn = 0
+}
+
+-- Turn lifecycle: strict phase ordering within each turn.
+--
+-- Phase 1 (only on turn 0): Tree expansion
+-- Phase 2: Prepare units for movement (set ready_to_move = true)
+-- Phase 3: Transform graves into trees
+-- Phase 4: Collect income and pay taxes
+-- Phase 5: Check for bankruptcy and alone units
+-- Phase 6: Player/AI takes actions (move units, build)
+-- Phase 7: End turn — check win condition, advance to next player
+
+rule TurnStart {
+    when: TurnStart(fraction)
+
+    -- Phase 1: Tree expansion (only when it's player 0's turn)
+    if fraction = 0:
+        ensures: TreeExpansionPhase()
+
+    -- Phase 2: Ready all units for movement
+    for unit in units/Units where unit.fraction = fraction:
+        ensures: unit.ready_to_move = true
+
+    -- Phase 3: Graves become trees
+    ensures: GraveTransformPhase()
+
+    -- Phase 4: Economy
+    ensures: CollectTributesAndPayTaxes(fraction)
+
+    -- Phase 5: Starvation checks
+    ensures: CheckBankruptcy(fraction)
+    ensures: CheckAloneUnits(fraction)
+}
+
+-- Player ends their turn (or AI finishes).
+rule EndTurn {
+    when: EndTurn(game)
+
+    -- All units become not ready
+    for unit in units/Units where unit.fraction = game.current_turn:
+        ensures: unit.ready_to_move = false
+
+    -- Check win/defeat conditions
+    let player_has_provinces = prov/Provinces.any(p => p.fraction = 0)
+    let enemies_have_provinces = prov/Provinces.any(p => p.fraction != 0 and p.fraction != grid/config.neutral_fraction)
+
+    if not player_has_provinces:
+        ensures: game.status = lost
+    else if not enemies_have_provinces:
+        ensures: game.status = won
+    else:
+        -- Advance to next player
+        let next = next_turn(game.current_turn, game.fractions_quantity)
+        ensures: game.current_turn = next
+        ensures: TurnStart(next)
+}
+
+-- Player actions during their turn (Phase 6):
+-- Can be done in any order, any number of times:
+-- - Move a unit (UnitMovesToHex)
+-- - Purchase a unit (PurchaseUnit)
+-- - Build a tower (BuildTower)
+-- - Build a strong tower (BuildStrongTower)
+-- - Build a farm (BuildFarm)
+-- - Plant a tree (PlantTree)
+-- - End turn (EndTurn)
+
+-- next_turn skips eliminated factions (those with no provinces).
+-- Cycle: 0 -> 1 -> ... -> (fractions_quantity-1) -> 0
+-- Skip any fraction that has no hexes on the map.
+
+deferred next_turn  -- advances turn index, skipping eliminated factions
