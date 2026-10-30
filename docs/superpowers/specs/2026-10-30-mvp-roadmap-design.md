@@ -157,14 +157,15 @@ the TS port did for level 71), so `width` and `height` describe the map, not the
 field. The colour offset is display-only in Java, so the human stays fraction 0.
 
 Fidelity calls, to be logged as C-series decisions [call]:
-- Starting money follows what Java actually does when it loads a campaign level:
-  every province starts at 10 (R3). Java never applies the `real_money` section during
-  campaign loading (its only caller is a test class), so the converter keeps those
-  values in the JSON as `authored_money` but `load_level` ignores them. The code-side
+- Starting money follows what Java actually does when it loads a campaign level, which
+  differs by encoding. Legacy levels carry a money value in every hex token and Java
+  applies it per province (`GameSaver.recreateMap`), so the converter keeps it. Level-code
+  levels start every province at 10 (R3): Java's campaign path runs `DecodeManager.perform`
+  only, which skips `real_money`, and the `provinces` section has no consumer, so the
+  converter records those values as notes but does not apply them. The code-side
   overrides in the packs' `onLevelLoaded` (`setProvinceMoney` on nine levels, e.g.
-  Java 96 → 120, 103 → 250) are what players experienced, so they are applied as
-  per-province starting money in the JSON. `LevelData` gains optional per-province
-  starting money for this.
+  Java 96 → 120, 103 → 250) are what players experienced, so they are applied. `LevelData`
+  gains optional per-province starting money for all of this.
 - Levels Java only plays with a feature we do not have are excluded from the MVP and
   listed in the manifest with the reason: Java 100 and 108 (fog of war forced on in
   `applySpecialParameters`) and the `LevelPack13` level with
