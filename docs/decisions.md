@@ -190,6 +190,10 @@ screenshots before and after sample identically (void #07090D; neutral tile top 
 `ANTIYOY_SIZE=200x400 ANTIYOY_DPR=3` → `window: physical 600x1200, logical 200x400, scale factor 3`,
 `target: 400x800 px, scale 2, logical 200x400`. Bevy UI (M4) renders to the window through the 2D
 camera, at the full device ratio.
+Web (M3 Task 8, headless Chrome `--force-device-scale-factor=3` with Playwright `deviceScaleFactor: 3`,
+390×844, both bundles): `window: physical 1170x2532, logical 390x844, scale factor 3`,
+`target: 780x1688 px, scale 2, logical 390x844`, after rotation `1688x780 px, scale 2, logical 844x390`.
+The emulated factor must match the forced one: left unset, Playwright emulates 1 and winit reports scale 1.
 
 ### V8. Floor grid
 asset-spec "Camera & rendering": "Floor grid lines in the player colour at 6–12%, fading to 0 at a horizon
@@ -206,6 +210,8 @@ lands on void + 0.12 × (slot − void) in sRGB over the void (unit test `floor_
 That colour's largest linear channel is about 0.16, far below the bloom threshold (1.3), so the grid adds no glow.
 Measured on the native 1440×900 build: grid line near the bottom edge #162328 (ceiling #1B292E =
 void + 0.12 × (#8FF3FF − void) + 4), nothing changes above the horizon, and the tile tops are unchanged.
+On the web (M3 Task 8, 1440×900 at DPR 1) the WebGPU and WebGL2 bundles sample identically: brightest grid
+pixel #0E171B at 70 % of the height, #121D22 at 90 %, #152126 at 97 %, so the fade runs the same way on both.
 The lattice also runs through the gaps between tiles (tile circumradius 0.94 against the lattice's 1,
 about 0.10 units edge to edge) at up to 12 %. In `pwa/dist-shots/m3/floor-desktop.png` the tile walls hide
 most of each gap at this pitch and the board sits where the fade is low, so the gaps look dark. For Cam
