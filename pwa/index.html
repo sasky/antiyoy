@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+  <meta name="theme-color" content="#07090D">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <title>Antiyoy Grid</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <style>
+    html, body { margin: 0; height: 100%; background: #07090D; overflow: hidden; overscroll-behavior: none; }
+    body { touch-action: none; -webkit-user-select: none; user-select: none; }
+    #game { display: block; width: 100vw; height: 100vh; height: 100dvh; outline: none; }
+    #status {
+      position: fixed; inset: 0; display: grid; place-items: center; pointer-events: none;
+      color: #8693A5; font: 500 12px/1.4 system-ui, sans-serif; letter-spacing: 0.2em; text-transform: uppercase;
+    }
+    #status[hidden] { display: none; }
+  </style>
+</head>
+<body>
+  <canvas id="game" tabindex="0"></canvas>
+  <div id="status">Loading</div>
+  <script type="module" src="loader.js"></script>
+</body>
+</html>

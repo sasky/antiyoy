@@ -4,3 +4,6 @@ dist/
 out/
 coverage/
 *.log
+
+# Rust
+/target

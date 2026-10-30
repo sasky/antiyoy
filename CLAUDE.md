@@ -1,0 +1,66 @@
+# Antiyoy Grid — Rust + Bevy rebuild
+
+Turn-based hex strategy (a remake of Antiyoy) in Rust: a pure rules engine plus a
+Bevy 0.20 renderer compiled to WASM and shipped as an installable PWA. Native and
+app-store builds come later, so nothing web-only goes into `core`.
+
+## Commands
+
+```sh
+cargo test                       # core + levels + ai (default members; no Bevy)
+cargo test -p antiyoy-core       # rules only — keep this fast (< 1 s)
+cargo test -p antiyoy-ai --release --test simulation   # 200-turn level-1 sims + invariants
+cargo run -p antiyoy-game        # native window (dev loop; fastest way to look at the board)
+pwa/build.sh                     # web build: WebGPU + WebGL2 bundles → pwa/dist (release, wasm-opt, brotli)
+pwa/build.sh webgl2              # one backend only
+pwa/serve.sh                     # http://localhost:8080 (?backend=webgpu|webgl2 to force one)
+cargo clippy --workspace --all-targets
+```
+
+Setup (once): `rustup` reads `rust-toolchain.toml` (stable + wasm32-unknown-unknown);
+`cargo install wasm-bindgen-cli --version <version of wasm-bindgen in Cargo.lock> --locked`;
+`brew install binaryen brotli`.
+
+## Layout
+
+| Path | What |
+|---|---|
+| `crates/core` (`antiyoy-core`) | Rules engine. No Bevy, no web-sys. Deterministic (seeded `GameRng` in the state), serde state, `apply(&mut State, Command) -> Result<Vec<Event>, RuleError>`, undo via `UndoStack` snapshots, `invariants::check`. |
+| `crates/levels` (`antiyoy-levels`) | Loader for the TS-port level JSON + bundled levels (`data/level-1.json`). |
+| `crates/ai` (`antiyoy-ai`) | AI over core. `RandomAi` (random legal moves) now; heuristic AI later. Holds the headless simulation test. |
+| `crates/game` (`antiyoy-game`) | Bevy app: rendering, camera, input, unit-state animation. Reads core state, sends `Command`s. |
+| `pwa/` | `index.html`, `loader.js` (picks the bundle via `navigator.gpu`), `sw.js`, manifest, icons, `build.sh`, `serve.sh`. Output in `pwa/dist/` (ignored). |
+| `assets/models/` | Blender `.glb` files named as in asset-spec.md; the game loads `<name>.glb` if present, else a procedural placeholder. |
+| `docs/` | Design docs (asset-spec, design-concepts, tech-stack, kickoff-prompt) and `decisions.md` (rule interpretations). |
+| `android/`, `web/` | References only — the Java original and the TS port. Do not edit. |
+
+## Sources of truth
+
+- **Rules:** `web/specs/*.allium`. If a rule is ambiguous: the spec, then the TS code
+  (`web/src/domain`), then the Java original (`android/core/src/yio/tro/antiyoy/gameplay`).
+  Log every interpretation in `docs/decisions.md`.
+- **Visuals:** `docs/asset-spec.md` (sizes, colours, materials, states). Canvas for reference:
+  https://claude.ai/artifact/74tmbyigbvRe8ZGpQPzxfs (sheet 08 desktop, 09–11 phone, 13 unit states).
+- When sources disagree, asset-spec wins for visuals and the .allium specs win for rules —
+  but raise the conflict with Cam rather than silently picking.
+- Locked (ask before changing): Bevy 0.20 pinned exactly (`=0.20.1`); wasm with WebGPU + WebGL2
+  fallback; PWA first; Generic ruleset (knight always wins; player = fraction 0, neutral = 7,
+  fractions 0–10); "Prism" look with Light Tents; occlusion "as is"; ready state = ring pulse.
+  Also ask before adding a heavy dependency.
+
+## Conventions
+
+- Grid: axial, `i1` = r (+r north), `i2` = q; world x = 1.5·q, north = √3·(r + q/2), 1 unit =
+  hex circumradius. `Dir` order N, NE, SE, S, SW, NW = TS `getAdjacentHexes` order; Light Tent
+  face i sits over neighbour i. Bevy: east = +X, north = −Z, up = +Y.
+- Fraction → colour slot: 0–6 → slots 01–07, 7 = neutral #323D50, 8–10 → slots 08–10.
+- Material names from the spec (`M_GlassBody`, `M_Edge`, …) are lookup keys, also in glTF.
+  Faction colour is applied at runtime; one mesh per asset, never per faction.
+- Core: every state change goes through `apply`; a rejected command must leave the state
+  untouched (validate first, then mutate). No `HashMap` iteration in rules (determinism);
+  all randomness from `state.rng`.
+- Tests: ported TS tests keep the TS case names and expectations; new tests cite the spec rule.
+- Bevy APIs change every release: check the source in `~/.cargo/registry/src/*/bevy*-0.20.1`
+  (examples ship in `bevy-0.20.1/examples`) instead of relying on memory.
+- Commits use the repo identity (`sasky <cam@sasky.nz>`); GitHub account `sasky`. Don't push
+  unless asked.
