@@ -203,6 +203,7 @@ loop → M5 AI → M6 campaign → M7 polish and performance → M8 ship. §7 ha
   the core test and the decisions entry in one commit.
 - Blender models with floating parts (tower beacon, spearman tip, knight crown): leave
   as the spec draws them; judge in-game during M3 with side-by-side screenshots.
+  Judged 2026-10-31 from the M3 close-ups: kept as drawn (V10).
 
 **MVP-10. Buying a unit onto an enemy hex is an attack [call, confirmed by Cam].**
 The original Antiyoy lets a province buy a unit directly onto an enemy or neutral hex it

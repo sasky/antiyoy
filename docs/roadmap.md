@@ -15,7 +15,7 @@ milestone.
 | — | TypeScript port removed; specs moved to `specs/` | done | `de2f573` |
 | — | Blender assets: all 25 models | done | `d364117` |
 | M3 | Real models, DPR cap, floor grid, size and load numbers | done | `75288e5` |
-| M4 | Playable loop: buy-as-attack rule, Bevy UI HUD, recruit and build, autosave | not started | |
+| M4 | Playable loop: buy-as-attack rule, Bevy UI HUD, recruit and build, autosave | in progress | |
 | M5 | Heuristic AI (Java Generic chain: Easy, Normal, Hard, Expert, Balancer) | not started | |
 | M6 | Campaign: level converter, menus, progress | not started | |
 | M7 | Polish and performance | not started | |
@@ -38,8 +38,8 @@ milestone.
 |---|---|---|
 | wasm raw / brotli, WebGPU bundle | 15,431,035 / 3,354,825 B (14.72 / 3.20 MB) | in first-load |
 | wasm raw / brotli, WebGL2 bundle | 17,013,622 / 3,824,742 B (16.23 / 3.65 MB) | in first-load |
-| first-load bytes | WebGPU 3,744,844 B (3.57 MB), WebGL2 4,208,757 B (4.01 MB) | proposed ≤ 4.46 MB / ≤ 5.02 MB |
-| time to first frame, phone emulation, Fast 4G | WebGPU 7.35 s, WebGL2 8.26 s² (headless Chrome¹) | proposed ≤ 9.2 s / ≤ 10.3 s |
+| first-load bytes | WebGPU 3,744,844 B (3.57 MB), WebGL2 4,208,757 B (4.01 MB) | ≤ 4.46 MB / ≤ 5.02 MB (1.25 ×, confirmed) |
+| time to first frame, phone emulation, Fast 4G | WebGPU 7.35 s, WebGL2 8.26 s² (headless Chrome¹) | ≤ 10 s on either backend (confirmed) |
 | AI turn, level 1, release native | — | < 100 ms |
 
 Measured 2026-10-31 on build `20261030215614-c60962b` with `pwa/sizes.sh` and `pwa/check.mjs`
@@ -49,17 +49,20 @@ transfer was 3,749,847 B. ¹ Headless Chrome on the Mac may use a software GPU p
 is indicative; at Fast 4G it is dominated by the 3.35 MB wasm download (≈ 6.7 s). ² WebGL2: a single run
 (WebGPU: two runs, 7,345 and 7,328 ms). The numbers come from build `20261030215614-c60962b` (the build id in `pwa/dist/build.js` at measurement), re-measured after the fix round with < 0.04 % size change.
 
-**Proposed budget** (for Cam to confirm): first-load bytes ≤ 1.25 × measured (WebGPU 4,681,055 B,
-WebGL2 5,260,946 B); time to first frame ≤ 1.25 × measured (WebGPU 9.2 s, WebGL2 10.3 s).
+**Budget** (confirmed by Cam 2026-10-31): first-load bytes ≤ 1.25 × measured (WebGPU 4,681,055 B,
+WebGL2 5,260,946 B); time to first frame ≤ 10 s on either backend in phone emulation at Fast 4G, one
+ceiling rather than a ratio so a slow baseline cannot bless itself. The wait is download-bound, so the
+mitigation is a loader progress bar (M8 plan, Task 1); M7 checks the numbers again after the HUD, AI and
+campaign land.
 
 ## Open decisions
 
-- Size and load budget: confirm the proposed budget above (1.25 × the M3 measurement).
-- Floor grid (V8): keep the lines in the gaps between tiles, or mask the grid under the board (`pwa/dist-shots/m3/floor-desktop.png`).
-- Floating beacon / tip / crown on the models (MVP-8): judge from `pwa/dist-shots/m3/closeup-{tower,fortress,town,spearman,knight,baron}-models.png`.
-- Models still not visually verified (no frame shows them): tent_offline, tent_offline_fort, tent_crystal, tent_crystal_fort, fx_attack_hex.
-- Neutral tile top samples #13171F against V1's #10161F (red +3, outside ±2), pre-existing before M3 (Task 1 shots too): rule on it.
 - HUD pivot (Bevy UI → HTML overlay): decide after the M4 report.
+
+Settled 2026-10-31 by Cam, all as recommended: the budget (above); floor grid lines in the tile gaps stay
+(V8); the floating beacon, tip and crown stay as drawn (V10); the neutral tile top's +3 red is inside a new
+±4 tolerance (V1). The five models no M3 frame showed (`tent_offline`, `tent_offline_fort`, `tent_crystal`,
+`tent_crystal_fort`, `fx_attack_hex`) are verified in play in M4 (plan Task 8 Step 3).
 
 ## After the MVP
 

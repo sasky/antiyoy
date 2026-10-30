@@ -142,6 +142,8 @@ contribution" for free (spent cap 5×0.25 = 1.25, edge 3×0.35 = 1.05); `reflect
 M_TileTop; ambient 875, key light 5600 lux from the east (elevation ≈ 19°). Measured on the native
 build (sampled from screenshots): void #07090D, neutral tile top #10161F, west face #0D1017, east face
 #19202F. The material table's values are "starting values", so these are tuning, not spec changes.
+**Tolerance** (2026-10-31, Cam): a sampled colour within ±4 per sRGB channel of these passes. The M3 web
+build's neutral tile top sampled #13171F (red +3 against #10161F); it predates M3 and is accepted.
 
 ### V2. "Tint 0.13 / 0.26 / 0.40" reproduces the canvas overlay (spec wording amended 2026-10-31, decided by Cam)
 The material table said M_TileTop emission = faction × 0.13; applied literally as linear emission it
@@ -214,9 +216,9 @@ On the web (M3 Task 8, 1440×900 at DPR 1) the WebGPU and WebGL2 bundles sample 
 pixel #0E171B at 70 % of the height, #121D22 at 90 %, #152126 at 97 %, so the fade runs the same way on both.
 The lattice also runs through the gaps between tiles (tile circumradius 0.94 against the lattice's 1,
 about 0.10 units edge to edge) at up to 12 %. In `pwa/dist-shots/m3/floor-desktop.png` the tile walls hide
-most of each gap at this pitch and the board sits where the fade is low, so the gaps look dark. For Cam
-to judge from that shot: keep this, or mask the grid under the board. Raise with Cam if the canvas
-shows a square grid instead.
+most of each gap at this pitch and the board sits where the fade is low, so the gaps look dark.
+**Decided** (2026-10-31, Cam): keep it; the grid is not masked under the board. Raise with Cam if the
+canvas shows a square grid instead.
 
 ### V9. Default zoom follows the window until the player zooms (2026-10-31)
 asset-spec "Zoom" gives a default per layout (desktop 1.0, portrait phone 0.85, landscape phone 0.62). On WebGL2
@@ -225,3 +227,14 @@ Startup opened phones at 1.0. **Decision** (`camera.rs`, `follow_window_zoom`): 
 default (no `ANTIYOY_ZOOM`, no wheel or pinch yet), every window change re-applies `default_zoom`, which also
 covers rotation (portrait 0.85 ↔ landscape 0.62). The default stays unclamped and an `ANTIYOY_ZOOM` value
 clamped. After the player zooms, the window no longer changes the zoom.
+
+### V10. Floating beacon, tip and crown stay as the spec draws them (2026-10-31, decided by Cam)
+asset-spec places small emissive pieces above their bodies: the spearman's tip octahedron (body top 1.00,
+tip bottom 1.04, gap 0.04), the knight's crown (body top 2.00, crown bottom 2.18, gap 0.18), the town's
+light sphere on its rod (touching), and the tower and fortress crystal at the tent apex on a thin mast.
+The Blender agent asked in M2 whether to weld them. M3 compared the .glb models with the procedural
+placeholders in close-ups (`pwa/dist-shots/m3/closeup-{tower,fortress,spearman,baron,knight,town}-{models,placeholders}.png`,
+zoom 1.6): the two render alike in every frame, no gap is visible between post and cap on any unit at that
+zoom (bloom on M_Cap covers it), and the only piece that reads as detached is the tent crystal, which is the
+Light Tent apex by design. **Decision:** keep the spec geometry; `assets/blender/build_assets.py` is not changed.
+Revisit only if a later screenshot shows a unit cap floating at play scale.
