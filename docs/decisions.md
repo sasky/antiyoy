@@ -48,12 +48,16 @@ both were ready. Java readies the merged unit unless either was not ready. **Dec
 or purchase) yields a unit that is ready iff the unit already on the hex was ready (the mover is always
 ready). This is the kickoff's "a merged unit is ready only if both units were ready".
 
-### R5. Purchases go only on the province's own hexes
-units.allium PurchaseUnit requires `hex.fraction = province.fraction`. Java also lets you buy a unit
-directly onto an adjacent enemy hex as an attack. **Decision:** spec — own hexes only (the province is
-the one containing the hex). Cost `strength × 10` is checked and paid (the spec rule omits it; the
-derived `purchase_cost` and Java both charge it). A purchase on a tree cuts it (+3, economy.allium
-TreeCutReward); on a grave clears it; on the town is allowed (spec).
+### R5. Purchases land on own hexes or, as an attack, on an adjacent capturable hex (Java; decided by Cam 2026-10-31)
+units.allium PurchaseUnit requires `hex.fraction = province.fraction`. Cost `strength × 10` is checked and
+paid (the spec rule omits it; the derived `purchase_cost` and Java both charge it). A purchase on a tree
+cuts it (+3, economy.allium TreeCutReward); on a grave clears it; on the town is allowed (spec).
+Java also lets you buy a unit directly onto an adjacent enemy or neutral hex (`FieldManager.buildUnitByAttack`),
+and the Java AI's main attack depends on it. **Decision:** adopt it as `Command::BuyUnitAttack { from, at,
+strength }` (units.allium PurchaseUnitByAttack): `from` names the paying province, `at` must be an active hex
+of another fraction touching that province, and the same defence check as a move applies (a knight always
+wins). The bought unit arrives spent (`buildUnitByAttack` sets `readyToMove` false). R6 still gives no
+tree-cut reward on capture. `legal_commands` names the paying province by its capital.
 
 ### R6. Tree-cut reward only for trees still standing on arrival
 economy.allium: +3 when a unit "moves onto or is placed on a tree hex". On an attack, the capture
@@ -129,6 +133,13 @@ put a grave where a unit dies. Together they can erase a province's only town, b
 OneCapitalPerProvince. **Decision:** keep both rules as written and apply the reactive PlaceCapital rule
 (provinces.allium: a province without a capital gets one at a random hex) at the end of turn start.
 The headless simulation caught this on its first run (seed 42, round ~120).
+
+### R19. A strong tower may replace a tower (Java over spec; decided by Cam 2026-10-31)
+buildings.allium BuildStrongTower required a free hex. Java allows it over a tower:
+`SelectionManager.canBuildOnHex` accepts `!containsBuilding() || objectInside == Obj.TOWER` for the strong
+tower, and `FieldManager.buildStrongTower` simply places the object. **Decision:** Java. The tower is
+replaced and the full strong-tower price is paid; every other building still needs a free hex, and a plain
+tower never replaces anything.
 
 ## Visuals
 

@@ -23,7 +23,11 @@ pub fn price(state: &State, at: Coord, object: Object) -> Option<i32> {
 /// province index and the cost.
 pub fn check_build(state: &State, at: Coord, object: Object) -> Result<(usize, i32), RuleError> {
     let province = own_province_hex(state, at)?;
-    if !state.field.hex(at).is_free() {
+    let hex = state.field.hex(at);
+    // buildings.allium BuildStrongTower: a strong tower may replace a tower (R19).
+    let upgrade =
+        object == Object::StrongTower && hex.object == Object::Tower && hex.unit.is_none();
+    if !hex.is_free() && !upgrade {
         return Err(RuleError::HexNotFree(at));
     }
     if object == Object::Farm {

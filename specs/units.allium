@@ -103,4 +103,33 @@ rule PurchaseUnit {
     )
 }
 
+-- Purchasing as an attack: place a new unit on an adjacent enemy or neutral hex,
+-- capturing it. -- Java buildUnitByAttack; decided by Cam 2026-10-31 (decisions R5)
+rule PurchaseUnitByAttack {
+    when: PurchaseUnitByAttack(province, hex, strength)
+
+    requires: hex.active
+    requires: hex.fraction != province.fraction
+    requires: exists h in province.hexes: h adjacent to hex
+    requires: strength >= 1 and strength <= config.max_strength
+    requires: province.money >= strength * config.price_per_strength
+
+    -- Same defence check as UnitAttacks (combat.allium)
+    let defense = DefenseNumber(hex).value
+    requires:
+        strength > defense
+        or (config.knight_always_wins and strength = 4)
+
+    ensures: province.money = province.money - strength * config.price_per_strength
+
+    -- Same consequences as UnitAttacks: defender dies, hex changes ownership
+    -- (triggers province split/merge)
+    ensures: HexConquered(hex, province.fraction)
+    ensures: Unit.created(
+        current_hex: hex,
+        strength: strength,
+        ready_to_move: false
+    )
+}
+
 deferred reachable_hexes  -- BFS pathfinding algorithm, see implementation

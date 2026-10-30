@@ -972,3 +972,193 @@ fn undo_stack_restores_and_end_turn_clears() {
     u.apply(&mut s, Command::EndTurn).unwrap();
     assert!(!u.can_undo());
 }
+
+// ---- units.allium PurchaseUnitByAttack (decisions R5) and buildings.allium BuildStrongTower (R19)
+
+fn attack_board() -> State {
+    // Human owns (2,2) town + (2,3); rival 1 owns (2,4) (2,5) (2,6) with town at (2,6).
+    Board::new(7, 7)
+        .own(0, &[(2, 2), (2, 3)])
+        .obj((2, 2), Object::Town)
+        .own(1, &[(2, 4), (2, 5), (2, 6)])
+        .obj((2, 6), Object::Town)
+        .state()
+}
+
+#[test]
+fn buying_onto_an_adjacent_neutral_hex_captures_it() {
+    let mut s = Board::new(7, 7)
+        .own(0, &[(2, 2), (2, 3)])
+        .obj((2, 2), Object::Town)
+        .state();
+    set_money(&mut s, c(2, 2), 20);
+    let ev = ok(
+        &mut s,
+        Command::BuyUnitAttack {
+            from: c(2, 2),
+            at: c(2, 4),
+            strength: 1,
+        },
+    );
+    assert_eq!(s.field.hex(c(2, 4)).fraction, 0);
+    assert_eq!(
+        s.field.hex(c(2, 4)).unit,
+        Some(Unit::new(1, false)),
+        "arrives spent"
+    );
+    assert_eq!(money_at(&s, c(2, 2)), 10);
+    assert!(ev.contains(&Event::UnitPurchased {
+        at: c(2, 4),
+        strength: 1,
+        cost: 10
+    }));
+    assert!(
+        ev.iter()
+            .any(|e| matches!(e, Event::HexCaptured { at, to_fraction: 0, .. } if *at == c(2, 4)))
+    );
+    invariants::check(&s).unwrap();
+}
+
+#[test]
+fn buying_onto_a_defended_hex_needs_the_strength() {
+    let mut s = attack_board();
+    s.field.hex_mut(c(2, 5)).object = Object::Tower; // defends (2,4) with 2
+    set_money(&mut s, c(2, 2), 40);
+    let weak = Command::BuyUnitAttack {
+        from: c(2, 2),
+        at: c(2, 4),
+        strength: 1,
+    };
+    assert_eq!(
+        apply(&mut s, weak),
+        Err(RuleError::TooWeak {
+            strength: 1,
+            defense: 2
+        })
+    );
+    assert_eq!(
+        money_at(&s, c(2, 2)),
+        40,
+        "rejected command leaves state untouched"
+    );
+    ok(
+        &mut s,
+        Command::BuyUnitAttack {
+            from: c(2, 2),
+            at: c(2, 4),
+            strength: 3,
+        },
+    );
+    assert_eq!(s.field.hex(c(2, 4)).fraction, 0);
+}
+
+#[test]
+fn a_bought_knight_always_wins() {
+    let mut s = attack_board();
+    s.field.hex_mut(c(2, 5)).object = Object::StrongTower; // defense 3
+    set_money(&mut s, c(2, 2), 40);
+    assert!(matches!(
+        apply(
+            &mut s,
+            Command::BuyUnitAttack {
+                from: c(2, 2),
+                at: c(2, 4),
+                strength: 3
+            }
+        ),
+        Err(RuleError::TooWeak { .. })
+    ));
+    ok(
+        &mut s,
+        Command::BuyUnitAttack {
+            from: c(2, 2),
+            at: c(2, 4),
+            strength: 4,
+        },
+    );
+    assert_eq!(s.field.hex(c(2, 4)).unit, Some(Unit::new(4, false)));
+}
+
+#[test]
+fn purchase_attacks_need_an_adjacent_enemy_hex() {
+    let mut s = attack_board();
+    set_money(&mut s, c(2, 2), 40);
+    assert_eq!(
+        apply(
+            &mut s,
+            Command::BuyUnitAttack {
+                from: c(2, 2),
+                at: c(2, 3),
+                strength: 1
+            }
+        ),
+        Err(RuleError::NotAnEnemyHex(c(2, 3)))
+    );
+    assert_eq!(
+        apply(
+            &mut s,
+            Command::BuyUnitAttack {
+                from: c(2, 2),
+                at: c(5, 5),
+                strength: 1
+            }
+        ),
+        Err(RuleError::Unreachable {
+            from: c(2, 2),
+            to: c(5, 5)
+        })
+    );
+}
+
+#[test]
+fn upgrading_a_tower_to_a_strong_tower() {
+    // buildings.allium BuildStrongTower (amended): an own tower hex may be upgraded.
+    let mut s = Board::new(5, 5)
+        .own(0, &[(2, 2), (2, 3)])
+        .obj((2, 2), Object::Town)
+        .obj((2, 3), Object::Tower)
+        .state();
+    set_money(&mut s, c(2, 2), 40);
+    ok(&mut s, Command::BuildStrongTower { at: c(2, 3) });
+    assert_eq!(s.field.hex(c(2, 3)).object, Object::StrongTower);
+    assert_eq!(money_at(&s, c(2, 2)), 5);
+    invariants::check(&s).unwrap();
+    // Still not on other buildings, and a plain tower never replaces anything.
+    let mut t = Board::new(5, 5)
+        .own(0, &[(2, 2), (2, 3)])
+        .obj((2, 2), Object::Town)
+        .obj((2, 3), Object::Farm)
+        .state();
+    set_money(&mut t, c(2, 2), 40);
+    assert_eq!(
+        apply(&mut t, Command::BuildStrongTower { at: c(2, 3) }),
+        Err(RuleError::HexNotFree(c(2, 3)))
+    );
+    let mut u = Board::new(5, 5)
+        .own(0, &[(2, 2), (2, 3)])
+        .obj((2, 2), Object::Town)
+        .obj((2, 3), Object::Tower)
+        .state();
+    set_money(&mut u, c(2, 2), 40);
+    assert_eq!(
+        apply(&mut u, Command::BuildTower { at: c(2, 3) }),
+        Err(RuleError::HexNotFree(c(2, 3)))
+    );
+}
+
+#[test]
+fn legal_commands_include_purchase_attacks_and_undo_restores_them() {
+    let mut s = attack_board();
+    set_money(&mut s, c(2, 2), 20);
+    let cmd = Command::BuyUnitAttack {
+        from: c(2, 2),
+        at: c(2, 4),
+        strength: 1,
+    };
+    assert!(legal_commands(&s).contains(&cmd));
+    let before = s.clone();
+    let mut undo = UndoStack::new();
+    undo.apply(&mut s, cmd).unwrap();
+    assert!(undo.undo(&mut s));
+    assert_eq!(s, before);
+}

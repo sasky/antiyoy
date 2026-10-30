@@ -21,6 +21,14 @@ pub enum Command {
         at: Coord,
         strength: u8,
     },
+    /// Buy a unit of `strength` (1–4) from the province containing `from` and place it
+    /// on the adjacent enemy or neutral hex `at`, capturing it (Java `buildUnitByAttack`).
+    /// The unit arrives spent.
+    BuyUnitAttack {
+        from: Coord,
+        at: Coord,
+        strength: u8,
+    },
     BuildTower {
         at: Coord,
     },
@@ -128,17 +136,30 @@ pub enum RuleError {
     NoUnit(Coord),
     NotYourUnit(Coord),
     NotYourHex(Coord),
+    /// A purchase-attack target that already belongs to the current fraction.
+    NotAnEnemyHex(Coord),
     NoProvince(Coord),
     UnitNotReady(Coord),
     SameHex,
-    Unreachable { from: Coord, to: Coord },
+    Unreachable {
+        from: Coord,
+        to: Coord,
+    },
     BuildingInTheWay(Coord),
-    MergeTooStrong { strength: u8 },
-    TooWeak { strength: u8, defense: u8 },
+    MergeTooStrong {
+        strength: u8,
+    },
+    TooWeak {
+        strength: u8,
+        defense: u8,
+    },
     InvalidStrength(u8),
     HexNotFree(Coord),
     FarmNeedsTownOrFarm(Coord),
-    NotEnoughMoney { cost: i32, money: i32 },
+    NotEnoughMoney {
+        cost: i32,
+        money: i32,
+    },
 }
 
 impl std::fmt::Display for RuleError {
@@ -156,6 +177,9 @@ pub fn apply(state: &mut State, cmd: Command) -> Result<Vec<Event>, RuleError> {
     match cmd {
         Command::Move { from, to } => units::move_unit(state, from, to),
         Command::BuyUnit { at, strength } => units::buy_unit(state, at, strength),
+        Command::BuyUnitAttack { from, at, strength } => {
+            units::buy_unit_attack(state, from, at, strength)
+        }
         Command::BuildTower { at } => buildings::build(state, at, Object::Tower),
         Command::BuildStrongTower { at } => buildings::build(state, at, Object::StrongTower),
         Command::BuildFarm { at } => buildings::build(state, at, Object::Farm),
@@ -172,6 +196,9 @@ pub fn check(state: &State, cmd: Command) -> Result<(), RuleError> {
     match cmd {
         Command::Move { from, to } => units::check_move(state, from, to).map(drop),
         Command::BuyUnit { at, strength } => units::check_buy(state, at, strength).map(drop),
+        Command::BuyUnitAttack { from, at, strength } => {
+            units::check_buy_attack(state, from, at, strength).map(drop)
+        }
         Command::BuildTower { at } => buildings::check_build(state, at, Object::Tower).map(drop),
         Command::BuildStrongTower { at } => {
             buildings::check_build(state, at, Object::StrongTower).map(drop)
@@ -210,6 +237,26 @@ pub fn legal_commands(state: &State) -> Vec<Command> {
                 Command::PlantTree { at },
             ];
             cmds.extend(candidates.into_iter().filter(|&c| check(state, c).is_ok()));
+        }
+    }
+    for p in state.provinces.iter().filter(|p| p.fraction == fraction) {
+        let from = p.capital(&state.field).unwrap_or(p.hexes[0]);
+        let mut targets: Vec<Coord> = p
+            .hexes
+            .iter()
+            .flat_map(|&h| state.field.adjacent(h))
+            .filter(|n| n.active && n.fraction != fraction)
+            .map(|n| n.coord)
+            .collect();
+        targets.sort();
+        targets.dedup();
+        for at in targets {
+            for strength in 1..=4 {
+                let c = Command::BuyUnitAttack { from, at, strength };
+                if check(state, c).is_ok() {
+                    cmds.push(c);
+                }
+            }
         }
     }
     cmds.push(Command::EndTurn);

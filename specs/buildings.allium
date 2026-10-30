@@ -31,13 +31,14 @@ rule BuildTower {
 }
 
 -- Strong Tower: upgraded defensive structure.
--- Can be built on any friendly hex without a building or unit.
+-- Can be built on any friendly hex without a building or unit, or over a tower.
 rule BuildStrongTower {
     when: BuildStrongTower(province, hex)
 
     requires: hex.fraction = province.fraction
     requires: hex in province.hexes
-    requires: hex.is_free
+    requires: hex.is_free or hex.object_inside = tower
+    -- Java: a strong tower may replace a tower; decided by Cam 2026-10-31 (decisions R19)
     requires: province.money >= config.price_strong_tower
 
     ensures: hex.object_inside = strong_tower

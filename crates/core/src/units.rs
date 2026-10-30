@@ -180,6 +180,63 @@ pub fn check_buy(state: &State, at: Coord, strength: u8) -> Result<usize, RuleEr
     Ok(province)
 }
 
+/// Validate buying a unit of `strength` from the province containing `from` and
+/// placing it on the adjacent enemy or neutral hex `at` (units.allium
+/// PurchaseUnitByAttack); returns the paying province's index.
+pub fn check_buy_attack(
+    state: &State,
+    from: Coord,
+    at: Coord,
+    strength: u8,
+) -> Result<usize, RuleError> {
+    if !(1..=MAX_STRENGTH).contains(&strength) {
+        return Err(RuleError::InvalidStrength(strength));
+    }
+    let province = own_province_hex(state, from)?;
+    let hex = state.field.get(at).ok_or(RuleError::OffMap(at))?;
+    if !hex.active {
+        return Err(RuleError::Water(at));
+    }
+    if hex.fraction == state.game.current_turn {
+        return Err(RuleError::NotAnEnemyHex(at));
+    }
+    let touches = state.field.adjacent(at).any(|n| {
+        state.provinces[province]
+            .hexes
+            .binary_search(&n.coord)
+            .is_ok()
+    });
+    if !touches {
+        return Err(RuleError::Unreachable { from, to: at });
+    }
+    if !can_unit_attack_hex(&state.field, strength, at, None) {
+        return Err(RuleError::TooWeak {
+            strength,
+            defense: defense_number(&state.field, at, None),
+        });
+    }
+    let (cost, money) = (unit_price(strength), state.provinces[province].money);
+    if money < cost {
+        return Err(RuleError::NotEnoughMoney { cost, money });
+    }
+    Ok(province)
+}
+
+pub(crate) fn buy_unit_attack(
+    state: &mut State,
+    from: Coord,
+    at: Coord,
+    strength: u8,
+) -> Result<Vec<Event>, RuleError> {
+    let province = check_buy_attack(state, from, at, strength)?;
+    let cost = unit_price(strength);
+    pay(state, province, cost)?;
+    let mut events = vec![Event::UnitPurchased { at, strength, cost }];
+    let fraction = state.game.current_turn;
+    capture(state, at, fraction, Unit::new(strength, false), &mut events);
+    Ok(events)
+}
+
 pub(crate) fn buy_unit(
     state: &mut State,
     at: Coord,
