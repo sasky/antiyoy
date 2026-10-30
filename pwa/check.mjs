@@ -49,7 +49,10 @@ const browser = await pw.chromium.launch({
 const results = [];
 for (const backend of (process.env.BACKENDS || "webgpu webgl2").split(" ")) {
   for (const vp of viewports) {
-    const ctx = await browser.newContext({ viewport: vp.viewport, deviceScaleFactor: vp.deviceScaleFactor, isMobile: vp.isMobile, hasTouch: vp.hasTouch });
+    // Throttled runs measure a true first load: block service workers, otherwise the SW
+    // claims the page within ms and later wasm/glb fetches go through the SW's own network
+    // stack, which the page's CDP session neither counts nor throttles.
+    const ctx = await browser.newContext({ serviceWorkers: process.env.THROTTLE ? "block" : "allow", viewport: vp.viewport, deviceScaleFactor: vp.deviceScaleFactor, isMobile: vp.isMobile, hasTouch: vp.hasTouch });
     const page = await ctx.newPage();
     const logs = [];
     let firstFrameAt = null;
@@ -112,6 +115,13 @@ for (const backend of (process.env.BACKENDS || "webgpu webgl2").split(" ")) {
       else if (Math.abs(t[0] - w) > 1 || Math.abs(t[1] - h) > 1) errors.push(`target ${label} logical ${t[0]}x${t[1]} != viewport ${w}x${h}`);
     };
     checkTarget("before rotate", target, vp.viewport.width, vp.viewport.height);
+    // The render buffer must be capped (DPR cap 2): scale <= 2 and physical <= 2x logical + 1.
+    for (const [label, line] of [["before rotate", target], ["after rotate", targetAfterRotate]]) {
+      const m = line && line.match(/target: (\d+)x(\d+) px, scale ([\d.]+), logical ([\d.]+)x([\d.]+)/);
+      if (m && (Number(m[3]) > 2 || Number(m[1]) > 2 * Number(m[4]) + 1 || Number(m[2]) > 2 * Number(m[5]) + 1)) {
+        errors.push(`render buffer not capped ${label}: ${line.replace(/^.*?target: /, "")}`);
+      }
+    }
     checkTarget("after rotate", targetAfterRotate, vp.viewport.height, vp.viewport.width);
     const fps = logs.filter((l) => l.includes("frames:")).map((l) => l.replace(/.*frames: /, "").replace(/ color:.*/, ""));
     const adapter = logs.find((l) => l.includes("AdapterInfo"));

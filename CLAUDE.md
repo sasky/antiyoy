@@ -16,7 +16,8 @@ pwa/build.sh webgl2              # one backend only
 pwa/serve.sh                     # http://localhost:8080, brotli-aware (PORT=… to change; ?backend=webgpu|webgl2 to force one)
 pwa/sizes.sh                     # per-bundle wasm raw/.br, JS glue, first-load bytes (run after a build)
 PLAYWRIGHT_DIR=<dir with node_modules/playwright> node pwa/check.mjs <outdir>   # headless check, both backends × desktop/phone
-#   env: BACKENDS="webgpu webgl2"  WAIT_MS=12000  THROTTLE=fast4g (CDP Fast 4G)  DPR=3 (adds phone-dpr3 via --force-device-scale-factor=3)  URL=…
+#   env: BACKENDS="webgpu webgl2"  WAIT_MS=12000  THROTTLE=fast4g (CDP Fast 4G)  DPR=3 (adds phone-dpr3 via --force-device-scale-factor=3)  VIEWPORTS="desktop phone phone-dpr3" (filter; run DPR=3 with VIEWPORTS=phone-dpr3, since the forced DPR hits every context)  URL=…
+#   THROTTLE blocks service workers (true first load); also asserts the render buffer cap (scale <= 2)
 #   reports firstFrameMs, transferBytes, models, target, targetAfterRotate; errors on unknown material, models != 25 glb, target != viewport, console errors
 cargo clippy --workspace --all-targets
 ```
