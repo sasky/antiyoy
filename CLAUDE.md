@@ -16,7 +16,7 @@ pwa/build.sh webgl2              # one backend only
 pwa/serve.sh                     # http://localhost:8080, brotli-aware (PORT=… to change; ?backend=webgpu|webgl2 to force one)
 pwa/sizes.sh                     # per-bundle wasm raw/.br, JS glue, first-load bytes (run after a build)
 PLAYWRIGHT_DIR=<dir with node_modules/playwright> node pwa/check.mjs <outdir>   # headless check, both backends × desktop/phone
-#   env: BACKENDS="webgpu webgl2"  WAIT_MS=12000  THROTTLE=fast4g (CDP Fast 4G)  DPR=3 (adds phone-dpr3 via --force-device-scale-factor=3)  VIEWPORTS="desktop phone phone-dpr3" (filter; run DPR=3 with VIEWPORTS=phone-dpr3, since the forced DPR hits every context)  URL=…
+#   env: BACKENDS="webgpu webgl2"  WAIT_MS=12000  THROTTLE=fast4g (CDP Fast 4G)  DPR=3 (--force-device-scale-factor=3; runs only phone-dpr3, which emulates 3 to match)  VIEWPORTS="desktop phone phone-dpr3" (filter)  URL=…
 #   THROTTLE blocks service workers (true first load); also asserts the render buffer cap (scale <= 2)
 #   reports firstFrameMs, transferBytes, models, target, targetAfterRotate; errors on unknown material, models != 25 glb, target != viewport, console errors
 cargo clippy --workspace --all-targets
@@ -28,8 +28,9 @@ Native dev env vars (`crates/game/src/main.rs`): `ANTIYOY_SCREENSHOT=out.png` (s
 `ANTIYOY_LOOK=i1,i2` (centre on a hex), `ANTIYOY_PLACEHOLDERS=1` (skip the .glb models),
 `ANTIYOY_SHOWCASE=1` (one of each model in the human's province), and the calibration knobs
 `ANTIYOY_TONEMAP`, `ANTIYOY_AMBIENT`, `ANTIYOY_KEY`, `ANTIYOY_BLOOM`, `ANTIYOY_BLOOM_T`.
-Web: `?backend=webgpu|webgl2`, `?reduced-motion`. Headless checks must use deviceScaleFactor 1
-(Playwright's DPR emulation desyncs winit's canvas sizing).
+Web: `?backend=webgpu|webgl2`, `?reduced-motion`. Headless checks use deviceScaleFactor 1
+normally; for DPR 3 use `DPR=3 VIEWPORTS=phone-dpr3`, where the emulated factor must equal
+`--force-device-scale-factor` (an emulated factor that differs from Chrome's desyncs winit's canvas sizing).
 
 Setup (once): `rustup` reads `rust-toolchain.toml` (stable + wasm32-unknown-unknown);
 `cargo install wasm-bindgen-cli --version <version of wasm-bindgen in Cargo.lock> --locked`;

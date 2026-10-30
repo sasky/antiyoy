@@ -7,7 +7,8 @@
 //   PLAYWRIGHT_DIR=<dir containing node_modules/playwright> node pwa/check.mjs [outdir]
 //
 // Optional env: BACKENDS="webgpu webgl2", WAIT_MS, URL, THROTTLE=fast4g (CDP Fast 4G
-// before navigation), VIEWPORTS="desktop phone phone-dpr3" (filter), DPR=3 (Chrome --force-device-scale-factor=3 plus a phone-dpr3 viewport).
+// before navigation), VIEWPORTS="desktop phone phone-dpr3" (filter), DPR=3 (Chrome
+// --force-device-scale-factor=3; runs only the phone-dpr3 viewport, whose emulated factor is 3).
 // Also records firstFrameMs, transferBytes, models, target, targetAfterRotate; `errors`
 // includes unknown materials, models != 25 glb loaded, target != viewport, console errors.
 //
@@ -22,20 +23,22 @@ const base = process.env.URL || "http://127.0.0.1:8080/";
 const out = process.argv[2] || "pwa/dist-shots";
 mkdirSync(out, { recursive: true });
 
-// deviceScaleFactor stays 1: Playwright's DPR emulation changes devicePixelRatio but
-// not the ResizeObserver's devicePixelContentBoxSize that winit sizes the canvas from,
-// so emulated DPR > 1 gives Bevy an inconsistent window and a wrong scale.
+// deviceScaleFactor is 1 normally; for DPR 3 use DPR=3 (phone-dpr3), where the emulated
+// factor equals --force-device-scale-factor. Playwright's emulation changes devicePixelRatio
+// but not the ResizeObserver's devicePixelContentBoxSize that winit sizes the canvas from
+// (that follows Chrome's real or forced factor), so an emulated factor that differs from
+// Chrome's gives Bevy an inconsistent window and a wrong scale.
 const viewports = [
   { name: "desktop", viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 },
   { name: "phone", viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, isMobile: true, hasTouch: true },
 ];
 if (process.env.DPR === "3") {
-  // Chrome's forced factor (launch arg below) makes devicePixelContentBoxSize 3x; the
-  // emulated factor must match it, because Playwright emulates deviceScaleFactor 1 when
-  // it is left unset with a viewport, and winit then sees devicePixelRatio 1 (scale 1).
+  // Chrome's forced factor (launch arg below) applies to every context, so only viewports
+  // that emulate the same factor give a consistent window; the others are dropped. (Left
+  // unset, Playwright emulates 1 and winit sees devicePixelRatio 1, scale 1.)
   viewports.push({ name: "phone-dpr3", viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true });
+  for (let i = viewports.length - 1; i >= 0; i--) if (viewports[i].deviceScaleFactor !== 3) viewports.splice(i, 1);
 }
-// VIEWPORTS="phone-dpr3" limits the run (a forced Chrome DPR applies to every context).
 if (process.env.VIEWPORTS) {
   const only = process.env.VIEWPORTS.split(" ");
   for (let i = viewports.length - 1; i >= 0; i--) if (!only.includes(viewports[i].name)) viewports.splice(i, 1);
