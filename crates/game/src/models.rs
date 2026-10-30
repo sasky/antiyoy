@@ -361,6 +361,22 @@ pub struct ModelLibrary {
     pending: Vec<(&'static str, Handle<Gltf>)>,
     /// Bumped when a .glb replaces a placeholder, so the board respawns pieces.
     pub version: u64,
+    loaded: usize,
+    summarised: bool,
+}
+
+/// `ANTIYOY_PLACEHOLDERS=1` (native) or `?placeholders` (web) skips the .glb files.
+fn placeholders_forced() -> bool {
+    #[cfg(target_arch = "wasm32")]
+    {
+        web_sys::window()
+            .and_then(|w| w.location().search().ok())
+            .is_some_and(|q| q.contains("placeholders"))
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        std::env::var("ANTIYOY_PLACEHOLDERS").is_ok_and(|v| v != "0")
+    }
 }
 
 impl ModelLibrary {
@@ -415,15 +431,21 @@ pub fn setup_models(
             .collect();
         models.insert(name, Model { parts });
     }
-    let pending = GLB_MODELS
-        .iter()
-        .filter_map(|n| NAMES.iter().find(|m| *m == n))
-        .map(|&n| (n, server.load(format!("models/{n}.glb"))))
-        .collect();
+    let pending = if placeholders_forced() {
+        Vec::new()
+    } else {
+        GLB_MODELS
+            .iter()
+            .filter_map(|n| NAMES.iter().find(|m| *m == n))
+            .map(|&n| (n, server.load(format!("models/{n}.glb"))))
+            .collect()
+    };
     commands.insert_resource(ModelLibrary {
         models,
         pending,
         version: 0,
+        loaded: 0,
+        summarised: false,
     });
 }
 
@@ -435,6 +457,14 @@ pub fn load_gltf_models(
     gltf_meshes: Res<Assets<GltfMesh>>,
 ) {
     if lib.pending.is_empty() {
+        if !lib.summarised {
+            lib.summarised = true;
+            info!(
+                "models: {} glb loaded, {} placeholders",
+                lib.loaded,
+                NAMES.len() - lib.loaded
+            );
+        }
         return;
     }
     let mut done = Vec::new();
@@ -450,11 +480,19 @@ pub fn load_gltf_models(
             .primitives
             .iter()
             .map(|prim| {
-                let key = prim
+                let named = prim
                     .material
                     .as_ref()
                     .and_then(|m| gltf.named_materials.iter().find(|(_, h)| h.id() == m.id()))
-                    .and_then(|(n, _)| MatKey::from_spec_name(n))
+                    .map(|(n, _)| n);
+                let key = named
+                    .and_then(|n| {
+                        let k = MatKey::from_spec_name(n);
+                        if k.is_none() {
+                            warn!("unknown material {n} in models/{name}.glb");
+                        }
+                        k
+                    })
                     .unwrap_or(MatKey::GlassBody);
                 (key, prim.mesh.clone())
             })
@@ -465,6 +503,7 @@ pub fn load_gltf_models(
         lib.pending.remove(i);
         lib.models.insert(name, Model { parts });
         lib.version += 1;
+        lib.loaded += 1;
         info!("loaded models/{name}.glb");
     }
 }

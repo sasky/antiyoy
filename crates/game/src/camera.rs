@@ -52,7 +52,25 @@ pub fn setup_camera(
     window: Single<&Window, With<PrimaryWindow>>,
 ) {
     let bounds = board_bounds(&game.state);
-    let zoom = default_zoom(window.width(), window.height());
+    // Only an explicit ANTIYOY_ZOOM is clamped; the landscape-phone default (0.62) is
+    // below ZOOM_MIN on purpose (asset-spec).
+    let zoom = match std::env::var("ANTIYOY_ZOOM")
+        .ok()
+        .and_then(|v| v.parse::<f32>().ok())
+    {
+        Some(z) => z.clamp(ZOOM_MIN, ZOOM_MAX),
+        None => default_zoom(window.width(), window.height()),
+    };
+    let look = std::env::var("ANTIYOY_LOOK").ok().and_then(|spec| {
+        let c: Vec<i32> = spec
+            .split(',')
+            .filter_map(|s| s.trim().parse().ok())
+            .collect();
+        match c[..] {
+            [i1, i2] => Some(Vec2::from(Coord::new(i1, i2).world_position())),
+            _ => None,
+        }
+    });
     // Open on the human's capital (their largest province's), else the board centre.
     let home = game
         .state
@@ -63,7 +81,7 @@ pub fn setup_camera(
         .and_then(|p| p.capital(&game.state.field))
         .map(|c| Vec2::from(c.world_position()));
     let rig = CameraRig {
-        target: home.unwrap_or(bounds.center()),
+        target: look.or(home).unwrap_or(bounds.center()),
         zoom,
         bounds,
     };

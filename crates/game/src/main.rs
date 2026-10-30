@@ -3,7 +3,9 @@
 //! Native: `cargo run -p antiyoy-game`. Env: `ANTIYOY_SCREENSHOT=<path.png>` saves a
 //! screenshot after a few frames and exits; `ANTIYOY_SIZE=390x844` sets the window;
 //! `ANTIYOY_SELECT=i1,i2` selects that hex's unit; `ANTIYOY_REDUCED_MOTION=1`,
-//! `ANTIYOY_PHONE=1` mimic those devices.
+//! `ANTIYOY_PHONE=1` mimic those devices; `ANTIYOY_PLACEHOLDERS=1` skips the .glb models
+//! (web: `?placeholders`); `ANTIYOY_ZOOM=<f32>` sets the starting zoom (clamped to
+//! 0.7..1.6); `ANTIYOY_LOOK=i1,i2` centres the camera on that hex.
 
 mod board;
 mod camera;
