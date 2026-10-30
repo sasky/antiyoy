@@ -29,7 +29,7 @@ milestone.
 | M4 | `docs/superpowers/plans/2026-10-31-m4-playable-loop.md` |
 | M5 | `docs/superpowers/plans/2026-10-31-m5-heuristic-ai.md` |
 | M6 | `docs/superpowers/plans/2026-10-31-m6-campaign.md` |
-| M7 | written after M3's budget and M4's HUD report exist |
+| M7 | `docs/superpowers/plans/2026-10-31-m7-polish-performance.md` (written before M4's HUD report; its Task 4 and Task 6 carry an HTML-overlay variant in case of a pivot) |
 | M8 | `docs/superpowers/plans/2026-10-31-m8-ship.md` |
 
 ## Budget (set in M3)
