@@ -28,6 +28,9 @@ bevy = { version = "=0.20.1", default-features = false, features = [
     "bevy_pbr",
     "bevy_post_process",
     "bevy_gltf",
+    # The board image is presented full-screen as a sprite (DPR cap, docs/decisions.md V7).
+    "bevy_sprite",
+    "bevy_sprite_render",
     "tonemapping_luts",
     "zstd_rust",
     "mouse",
@@ -38,6 +41,10 @@ bevy = { version = "=0.20.1", default-features = false, features = [
 # Native dev builds can save screenshots.
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 bevy = { version = "=0.20.1", default-features = false, features = ["png"] }
+
+[dev-dependencies]
+# Already in the tree at 0.18.1 through Bevy; used by examples/sample.rs (PNG pixel probe).
+png = "0.18"
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 bevy = { version = "=0.20.1", default-features = false, features = ["web"] }

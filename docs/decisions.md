@@ -169,11 +169,24 @@ front of the face plane.
 `WinitSettings` switch between reactive 30 fps (while any READY ring exists and motion is allowed) and
 low-power 30 s waits otherwise; the selection lift and camera moves request redraws while they run.
 
-### V7. Device-pixel-ratio cap at 2 — not applied yet (open)
+### V7. DPR cap through an offscreen target (applied 2026-10-31)
 The spec caps DPR at 2 on phones. A Bevy window `scale_factor_override` does not do it on the web: winit
 sizes the canvas buffer from the ResizeObserver's `devicePixelContentBoxSize` (real device pixels), so the
 override only divides Bevy's logical size (measured: a 390-px-wide phone became 195 logical px, doubling
-the zoom). **Decision for now:** no override — DPR-3 phones render at native resolution with correct
-scale. **Plan:** render the 3D camera into an offscreen image sized `css × min(dpr, 2)` and present it
-full-screen with a 2D camera (picking maps cursor → image pixels). `MainPassResolutionOverride` exists in
-0.20 but is meant for DLSS upscaling and would leave the image in a corner without an upscaler.
+the zoom). `MainPassResolutionOverride` exists in 0.20 but is meant for DLSS upscaling and would leave the
+image in a corner without an upscaler.
+
+**Mechanism** (`crates/game/src/present.rs`): the 3D camera (order 0) renders into an offscreen image
+(`Rgba8Unorm`, sRGB view) of `round(window logical × min(window scale factor, 2))` pixels, as
+`RenderTarget::Image` with `scale_factor = min(scale factor, 2)`. Its logical size therefore equals the
+window's, so `ScalingMode::WindowSize` keeps 46 px per unit and `viewport_to_world` still takes window
+logical pixels (taps pick the same hex; unit test `tap_maps_through_a_capped_render_target`). A 2D camera
+(order 1, render layer 1, clear #07090D, `Tonemapping::None`, no MSAA) presents the image as a full-screen
+`Sprite` with `custom_size` = window logical size. On any window size or scale-factor change
+(rotation, browser zoom) `resize_target` swaps in a new image; the old one is freed with its last handle.
+At DPR ≤ 2 the image matches the window pixel for pixel, and colours are unchanged: native 1440×900
+screenshots before and after sample identically (void #07090D; neutral tile top #13171F at 600,900). Native `ANTIYOY_DPR=<f32>` emulates a ratio. Measured:
+`ANTIYOY_SIZE=400x600 ANTIYOY_DPR=1` → `target: 400x600 px, scale 1, logical 400x600`;
+`ANTIYOY_SIZE=200x400 ANTIYOY_DPR=3` → `window: physical 600x1200, logical 200x400, scale factor 3`,
+`target: 400x800 px, scale 2, logical 200x400`. Bevy UI (M4) renders to the window through the 2D
+camera, at the full device ratio.

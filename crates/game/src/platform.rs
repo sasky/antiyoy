@@ -8,7 +8,7 @@ use bevy::prelude::*;
 pub struct Platform {
     /// `prefers-reduced-motion: reduce`: no pulse, static ready ring.
     pub reduced_motion: bool,
-    /// Device pixel ratio as reported (capped later at 2).
+    /// Device pixel ratio as reported (the board renders at `min(dpr, MAX_DPR)`).
     pub dpr: f32,
     /// Coarse pointer (touch-first device): no MSAA, half-resolution bloom.
     pub phone: bool,
@@ -16,11 +16,15 @@ pub struct Platform {
     pub pulse_fps: f32,
 }
 
-/// The spec caps the device pixel ratio at 2. Not applied yet: on the web a window
-/// scale-factor override does not shrink the canvas (winit sizes it from
-/// `devicePixelContentBoxSize`), it only shrinks Bevy's logical size and breaks the
-/// 46 px/unit scale. See docs/decisions.md V7 for the planned render-to-texture cap.
+/// The spec caps the device pixel ratio at 2. Applied by rendering the board into an
+/// offscreen image at this ratio (`present.rs`); a window scale-factor override would
+/// not do it on the web (docs/decisions.md V7).
 pub const MAX_DPR: f32 = 2.0;
+
+/// Pixel ratio of the board's render target for a window with this scale factor.
+pub fn target_scale(window_scale_factor: f32) -> f32 {
+    window_scale_factor.min(MAX_DPR)
+}
 
 impl Platform {
     pub fn detect() -> Self {
@@ -43,7 +47,7 @@ impl Platform {
             let flag = |k: &str| std::env::var(k).is_ok_and(|v| v != "0");
             Self {
                 reduced_motion: flag("ANTIYOY_REDUCED_MOTION"),
-                dpr: 1.0,
+                dpr: dpr_override().unwrap_or(1.0),
                 phone: flag("ANTIYOY_PHONE"),
                 pulse_fps,
             }
@@ -53,5 +57,29 @@ impl Platform {
     /// Whether this device exceeds the DPR cap (logged; see `MAX_DPR`).
     pub fn over_dpr_cap(&self) -> bool {
         self.dpr > MAX_DPR
+    }
+}
+
+/// Native: `ANTIYOY_DPR=<f32>` emulates a device pixel ratio (window scale-factor
+/// override). Always `None` on wasm, where the browser's ratio is used.
+pub fn dpr_override() -> Option<f32> {
+    if cfg!(target_arch = "wasm32") {
+        return None;
+    }
+    std::env::var("ANTIYOY_DPR")
+        .ok()
+        .and_then(|v| v.parse::<f32>().ok())
+        .filter(|d| d.is_finite() && *d > 0.0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn target_scale_caps_at_two() {
+        assert_eq!(target_scale(1.0), 1.0);
+        assert_eq!(target_scale(2.0), 2.0);
+        assert_eq!(target_scale(3.0), 2.0);
     }
 }

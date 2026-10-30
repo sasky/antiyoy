@@ -16,6 +16,7 @@ use bevy::window::{PrimaryWindow, RequestRedraw};
 use crate::board::{GameRes, Selection, UiCommand, board_bounds, select_unit};
 use crate::palette::{VOID, srgb};
 use crate::platform::Platform;
+use crate::present::BoardTarget;
 
 pub const PX_PER_UNIT: f32 = 46.0;
 pub const ZOOM_MIN: f32 = 0.7;
@@ -49,6 +50,7 @@ pub fn setup_camera(
     mut commands: Commands,
     game: Res<GameRes>,
     platform: Res<Platform>,
+    target: Res<BoardTarget>,
     window: Single<&Window, With<PrimaryWindow>>,
 ) {
     let bounds = board_bounds(&game.state);
@@ -89,7 +91,7 @@ pub fn setup_camera(
     // at their spec colours, and spent units (cap 1.25, edge 1.05) add no bloom.
     if platform.over_dpr_cap() {
         info!(
-            "device pixel ratio {} exceeds the cap of {}; rendering at native ratio for now",
+            "device pixel ratio {} exceeds the cap; the board renders at {}",
             platform.dpr,
             crate::platform::MAX_DPR
         );
@@ -107,12 +109,16 @@ pub fn setup_camera(
         // Half-resolution bloom on phones.
         bloom.max_mip_dimension /= 2;
     }
+    // Renders into the offscreen board image (DPR cap, present.rs); the 2D camera
+    // (order 1) shows it.
     commands.spawn((
         Camera3d::default(),
         Camera {
+            order: 0,
             clear_color: ClearColorConfig::Custom(srgb(VOID)),
             ..default()
         },
+        target.render_target(),
         Projection::from(OrthographicProjection {
             scaling_mode: ScalingMode::WindowSize,
             scale: 1.0 / (PX_PER_UNIT * zoom),
@@ -248,7 +254,7 @@ pub fn handle_input(
     mut wheel: MessageReader<MouseWheel>,
     touches: Res<Touches>,
     window: Single<&Window, With<PrimaryWindow>>,
-    camera: Single<(&Camera, &GlobalTransform)>,
+    camera: Single<(&Camera, &GlobalTransform), With<Camera3d>>,
     mut rig: ResMut<CameraRig>,
     game: Res<GameRes>,
     mut selection: ResMut<Selection>,
@@ -444,5 +450,67 @@ mod tests {
         let sy = -PX_PER_UNIT * pt.dot(*up);
         assert!((sx - 46.0 * 2.0).abs() < 1e-3);
         assert!((sy + 46.0 * (0.6 * 3.0 + 0.8 * 0.5)).abs() < 1e-3, "{sy}");
+    }
+
+    #[test]
+    fn tap_maps_through_a_capped_render_target() {
+        use bevy::camera::RenderTargetInfo;
+        // DPR-3 phone, 390×844 css: the board image is 780×1688 at scale 2 (V7), and a
+        // tap arrives in window logical pixels.
+        let logical = Vec2::new(390.0, 844.0);
+        let scale = crate::platform::target_scale(3.0);
+        let physical = crate::present::physical_size(logical, scale);
+        let info = |scale_factor| RenderTargetInfo {
+            physical_size: physical,
+            scale_factor,
+        };
+        let zoom = 0.85;
+        let rig = CameraRig {
+            target: Vec2::from(Coord::new(4, 7).world_position()),
+            zoom,
+            bounds: Rect::new(-50.0, -50.0, 50.0, 50.0),
+        };
+        let mut projection = Projection::from(OrthographicProjection {
+            scaling_mode: ScalingMode::WindowSize,
+            scale: 1.0 / (PX_PER_UNIT * zoom),
+            near: -100.0,
+            far: 200.0,
+            ..OrthographicProjection::default_3d()
+        });
+        let mut camera = Camera::default();
+        // Using the window's ratio on the capped image would shrink the logical size.
+        camera.computed.target_info = Some(info(3.0));
+        assert_ne!(camera.logical_viewport_size(), Some(logical));
+        camera.computed.target_info = Some(info(scale));
+        // What bevy_render's camera_system does with an image target.
+        let size = camera.logical_viewport_size().unwrap();
+        assert_eq!(size, logical);
+        projection.update(size.x, size.y);
+        camera.computed.clip_from_view = projection.get_clip_from_view();
+        let tf = GlobalTransform::from(rig_transform(&rig));
+        let mut checked = 0;
+        for i1 in 0..9 {
+            for i2 in 3..12 {
+                let c = Coord::new(i1, i2);
+                let (x, n) = c.world_position();
+                // Spec projection of a ground point, offset inside the hex.
+                let (x, n) = (x + 0.3, n - 0.25);
+                let screen = logical / 2.0
+                    + PX_PER_UNIT
+                        * zoom
+                        * Vec2::new(x - rig.target.x, -PITCH_SIN * (n - rig.target.y));
+                if !Rect::from_corners(Vec2::ZERO, logical).contains(screen) {
+                    continue;
+                }
+                let ray = camera.viewport_to_world(&tf, screen).unwrap();
+                let d = ray
+                    .intersect_plane(Vec3::ZERO, InfinitePlane3d::new(Vec3::Y))
+                    .unwrap();
+                let w = ray.get_point(d);
+                assert_eq!(hex_at(w.x, -w.z), c, "tap at {screen}");
+                checked += 1;
+            }
+        }
+        assert!(checked > 20, "{checked}");
     }
 }

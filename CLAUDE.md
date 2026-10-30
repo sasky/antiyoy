@@ -19,8 +19,11 @@ cargo clippy --workspace --all-targets
 ```
 
 Native dev env vars (`crates/game/src/main.rs`): `ANTIYOY_SCREENSHOT=out.png` (save + exit),
-`ANTIYOY_SIZE=390x844`, `ANTIYOY_SELECT=i1,i2`, `ANTIYOY_REDUCED_MOTION=1`, `ANTIYOY_PHONE=1`, and the
-calibration knobs `ANTIYOY_TONEMAP`, `ANTIYOY_AMBIENT`, `ANTIYOY_KEY`, `ANTIYOY_BLOOM`, `ANTIYOY_BLOOM_T`.
+`ANTIYOY_SIZE=390x844`, `ANTIYOY_SELECT=i1,i2`, `ANTIYOY_REDUCED_MOTION=1`, `ANTIYOY_PHONE=1`,
+`ANTIYOY_DPR=3` (emulated pixel ratio; the board renders at min(dpr, 2)), `ANTIYOY_ZOOM=<f32>`,
+`ANTIYOY_LOOK=i1,i2` (centre on a hex), `ANTIYOY_PLACEHOLDERS=1` (skip the .glb models),
+`ANTIYOY_SHOWCASE=1` (one of each model in the human's province), and the calibration knobs
+`ANTIYOY_TONEMAP`, `ANTIYOY_AMBIENT`, `ANTIYOY_KEY`, `ANTIYOY_BLOOM`, `ANTIYOY_BLOOM_T`.
 Web: `?backend=webgpu|webgl2`, `?reduced-motion`. Headless checks must use deviceScaleFactor 1
 (Playwright's DPR emulation desyncs winit's canvas sizing).
 

@@ -3,7 +3,9 @@
 //! Native: `cargo run -p antiyoy-game`. Env: `ANTIYOY_SCREENSHOT=<path.png>` saves a
 //! screenshot after a few frames and exits; `ANTIYOY_SIZE=390x844` sets the window;
 //! `ANTIYOY_SELECT=i1,i2` selects that hex's unit; `ANTIYOY_REDUCED_MOTION=1`,
-//! `ANTIYOY_PHONE=1` mimic those devices; `ANTIYOY_PLACEHOLDERS=1` skips the .glb models
+//! `ANTIYOY_PHONE=1` mimic those devices; `ANTIYOY_DPR=<f32>` emulates a device pixel
+//! ratio (window scale-factor override; the board renders at `min(dpr, 2)`);
+//! `ANTIYOY_PLACEHOLDERS=1` skips the .glb models
 //! (web: `?placeholders`); `ANTIYOY_ZOOM=<f32>` sets the starting zoom (clamped to
 //! 0.7..1.6); `ANTIYOY_LOOK=i1,i2` centres the camera on that hex; `ANTIYOY_SHOWCASE=1`
 //! fills the human's province with units 1-4, tower, fortress, farm, pine, palm and grave
@@ -16,6 +18,7 @@ mod materials;
 mod models;
 mod palette;
 mod platform;
+mod present;
 mod tent;
 
 use bevy::prelude::*;
@@ -50,6 +53,13 @@ fn main() {
         Some((w.parse().ok()?, h.parse().ok()?))
     }) {
         resolution = WindowResolution::new(w, h);
+    }
+    if let Some(dpr) = platform::dpr_override() {
+        // Keep the logical size (ANTIYOY_SIZE or the default) and emulate the ratio:
+        // the window gets `logical × dpr` physical pixels.
+        let logical = resolution.size();
+        resolution.set_scale_factor_override(Some(dpr));
+        resolution.set(logical.x, logical.y);
     }
     let level = antiyoy_levels::bundled(LEVEL).expect("bundled level");
     #[allow(unused_mut)]
@@ -88,10 +98,17 @@ fn main() {
                     ..default()
                 }),
         )
-        .add_systems(Startup, (models::setup_models, setup_camera))
+        .add_systems(
+            Startup,
+            (
+                models::setup_models,
+                (present::setup_present, setup_camera).chain(),
+            ),
+        )
         .add_systems(
             Update,
             (
+                present::resize_target,
                 models::load_gltf_models,
                 handle_input,
                 apply_ui_commands,

@@ -18,6 +18,7 @@ use crate::materials::{MatKey, MaterialLibrary, Variant};
 use crate::models::*;
 use crate::palette::{emission, fraction_color};
 use crate::platform::Platform;
+use crate::present::BoardTarget;
 use crate::tent::{FaceState, face_angle, face_states, faces_at_corner};
 
 /// One global clock for every ready-unit pulse (and the END TURN pulse).
@@ -628,8 +629,14 @@ pub fn redraw_policy(
     }
 }
 
-/// Logs the window's physical/logical size and scale factor whenever they change.
-pub fn log_window(window: Single<&Window, Changed<Window>>, mut last: Local<(u32, u32, f32)>) {
+/// Logs the window's physical/logical size and scale factor, and the board's render
+/// target (DPR cap, present.rs), whenever they change.
+pub fn log_window(
+    window: Single<&Window, Changed<Window>>,
+    target: Res<BoardTarget>,
+    mut last: Local<(u32, u32, f32)>,
+    mut last_target: Local<(UVec2, f32)>,
+) {
     let r = &window.resolution;
     let key = (r.physical_width(), r.physical_height(), r.scale_factor());
     if *last != key {
@@ -642,6 +649,18 @@ pub fn log_window(window: Single<&Window, Changed<Window>>, mut last: Local<(u32
             r.height(),
             key.2,
             r.scale_factor_override()
+        );
+    }
+    let t = (target.physical, target.scale);
+    if *last_target != t {
+        *last_target = t;
+        info!(
+            "target: {}x{} px, scale {}, logical {}x{}",
+            t.0.x,
+            t.0.y,
+            t.1,
+            t.0.x as f32 / t.1,
+            t.0.y as f32 / t.1
         );
     }
 }
