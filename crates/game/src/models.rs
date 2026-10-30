@@ -485,6 +485,9 @@ pub fn load_gltf_models(
                     .as_ref()
                     .and_then(|m| gltf.named_materials.iter().find(|(_, h)| h.id() == m.id()))
                     .map(|(n, _)| n);
+                if prim.material.is_some() && named.is_none() {
+                    warn!("unnamed material in models/{name}.glb");
+                }
                 let key = named
                     .and_then(|n| {
                         let k = MatKey::from_spec_name(n);

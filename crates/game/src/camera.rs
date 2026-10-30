@@ -61,7 +61,8 @@ pub fn setup_camera(
     // below ZOOM_MIN on purpose (asset-spec).
     let env_zoom = std::env::var("ANTIYOY_ZOOM")
         .ok()
-        .and_then(|v| v.parse::<f32>().ok());
+        .and_then(|v| v.parse::<f32>().ok())
+        .filter(|z| z.is_finite());
     let zoom = match env_zoom {
         Some(z) => z.clamp(ZOOM_MIN, ZOOM_MAX),
         None => default_zoom(window.width(), window.height()),

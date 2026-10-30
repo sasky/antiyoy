@@ -161,7 +161,7 @@ fn showcase(state: &mut antiyoy_core::State) {
         h.object = Object::None;
         h.unit = None;
     }
-    let plan: [(&str, Object, u8); 10] = [
+    let plan: [(&str, Object, u8); 9] = [
         ("peasant", Object::None, 1),
         ("spearman", Object::None, 2),
         ("baron", Object::None, 3),
@@ -171,7 +171,6 @@ fn showcase(state: &mut antiyoy_core::State) {
         ("farm", Object::Farm, 0),
         ("pine", Object::Pine, 0),
         ("palm", Object::Palm, 0),
-        ("grave", Object::Grave, 0),
     ];
     if hexes.len() < plan.len() {
         eprintln!("showcase: province has only {} free hexes", hexes.len());
@@ -184,6 +183,27 @@ fn showcase(state: &mut antiyoy_core::State) {
             h.unit = Some(Unit::new(strength, true));
         }
         eprintln!("showcase: {name} at {},{}", c.i1, c.i2);
+    }
+    // The grave goes on a rival hex: `start` runs only the human's turn start, which
+    // turns the human's graves into palms (R12) before the first frame.
+    let rival = (0..state.provinces.len())
+        .filter(|&i| !matches!(state.provinces[i].fraction, 0 | 7))
+        .find_map(|i| {
+            let p = &state.provinces[i];
+            let cap = p.capital(&state.field);
+            p.hexes.iter().copied().find(|&c| {
+                Some(c) != cap && {
+                    let h = state.field.hex(c);
+                    h.object == Object::None && h.unit.is_none()
+                }
+            })
+        });
+    match rival {
+        Some(c) => {
+            state.field.hex_mut(c).object = Object::Grave;
+            eprintln!("showcase: grave at {},{} (rival hex)", c.i1, c.i2);
+        }
+        None => eprintln!("showcase: no rival hex for the grave"),
     }
     if let Err(e) = antiyoy_core::invariants::check(state) {
         eprintln!("showcase: invariants violated: {e:?}");
