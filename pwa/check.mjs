@@ -30,9 +30,10 @@ const viewports = [
   { name: "phone", viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, isMobile: true, hasTouch: true },
 ];
 if (process.env.DPR === "3") {
-  // deviceScaleFactor left unset on purpose: Chrome's forced factor is real, so winit's
-  // devicePixelContentBoxSize and devicePixelRatio agree (Playwright emulation does not).
-  viewports.push({ name: "phone-dpr3", viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  // Chrome's forced factor (launch arg below) makes devicePixelContentBoxSize 3x; the
+  // emulated factor must match it, because Playwright emulates deviceScaleFactor 1 when
+  // it is left unset with a viewport, and winit then sees devicePixelRatio 1 (scale 1).
+  viewports.push({ name: "phone-dpr3", viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true });
 }
 // VIEWPORTS="phone-dpr3" limits the run (a forced Chrome DPR applies to every context).
 if (process.env.VIEWPORTS) {
@@ -126,7 +127,9 @@ for (const backend of (process.env.BACKENDS || "webgpu webgl2").split(" ")) {
     const fps = logs.filter((l) => l.includes("frames:")).map((l) => l.replace(/.*frames: /, "").replace(/ color:.*/, ""));
     const adapter = logs.find((l) => l.includes("AdapterInfo"));
     const windowLog = logs.filter((l) => l.includes("window: physical")).map((l) => l.replace(/.*window: /, "").replace(/ color:.*/, ""));
-    results.push({ backend, vp: vp.name, started, startMs, file, ...info, fps, window: windowLog, firstFrameMs: firstFrameAt === null ? null : firstFrameAt - t0, transferBytes, models: modelsLine && modelsLine.replace(/^.*?models: /, "models: "), target: target && target.replace(/^.*?target: /, ""), targetAfterRotate: targetAfterRotate && targetAfterRotate.replace(/^.*?target: /, ""), errors: errors.slice(0, 8), adapter: adapter && adapter.slice(0, 160) });
+    // Bevy logs with %c CSS arguments; keep the message only.
+    const bare = (l, from, to = "") => l && l.replace(from, to).replace(/ color:.*/, "");
+    results.push({ backend, vp: vp.name, started, startMs, file, ...info, fps, window: windowLog, firstFrameMs: firstFrameAt === null ? null : firstFrameAt - t0, transferBytes, models: bare(modelsLine, /^.*?models: /, "models: "), target: bare(target, /^.*?target: /), targetAfterRotate: bare(targetAfterRotate, /^.*?target: /), errors: errors.slice(0, 8), adapter: adapter && adapter.slice(0, 160) });
     await ctx.close();
   }
 }
