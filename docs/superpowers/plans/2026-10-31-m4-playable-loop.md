@@ -10,7 +10,13 @@
 
 **Spec:** `docs/superpowers/specs/2026-10-30-mvp-roadmap-design.md` (§7 M4, MVP-2, MVP-10, MVP-11) with `docs/asset-spec.md` §HUD and §Layouts & input, and `docs/decisions.md` (R5, R6, V4).
 
-**Depends on:** M3 complete (the 2D presenter camera in `crates/game/src/present.rs`, `log_window`, `pwa/check.mjs` extensions).
+**Depends on:** M3 complete (final commit `3c1637c`): the 2D presenter camera in `crates/game/src/present.rs`, `log_window`, the `pwa/check.mjs` extensions.
+
+**Carried over from M3 (read before Task 2):**
+- There are two cameras. The 3D camera (`Camera3d`, the `CameraRig`) renders the board into an offscreen image; a 2D camera at order 1 presents that image on the window and is Bevy UI's default camera, so the HUD lands on the 2D one. Every camera query this plan adds must filter `With<Camera3d>` (board picking, `pan_pixels`) or `With<Camera2d>` (nothing in M4 should need this); an unfiltered `Query<&Camera>` or `Single<&Camera>` now matches two entities and panics or picks the wrong one.
+- V9: the default zoom follows the window size until the player zooms (`camera.rs`, `follow_window_zoom`). The bottom sheet pans the board (`CameraRig::pan_pixels`); it must not touch the zoom, or it would count as the player's zoom and stop the follow.
+- `pwa/check.mjs`: `DPR=3` runs only the `phone-dpr3` viewport, `THROTTLE=fast4g` blocks service workers; the rotate step already exists, Task 8 adds the layout assertions to it.
+- Five models were never seen in an M3 frame: `tent_offline`, `tent_offline_fort`, `tent_crystal`, `tent_crystal_fort`, `fx_attack_hex`. Task 8 Step 3 verifies them in play.
 
 ## Global Constraints
 
@@ -391,7 +397,7 @@ Run: `pwa/build.sh 2>&1 | tail -6`; `pwa/serve.sh & PLAYWRIGHT_DIR=/Users/cam/Sa
 
 - [ ] **Step 3: Play-through acceptance**
 
-In Chrome at `http://127.0.0.1:8080/` desktop, then in device mode 390×844 portrait and 844×390 landscape: win the dev level against the random AI using only the HUD (recruit, build a tower, attack by purchase, end turns), close the tab mid-turn and reopen to resume. Save screenshots `pwa/dist-shots/m4/{desktop,phone,landscape}-play.png`.
+In Chrome at `http://127.0.0.1:8080/` desktop, then in device mode 390×844 portrait and 844×390 landscape: win the dev level against the random AI using only the HUD (recruit, build a tower, attack by purchase, end turns), close the tab mid-turn and reopen to resume. Save screenshots `pwa/dist-shots/m4/{desktop,phone,landscape}-play.png`. While playing, confirm the five models M3 never saw and save a close-up of each (`pwa/dist-shots/m4/model-{tent-offline,tent-offline-fort,tent-crystal,tent-crystal-fort,attack-hex}.png`): `fx_attack_hex` shows when a selected unit has enemy targets; `tent_crystal` and `tent_crystal_fort` sit at the apex of a tower and a fortress (asset-spec §Light Tent); `tent_offline` and `tent_offline_fort` are the dashed `#6B7686` face outlines of a rival tower or fortress over hexes it does not own (a rival tower adjacent to your land, or build a tower next to rival land). If one cannot be reached on the dev level, use `ANTIYOY_SHOWCASE=1` natively and say so in the roadmap.
 
 - [ ] **Step 4: Pivot report and docs**
 
