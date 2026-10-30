@@ -217,3 +217,11 @@ about 0.10 units edge to edge) at up to 12 %. In `pwa/dist-shots/m3/floor-deskto
 most of each gap at this pitch and the board sits where the fade is low, so the gaps look dark. For Cam
 to judge from that shot: keep this, or mask the grid under the board. Raise with Cam if the canvas
 shows a square grid instead.
+
+### V9. Default zoom follows the window until the player zooms (2026-10-31)
+asset-spec "Zoom" gives a default per layout (desktop 1.0, portrait phone 0.85, landscape phone 0.62). On WebGL2
+the window is winit's default 1280×720 at Startup and fits the canvas a frame later, so a zoom chosen once at
+Startup opened phones at 1.0. **Decision** (`camera.rs`, `follow_window_zoom`): while the zoom is still the
+default (no `ANTIYOY_ZOOM`, no wheel or pinch yet), every window change re-applies `default_zoom`, which also
+covers rotation (portrait 0.85 ↔ landscape 0.62). The default stays unclamped and an `ANTIYOY_ZOOM` value
+clamped. After the player zooms, the window no longer changes the zoom.

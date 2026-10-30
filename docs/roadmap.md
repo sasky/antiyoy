@@ -14,7 +14,7 @@ milestone.
 | M2 | Level 1 on the web: board, Light Tents, unit states, PWA | done | `471e6e4` |
 | — | TypeScript port removed; specs moved to `specs/` | done | `de2f573` |
 | — | Blender assets: all 25 models | done | `d364117` |
-| M3 | Real models, DPR cap, floor grid, size and load numbers | done | `374b5dd` |
+| M3 | Real models, DPR cap, floor grid, size and load numbers | done | `75288e5` |
 | M4 | Playable loop: buy-as-attack rule, Bevy UI HUD, recruit and build, autosave | not started | |
 | M5 | Heuristic AI (Java Generic chain: Easy, Normal, Hard, Expert, Balancer) | not started | |
 | M6 | Campaign: level converter, menus, progress | not started | |
@@ -39,14 +39,15 @@ milestone.
 | wasm raw / brotli, WebGPU bundle | 15,431,035 / 3,354,825 B (14.72 / 3.20 MB) | in first-load |
 | wasm raw / brotli, WebGL2 bundle | 17,013,622 / 3,824,742 B (16.23 / 3.65 MB) | in first-load |
 | first-load bytes | WebGPU 3,744,844 B (3.57 MB), WebGL2 4,208,757 B (4.01 MB) | proposed ≤ 4.46 MB / ≤ 5.02 MB |
-| time to first frame, phone emulation, Fast 4G | WebGPU 7.35 s, WebGL2 8.26 s (headless Chrome¹) | proposed ≤ 9.2 s / ≤ 10.3 s |
+| time to first frame, phone emulation, Fast 4G | WebGPU 7.35 s, WebGL2 8.26 s² (headless Chrome¹) | proposed ≤ 9.2 s / ≤ 10.3 s |
 | AI turn, level 1, release native | — | < 100 ms |
 
 Measured 2026-10-31 on build `20261030215614-c60962b` with `pwa/sizes.sh` and `pwa/check.mjs`
 (`THROTTLE=fast4g`, service workers blocked, so a true first load). "Raw" is the shipped wasm after
 wasm-opt; MB = MiB. First-load = shell + JS glue + wasm.br + 25 .glb (272,356 B); the measured WebGPU
 transfer was 3,749,847 B. ¹ Headless Chrome on the Mac may use a software GPU path, so the frame time
-is indicative; at Fast 4G it is dominated by the 3.35 MB wasm download (≈ 6.7 s).
+is indicative; at Fast 4G it is dominated by the 3.35 MB wasm download (≈ 6.7 s). ² WebGL2: a single run
+(WebGPU: two runs, 7,345 and 7,328 ms).
 
 **Proposed budget** (for Cam to confirm): first-load bytes ≤ 1.25 × measured (WebGPU 4,681,055 B,
 WebGL2 5,260,946 B); time to first frame ≤ 1.25 × measured (WebGPU 9.2 s, WebGL2 10.3 s).
