@@ -177,9 +177,9 @@ the zoom). `MainPassResolutionOverride` exists in 0.20 but is meant for DLSS ups
 image in a corner without an upscaler.
 
 **Mechanism** (`crates/game/src/present.rs`): the 3D camera (order 0) renders into an offscreen image
-(`Rgba8Unorm`, sRGB view) of `round(window logical × min(window scale factor, 2))` pixels, as
-`RenderTarget::Image` with `scale_factor = min(scale factor, 2)`. Its logical size therefore equals the
-window's, so `ScalingMode::WindowSize` keeps 46 px per unit and `viewport_to_world` still takes window
+of `round(window logical × min(window scale factor, 2))` pixels (`Rgba8UnormSrgb` with no separate view
+format, since WebGL2 lacks `DownlevelFlags::VIEW_FORMATS`), as `RenderTarget::Image` with
+`scale_factor = min(scale factor, 2)`. Its logical size therefore equals the window's, so `ScalingMode::WindowSize` keeps 46 px per unit and `viewport_to_world` still takes window
 logical pixels (taps pick the same hex; unit test `tap_maps_through_a_capped_render_target`). A 2D camera
 (order 1, render layer 1, clear #07090D, `Tonemapping::None`, no MSAA) presents the image as a full-screen
 `Sprite` with `custom_size` = window logical size. On any window size or scale-factor change

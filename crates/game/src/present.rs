@@ -47,13 +47,11 @@ pub(crate) fn physical_size(logical: Vec2, scale: f32) -> UVec2 {
     (logical * scale).round().max(Vec2::ONE).as_uvec2()
 }
 
+/// `Rgba8UnormSrgb` with no separate view format: a view format would put it in the
+/// texture's `view_formats`, which needs `DownlevelFlags::VIEW_FORMATS`, and WebGL2
+/// doesn't have it.
 fn target_image(size: UVec2) -> Image {
-    Image::new_target_texture(
-        size.x,
-        size.y,
-        TextureFormat::Rgba8Unorm,
-        Some(TextureFormat::Rgba8UnormSrgb),
-    )
+    Image::new_target_texture(size.x, size.y, TextureFormat::Rgba8UnormSrgb, None)
 }
 
 /// Startup, before `setup_camera`: creates the target image and the presenting camera.
