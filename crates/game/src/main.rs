@@ -121,6 +121,7 @@ fn main() {
                 redraw_policy,
                 log_frame_rate,
                 log_window,
+                log_first_frame,
             )
                 .chain(),
         );

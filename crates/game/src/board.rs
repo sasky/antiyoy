@@ -665,6 +665,15 @@ pub fn log_window(
     }
 }
 
+/// Logs `first frame` on the second `Update` run (the first presented frame); the headless
+/// check times it for time-to-first-frame.
+pub fn log_first_frame(mut n: Local<u32>) {
+    *n += 1;
+    if *n == 2 {
+        info!("first frame");
+    }
+}
+
 /// Frames per second over 5 s windows, logged (the redraw cap is measured from this).
 pub fn log_frame_rate(
     time: Res<Time<Real>>,

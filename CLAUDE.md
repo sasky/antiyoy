@@ -13,8 +13,11 @@ cargo test -p antiyoy-ai --release --test simulation   # 200-turn level-1 sims +
 cargo run -p antiyoy-game        # native window (dev loop; fastest way to look at the board)
 pwa/build.sh                     # web build: WebGPU + WebGL2 bundles → pwa/dist (release, wasm-opt, brotli)
 pwa/build.sh webgl2              # one backend only
-pwa/serve.sh                     # http://localhost:8080 (?backend=webgpu|webgl2 to force one)
+pwa/serve.sh                     # http://localhost:8080, brotli-aware (PORT=… to change; ?backend=webgpu|webgl2 to force one)
+pwa/sizes.sh                     # per-bundle wasm raw/.br, JS glue, first-load bytes (run after a build)
 PLAYWRIGHT_DIR=<dir with node_modules/playwright> node pwa/check.mjs <outdir>   # headless check, both backends × desktop/phone
+#   env: BACKENDS="webgpu webgl2"  WAIT_MS=12000  THROTTLE=fast4g (CDP Fast 4G)  DPR=3 (adds phone-dpr3 via --force-device-scale-factor=3)  URL=…
+#   reports firstFrameMs, transferBytes, models, target, targetAfterRotate; errors on unknown material, models != 25 glb, target != viewport, console errors
 cargo clippy --workspace --all-targets
 ```
 
