@@ -5,7 +5,9 @@
 //! `ANTIYOY_SELECT=i1,i2` selects that hex's unit; `ANTIYOY_REDUCED_MOTION=1`,
 //! `ANTIYOY_PHONE=1` mimic those devices; `ANTIYOY_PLACEHOLDERS=1` skips the .glb models
 //! (web: `?placeholders`); `ANTIYOY_ZOOM=<f32>` sets the starting zoom (clamped to
-//! 0.7..1.6); `ANTIYOY_LOOK=i1,i2` centres the camera on that hex.
+//! 0.7..1.6); `ANTIYOY_LOOK=i1,i2` centres the camera on that hex; `ANTIYOY_SHOWCASE=1`
+//! fills the human's province with units 1-4, tower, fortress, farm, pine, palm and grave
+//! (coordinates go to stderr as `showcase: ...`).
 
 mod board;
 mod camera;
@@ -50,7 +52,12 @@ fn main() {
         resolution = WindowResolution::new(w, h);
     }
     let level = antiyoy_levels::bundled(LEVEL).expect("bundled level");
-    let state = antiyoy_levels::load_level(&level, SEED);
+    #[allow(unused_mut)]
+    let mut state = antiyoy_levels::load_level(&level, SEED);
+    #[cfg(not(target_arch = "wasm32"))]
+    if std::env::var("ANTIYOY_SHOWCASE").is_ok_and(|v| v != "0") {
+        showcase(&mut state);
+    }
 
     let mut app = App::new();
     app.insert_resource(ClearColor(palette::srgb(palette::VOID)))
@@ -101,6 +108,66 @@ fn main() {
     app.run();
 }
 
+/// Dev level setup (not a game action): replace the human's biggest province's contents,
+/// except the capital, with one of each model, nearest the capital first.
+#[cfg(not(target_arch = "wasm32"))]
+fn showcase(state: &mut antiyoy_core::State) {
+    use antiyoy_core::{Object, Unit};
+    let Some(pi) = (0..state.provinces.len())
+        .filter(|&i| state.provinces[i].fraction == 0)
+        .max_by_key(|&i| state.provinces[i].size())
+    else {
+        return;
+    };
+    // Rich enough that turn-start upkeep does not turn the showcase units into graves.
+    state.provinces[pi].money = 100_000;
+    let p = &state.provinces[pi];
+    let Some(cap) = p.capital(&state.field) else {
+        return;
+    };
+    let cw = antiyoy_core::Coord::world_position(cap);
+    let mut hexes: Vec<_> = p.hexes.iter().copied().filter(|&c| c != cap).collect();
+    hexes.sort_by(|a, b| {
+        let d = |c: &antiyoy_core::Coord| {
+            let w = c.world_position();
+            (w.0 - cw.0).powi(2) + (w.1 - cw.1).powi(2)
+        };
+        d(a).total_cmp(&d(b)).then((a.i1, a.i2).cmp(&(b.i1, b.i2)))
+    });
+    for &c in &hexes {
+        let h = state.field.hex_mut(c);
+        h.object = Object::None;
+        h.unit = None;
+    }
+    let plan: [(&str, Object, u8); 10] = [
+        ("peasant", Object::None, 1),
+        ("spearman", Object::None, 2),
+        ("baron", Object::None, 3),
+        ("knight", Object::None, 4),
+        ("tower", Object::Tower, 0),
+        ("fortress", Object::StrongTower, 0),
+        ("farm", Object::Farm, 0),
+        ("pine", Object::Pine, 0),
+        ("palm", Object::Palm, 0),
+        ("grave", Object::Grave, 0),
+    ];
+    if hexes.len() < plan.len() {
+        eprintln!("showcase: province has only {} free hexes", hexes.len());
+    }
+    eprintln!("showcase: capital at {},{}", cap.i1, cap.i2);
+    for (&c, (name, obj, strength)) in hexes.iter().zip(plan) {
+        let h = state.field.hex_mut(c);
+        h.object = obj;
+        if strength > 0 {
+            h.unit = Some(Unit::new(strength, true));
+        }
+        eprintln!("showcase: {name} at {},{}", c.i1, c.i2);
+    }
+    if let Err(e) = antiyoy_core::invariants::check(state) {
+        eprintln!("showcase: invariants violated: {e:?}");
+    }
+}
+
 /// Native-only helpers for screenshots and inspection.
 mod dev {
     use super::*;
@@ -128,7 +195,10 @@ mod dev {
                 Update,
                 move |mut n: Local<u32>,
                       mut commands: Commands,
-                      mut exit: MessageWriter<AppExit>| {
+                      mut exit: MessageWriter<AppExit>,
+                      mut redraw: MessageWriter<bevy::window::RequestRedraw>| {
+                    // Keep frames coming even when nothing animates (reactive mode).
+                    redraw.write(bevy::window::RequestRedraw);
                     *n += 1;
                     if *n == 40 {
                         commands
