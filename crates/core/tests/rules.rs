@@ -5,8 +5,8 @@ use antiyoy_core::rules::*;
 use antiyoy_core::turns::{end_turn, next_turn, turn_start};
 use antiyoy_core::units::MoveKind;
 use antiyoy_core::{
-    Command, Coord, DeathCause, Event, Field, GameStatus, Object, RuleError, State, Unit, UndoStack, apply,
-    invariants, legal_commands, legal_moves, new_state, reachable_hexes, start,
+    Command, Coord, DeathCause, Event, Field, GameStatus, Object, RuleError, State, UndoStack,
+    Unit, apply, invariants, legal_commands, legal_moves, new_state, reachable_hexes, start,
 };
 
 const N: u8 = NEUTRAL_FRACTION;
@@ -23,7 +23,10 @@ struct Board {
 
 impl Board {
     fn new(w: i32, h: i32) -> Self {
-        Self { field: Field::filled(w, h, true, N), q: 2 }
+        Self {
+            field: Field::filled(w, h, true, N),
+            q: 2,
+        }
     }
     fn own(mut self, fraction: u8, hexes: &[(i32, i32)]) -> Self {
         for &(a, b) in hexes {
@@ -90,7 +93,11 @@ fn reachable_hexes_bfs_stops_at_move_limit() {
 #[test]
 fn reachable_hexes_end_at_one_enemy_hex() {
     // Can enter ONE enemy hex at the end; cannot pass through enemy hexes.
-    let s = strip(3).own(1, &[(3, 2), (4, 2)]).obj((4, 2), Object::Town).unit((2, 2), 2, true).state();
+    let s = strip(3)
+        .own(1, &[(3, 2), (4, 2)])
+        .obj((4, 2), Object::Town)
+        .unit((2, 2), 2, true)
+        .state();
     let zone = reachable_hexes(&s, c(2, 2));
     assert!(zone.contains(&c(3, 2)), "adjacent enemy hex");
     assert!(!zone.contains(&c(5, 2)), "nothing beyond the enemy hex");
@@ -99,56 +106,169 @@ fn reachable_hexes_end_at_one_enemy_hex() {
 #[test]
 fn unit_cannot_attack_hex_it_cannot_beat() {
     // combat UnitAttacks: strength must exceed the defense number.
-    let s = strip(3).own(1, &[(3, 2), (4, 2)]).obj((4, 2), Object::Tower).unit((2, 2), 2, true).state();
+    let s = strip(3)
+        .own(1, &[(3, 2), (4, 2)])
+        .obj((4, 2), Object::Tower)
+        .unit((2, 2), 2, true)
+        .state();
     assert!(!reachable_hexes(&s, c(2, 2)).contains(&c(3, 2)));
     let mut s = s;
-    let err = apply(&mut s, Command::Move { from: c(2, 2), to: c(3, 2) }).unwrap_err();
-    assert_eq!(err, RuleError::TooWeak { strength: 2, defense: 2 });
+    let err = apply(
+        &mut s,
+        Command::Move {
+            from: c(2, 2),
+            to: c(3, 2),
+        },
+    )
+    .unwrap_err();
+    assert_eq!(
+        err,
+        RuleError::TooWeak {
+            strength: 2,
+            defense: 2
+        }
+    );
 }
 
 #[test]
 fn move_spends_the_unit() {
     let mut s = strip(4).unit((1, 2), 1, true).state();
-    let ev = ok(&mut s, Command::Move { from: c(1, 2), to: c(3, 2) });
-    assert_eq!(ev[0], Event::UnitMoved { from: c(1, 2), to: c(3, 2) });
+    let ev = ok(
+        &mut s,
+        Command::Move {
+            from: c(1, 2),
+            to: c(3, 2),
+        },
+    );
+    assert_eq!(
+        ev[0],
+        Event::UnitMoved {
+            from: c(1, 2),
+            to: c(3, 2)
+        }
+    );
     assert_eq!(s.field.hex(c(3, 2)).unit, Some(Unit::new(1, false)));
     assert!(s.field.hex(c(1, 2)).unit.is_none());
-    let err = apply(&mut s, Command::Move { from: c(3, 2), to: c(2, 2) }).unwrap_err();
+    let err = apply(
+        &mut s,
+        Command::Move {
+            from: c(3, 2),
+            to: c(2, 2),
+        },
+    )
+    .unwrap_err();
     assert_eq!(err, RuleError::UnitNotReady(c(3, 2)));
 }
 
 #[test]
 fn move_requires_ready_own_unit_and_a_different_hex() {
-    let mut s = strip(4).unit((1, 2), 1, false).own(1, &[(1, 0), (2, 0)]).unit((1, 0), 1, true).state();
-    assert_eq!(apply(&mut s, Command::Move { from: c(1, 2), to: c(2, 2) }), Err(RuleError::UnitNotReady(c(1, 2))));
-    assert_eq!(apply(&mut s, Command::Move { from: c(1, 0), to: c(2, 0) }), Err(RuleError::NotYourUnit(c(1, 0))));
-    assert_eq!(apply(&mut s, Command::Move { from: c(3, 2), to: c(2, 2) }), Err(RuleError::NoUnit(c(3, 2))));
+    let mut s = strip(4)
+        .unit((1, 2), 1, false)
+        .own(1, &[(1, 0), (2, 0)])
+        .unit((1, 0), 1, true)
+        .state();
+    assert_eq!(
+        apply(
+            &mut s,
+            Command::Move {
+                from: c(1, 2),
+                to: c(2, 2)
+            }
+        ),
+        Err(RuleError::UnitNotReady(c(1, 2)))
+    );
+    assert_eq!(
+        apply(
+            &mut s,
+            Command::Move {
+                from: c(1, 0),
+                to: c(2, 0)
+            }
+        ),
+        Err(RuleError::NotYourUnit(c(1, 0)))
+    );
+    assert_eq!(
+        apply(
+            &mut s,
+            Command::Move {
+                from: c(3, 2),
+                to: c(2, 2)
+            }
+        ),
+        Err(RuleError::NoUnit(c(3, 2)))
+    );
 }
 
 #[test]
 fn cannot_move_onto_own_building() {
-    let mut s = strip(4).obj((2, 2), Object::Farm).unit((1, 2), 1, true).state();
-    assert_eq!(apply(&mut s, Command::Move { from: c(1, 2), to: c(2, 2) }), Err(RuleError::BuildingInTheWay(c(2, 2))));
-    assert_eq!(apply(&mut s, Command::Move { from: c(1, 2), to: c(0, 2) }), Err(RuleError::BuildingInTheWay(c(0, 2))));
+    let mut s = strip(4)
+        .obj((2, 2), Object::Farm)
+        .unit((1, 2), 1, true)
+        .state();
+    assert_eq!(
+        apply(
+            &mut s,
+            Command::Move {
+                from: c(1, 2),
+                to: c(2, 2)
+            }
+        ),
+        Err(RuleError::BuildingInTheWay(c(2, 2)))
+    );
+    assert_eq!(
+        apply(
+            &mut s,
+            Command::Move {
+                from: c(1, 2),
+                to: c(0, 2)
+            }
+        ),
+        Err(RuleError::BuildingInTheWay(c(0, 2)))
+    );
     // …but can pass through it.
-    assert!(legal_moves(&s, c(1, 2)).iter().any(|&(to, _)| to == c(3, 2)));
+    assert!(
+        legal_moves(&s, c(1, 2))
+            .iter()
+            .any(|&(to, _)| to == c(3, 2))
+    );
 }
 
 #[test]
 fn moving_onto_a_tree_cuts_it_for_a_reward() {
     // UnitMoves tree cutting + economy TreeCutReward.
-    let mut s = strip(4).obj((2, 2), Object::Pine).unit((1, 2), 1, true).state();
+    let mut s = strip(4)
+        .obj((2, 2), Object::Pine)
+        .unit((1, 2), 1, true)
+        .state();
     let before = money_at(&s, c(0, 2));
-    let ev = ok(&mut s, Command::Move { from: c(1, 2), to: c(2, 2) });
-    assert!(ev.contains(&Event::TreeCut { at: c(2, 2), reward: TREE_CUT_REWARD }));
+    let ev = ok(
+        &mut s,
+        Command::Move {
+            from: c(1, 2),
+            to: c(2, 2),
+        },
+    );
+    assert!(ev.contains(&Event::TreeCut {
+        at: c(2, 2),
+        reward: TREE_CUT_REWARD
+    }));
     assert_eq!(s.field.hex(c(2, 2)).object, Object::None);
     assert_eq!(money_at(&s, c(0, 2)), before + 3);
 }
 
 #[test]
 fn moving_onto_a_grave_clears_it() {
-    let mut s = strip(4).obj((2, 2), Object::Grave).unit((1, 2), 1, true).state();
-    let ev = ok(&mut s, Command::Move { from: c(1, 2), to: c(2, 2) });
+    let mut s = strip(4)
+        .obj((2, 2), Object::Grave)
+        .unit((1, 2), 1, true)
+        .state();
+    let ev = ok(
+        &mut s,
+        Command::Move {
+            from: c(1, 2),
+            to: c(2, 2),
+        },
+    );
     assert!(ev.contains(&Event::GraveCleared { at: c(2, 2) }));
     assert_eq!(s.field.hex(c(2, 2)).object, Object::None);
 }
@@ -156,24 +276,62 @@ fn moving_onto_a_grave_clears_it() {
 #[test]
 fn merging_adds_strength_and_is_ready_only_if_both_were() {
     // UnitsMerge.
-    let mut s = strip(5).unit((1, 2), 1, true).unit((2, 2), 2, true).unit((3, 2), 1, true).unit((4, 2), 1, false).state();
-    let ev = ok(&mut s, Command::Move { from: c(1, 2), to: c(2, 2) });
-    assert!(ev.contains(&Event::UnitsMerged { at: c(2, 2), strength: 3, ready: true }));
+    let mut s = strip(5)
+        .unit((1, 2), 1, true)
+        .unit((2, 2), 2, true)
+        .unit((3, 2), 1, true)
+        .unit((4, 2), 1, false)
+        .state();
+    let ev = ok(
+        &mut s,
+        Command::Move {
+            from: c(1, 2),
+            to: c(2, 2),
+        },
+    );
+    assert!(ev.contains(&Event::UnitsMerged {
+        at: c(2, 2),
+        strength: 3,
+        ready: true
+    }));
     assert_eq!(s.field.hex(c(2, 2)).unit, Some(Unit::new(3, true)));
-    ok(&mut s, Command::Move { from: c(3, 2), to: c(4, 2) });
+    ok(
+        &mut s,
+        Command::Move {
+            from: c(3, 2),
+            to: c(4, 2),
+        },
+    );
     assert_eq!(s.field.hex(c(4, 2)).unit, Some(Unit::new(2, false)));
 }
 
 #[test]
 fn merge_cannot_exceed_knight() {
     let mut s = strip(4).unit((1, 2), 3, true).unit((2, 2), 2, true).state();
-    assert_eq!(apply(&mut s, Command::Move { from: c(1, 2), to: c(2, 2) }), Err(RuleError::MergeTooStrong { strength: 5 }));
-    assert_eq!(legal_moves(&s, c(1, 2)).iter().find(|m| m.0 == c(2, 2)), None);
+    assert_eq!(
+        apply(
+            &mut s,
+            Command::Move {
+                from: c(1, 2),
+                to: c(2, 2)
+            }
+        ),
+        Err(RuleError::MergeTooStrong { strength: 5 })
+    );
+    assert_eq!(
+        legal_moves(&s, c(1, 2)).iter().find(|m| m.0 == c(2, 2)),
+        None
+    );
 }
 
 #[test]
 fn legal_moves_classify_targets() {
-    let s = strip(3).unit((1, 2), 1, true).unit((2, 2), 1, true).own(1, &[(3, 2), (4, 2)]).obj((4, 2), Object::Town).state();
+    let s = strip(3)
+        .unit((1, 2), 1, true)
+        .unit((2, 2), 1, true)
+        .own(1, &[(3, 2), (4, 2)])
+        .obj((4, 2), Object::Town)
+        .state();
     let moves = legal_moves(&s, c(1, 2));
     assert!(moves.contains(&(c(2, 2), MoveKind::Merge)));
     // (3,2) is defended by the adjacent rival town (1): a peasant cannot take it.
@@ -191,20 +349,55 @@ fn attack_captures_kills_defender_and_spends_attacker() {
         .unit((3, 2), 1, false)
         .unit((2, 2), 2, true)
         .state();
-    let ev = ok(&mut s, Command::Move { from: c(2, 2), to: c(3, 2) });
-    assert!(ev.contains(&Event::UnitKilled { at: c(3, 2), strength: 1, cause: DeathCause::Combat, grave: false }));
-    assert!(ev.contains(&Event::HexCaptured { at: c(3, 2), from_fraction: 1, to_fraction: 0 }));
+    let ev = ok(
+        &mut s,
+        Command::Move {
+            from: c(2, 2),
+            to: c(3, 2),
+        },
+    );
+    assert!(ev.contains(&Event::UnitKilled {
+        at: c(3, 2),
+        strength: 1,
+        cause: DeathCause::Combat,
+        grave: false
+    }));
+    assert!(ev.contains(&Event::HexCaptured {
+        at: c(3, 2),
+        from_fraction: 1,
+        to_fraction: 0
+    }));
     let h = s.field.hex(c(3, 2));
-    assert_eq!((h.fraction, h.object, h.unit), (0, Object::None, Some(Unit::new(2, false))));
-    assert!(s.province_at(c(0, 2)).unwrap().contains(c(3, 2)), "joined the attacker's province");
+    assert_eq!(
+        (h.fraction, h.object, h.unit),
+        (0, Object::None, Some(Unit::new(2, false)))
+    );
+    assert!(
+        s.province_at(c(0, 2)).unwrap().contains(c(3, 2)),
+        "joined the attacker's province"
+    );
     assert_eq!(s.province_at(c(4, 2)).unwrap().size(), 2);
 }
 
 #[test]
 fn capturing_a_tower_destroys_it() {
-    let mut s = strip(3).own(1, &[(3, 2), (4, 2)]).obj((4, 2), Object::Town).obj((3, 2), Object::Tower).unit((2, 2), 3, true).state();
-    let ev = ok(&mut s, Command::Move { from: c(2, 2), to: c(3, 2) });
-    assert!(ev.contains(&Event::BuildingDestroyed { at: c(3, 2), object: Object::Tower }));
+    let mut s = strip(3)
+        .own(1, &[(3, 2), (4, 2)])
+        .obj((4, 2), Object::Town)
+        .obj((3, 2), Object::Tower)
+        .unit((2, 2), 3, true)
+        .state();
+    let ev = ok(
+        &mut s,
+        Command::Move {
+            from: c(2, 2),
+            to: c(3, 2),
+        },
+    );
+    assert!(ev.contains(&Event::BuildingDestroyed {
+        at: c(3, 2),
+        object: Object::Tower
+    }));
 }
 
 #[test]
@@ -218,9 +411,21 @@ fn capturing_the_capital_loses_the_money_and_relocates_it() {
         .state();
     // Peasant-free town defence is 1; walk up to it first.
     set_money(&mut s, c(4, 2), 77);
-    ok(&mut s, Command::Move { from: c(2, 2), to: c(3, 2) });
+    ok(
+        &mut s,
+        Command::Move {
+            from: c(2, 2),
+            to: c(3, 2),
+        },
+    );
     s.field.hex_mut(c(3, 2)).unit.as_mut().unwrap().ready = true;
-    let ev = ok(&mut s, Command::Move { from: c(3, 2), to: c(4, 2) });
+    let ev = ok(
+        &mut s,
+        Command::Move {
+            from: c(3, 2),
+            to: c(4, 2),
+        },
+    );
     let rest = s.province_at(c(5, 2)).expect("fragment (5,2)-(6,2)");
     assert_eq!(rest.money, 0, "money lost with the capital");
     let cap = rest.capital(&s.field).expect("new capital");
@@ -238,9 +443,23 @@ fn splitting_a_province_gives_the_money_to_the_largest_part() {
         .state();
     // (4,3) is an orphan of fraction 0 next to (5,2): its unit attacks from there.
     set_money(&mut s, c(3, 2), 40);
-    ok(&mut s, Command::Move { from: c(4, 3), to: c(5, 2) });
-    assert_eq!(s.province_at(c(6, 2)).unwrap().money, 40, "largest fragment");
-    assert_eq!(s.province_at(c(3, 2)).unwrap().money, 0, "smaller fragment, even with the capital");
+    ok(
+        &mut s,
+        Command::Move {
+            from: c(4, 3),
+            to: c(5, 2),
+        },
+    );
+    assert_eq!(
+        s.province_at(c(6, 2)).unwrap().money,
+        40,
+        "largest fragment"
+    );
+    assert_eq!(
+        s.province_at(c(3, 2)).unwrap().money,
+        0,
+        "smaller fragment, even with the capital"
+    );
     // The orphan and the captured hex now form a new 0-money province (decision R8).
     let p = s.province_at(c(5, 2)).unwrap();
     assert_eq!((p.size(), p.money, p.fraction), (2, 0, 0));
@@ -257,7 +476,13 @@ fn capture_merges_provinces_and_pools_money() {
         .state();
     set_money(&mut s, c(0, 2), 11);
     set_money(&mut s, c(4, 2), 22);
-    ok(&mut s, Command::Move { from: c(1, 2), to: c(2, 2) });
+    ok(
+        &mut s,
+        Command::Move {
+            from: c(1, 2),
+            to: c(2, 2),
+        },
+    );
     let p = s.province_at(c(2, 2)).unwrap();
     assert_eq!(p.size(), 5);
     assert_eq!(p.money, 33);
@@ -268,27 +493,114 @@ fn purchase_costs_strength_times_ten_and_spawns_ready() {
     // PurchaseUnit.
     let mut s = strip(4).state();
     set_money(&mut s, c(0, 2), 30);
-    let ev = ok(&mut s, Command::BuyUnit { at: c(2, 2), strength: 2 });
-    assert_eq!(ev[0], Event::UnitPurchased { at: c(2, 2), strength: 2, cost: 20 });
+    let ev = ok(
+        &mut s,
+        Command::BuyUnit {
+            at: c(2, 2),
+            strength: 2,
+        },
+    );
+    assert_eq!(
+        ev[0],
+        Event::UnitPurchased {
+            at: c(2, 2),
+            strength: 2,
+            cost: 20
+        }
+    );
     assert_eq!(s.field.hex(c(2, 2)).unit, Some(Unit::new(2, true)));
     assert_eq!(money_at(&s, c(0, 2)), 10);
-    assert_eq!(apply(&mut s, Command::BuyUnit { at: c(3, 2), strength: 2 }), Err(RuleError::NotEnoughMoney { cost: 20, money: 10 }));
+    assert_eq!(
+        apply(
+            &mut s,
+            Command::BuyUnit {
+                at: c(3, 2),
+                strength: 2
+            }
+        ),
+        Err(RuleError::NotEnoughMoney {
+            cost: 20,
+            money: 10
+        })
+    );
 }
 
 #[test]
 fn purchase_rules() {
-    let mut s = strip(5).obj((2, 2), Object::Tower).unit((3, 2), 3, false).obj((4, 2), Object::Pine).own(1, &[(1, 1), (0, 1)]).state();
+    let mut s = strip(5)
+        .obj((2, 2), Object::Tower)
+        .unit((3, 2), 3, false)
+        .obj((4, 2), Object::Pine)
+        .own(1, &[(1, 1), (0, 1)])
+        .state();
     set_money(&mut s, c(0, 2), 100);
-    assert_eq!(apply(&mut s, Command::BuyUnit { at: c(2, 2), strength: 1 }), Err(RuleError::BuildingInTheWay(c(2, 2))));
-    assert_eq!(apply(&mut s, Command::BuyUnit { at: c(3, 2), strength: 2 }), Err(RuleError::MergeTooStrong { strength: 5 }));
-    assert_eq!(apply(&mut s, Command::BuyUnit { at: c(1, 1), strength: 1 }), Err(RuleError::NotYourHex(c(1, 1))));
-    assert_eq!(apply(&mut s, Command::BuyUnit { at: c(1, 2), strength: 5 }), Err(RuleError::InvalidStrength(5)));
+    assert_eq!(
+        apply(
+            &mut s,
+            Command::BuyUnit {
+                at: c(2, 2),
+                strength: 1
+            }
+        ),
+        Err(RuleError::BuildingInTheWay(c(2, 2)))
+    );
+    assert_eq!(
+        apply(
+            &mut s,
+            Command::BuyUnit {
+                at: c(3, 2),
+                strength: 2
+            }
+        ),
+        Err(RuleError::MergeTooStrong { strength: 5 })
+    );
+    assert_eq!(
+        apply(
+            &mut s,
+            Command::BuyUnit {
+                at: c(1, 1),
+                strength: 1
+            }
+        ),
+        Err(RuleError::NotYourHex(c(1, 1)))
+    );
+    assert_eq!(
+        apply(
+            &mut s,
+            Command::BuyUnit {
+                at: c(1, 2),
+                strength: 5
+            }
+        ),
+        Err(RuleError::InvalidStrength(5))
+    );
     // Town is allowed (spec); merge keeps the existing unit's readiness; tree is cut.
-    ok(&mut s, Command::BuyUnit { at: c(0, 2), strength: 1 });
-    ok(&mut s, Command::BuyUnit { at: c(3, 2), strength: 1 });
+    ok(
+        &mut s,
+        Command::BuyUnit {
+            at: c(0, 2),
+            strength: 1,
+        },
+    );
+    ok(
+        &mut s,
+        Command::BuyUnit {
+            at: c(3, 2),
+            strength: 1,
+        },
+    );
     assert_eq!(s.field.hex(c(3, 2)).unit, Some(Unit::new(4, false)));
-    let ev = ok(&mut s, Command::BuyUnit { at: c(4, 2), strength: 1 });
-    assert!(ev.contains(&Event::TreeCut { at: c(4, 2), reward: 3 }));
+    let ev = ok(
+        &mut s,
+        Command::BuyUnit {
+            at: c(4, 2),
+            strength: 1,
+        },
+    );
+    assert!(ev.contains(&Event::TreeCut {
+        at: c(4, 2),
+        reward: 3
+    }));
 }
 
 // ------------------------------------------------------------ buildings.allium
@@ -306,26 +618,65 @@ fn build_tower_and_strong_tower() {
 
 #[test]
 fn buildings_need_a_free_own_province_hex_and_money() {
-    let mut s = strip(4).unit((1, 2), 1, true).obj((2, 2), Object::Pine).own(1, &[(1, 1), (0, 1)]).state();
+    let mut s = strip(4)
+        .unit((1, 2), 1, true)
+        .obj((2, 2), Object::Pine)
+        .own(1, &[(1, 1), (0, 1)])
+        .state();
     set_money(&mut s, c(0, 2), 14);
-    assert_eq!(apply(&mut s, Command::BuildTower { at: c(1, 2) }), Err(RuleError::HexNotFree(c(1, 2))));
-    assert_eq!(apply(&mut s, Command::BuildTower { at: c(2, 2) }), Err(RuleError::HexNotFree(c(2, 2))));
-    assert_eq!(apply(&mut s, Command::BuildTower { at: c(1, 1) }), Err(RuleError::NotYourHex(c(1, 1))));
-    assert_eq!(apply(&mut s, Command::BuildTower { at: c(3, 2) }), Err(RuleError::NotEnoughMoney { cost: 15, money: 14 }));
+    assert_eq!(
+        apply(&mut s, Command::BuildTower { at: c(1, 2) }),
+        Err(RuleError::HexNotFree(c(1, 2)))
+    );
+    assert_eq!(
+        apply(&mut s, Command::BuildTower { at: c(2, 2) }),
+        Err(RuleError::HexNotFree(c(2, 2)))
+    );
+    assert_eq!(
+        apply(&mut s, Command::BuildTower { at: c(1, 1) }),
+        Err(RuleError::NotYourHex(c(1, 1)))
+    );
+    assert_eq!(
+        apply(&mut s, Command::BuildTower { at: c(3, 2) }),
+        Err(RuleError::NotEnoughMoney {
+            cost: 15,
+            money: 14
+        })
+    );
     // An orphan hex has no province to pay from.
     let mut s = strip(3).own(0, &[(4, 4)]).state();
-    assert_eq!(apply(&mut s, Command::BuildTower { at: c(4, 4) }), Err(RuleError::NoProvince(c(4, 4))));
+    assert_eq!(
+        apply(&mut s, Command::BuildTower { at: c(4, 4) }),
+        Err(RuleError::NoProvince(c(4, 4)))
+    );
 }
 
 #[test]
 fn farm_must_touch_town_or_farm_and_gets_dearer() {
     let mut s = strip(5).state();
     set_money(&mut s, c(0, 2), 100);
-    assert_eq!(apply(&mut s, Command::BuildFarm { at: c(2, 2) }), Err(RuleError::FarmNeedsTownOrFarm(c(2, 2))));
+    assert_eq!(
+        apply(&mut s, Command::BuildFarm { at: c(2, 2) }),
+        Err(RuleError::FarmNeedsTownOrFarm(c(2, 2)))
+    );
     let ev = ok(&mut s, Command::BuildFarm { at: c(1, 2) });
-    assert_eq!(ev, vec![Event::Built { at: c(1, 2), object: Object::Farm, cost: 12 }]);
+    assert_eq!(
+        ev,
+        vec![Event::Built {
+            at: c(1, 2),
+            object: Object::Farm,
+            cost: 12
+        }]
+    );
     let ev = ok(&mut s, Command::BuildFarm { at: c(2, 2) });
-    assert_eq!(ev, vec![Event::Built { at: c(2, 2), object: Object::Farm, cost: 14 }]);
+    assert_eq!(
+        ev,
+        vec![Event::Built {
+            at: c(2, 2),
+            object: Object::Farm,
+            cost: 14
+        }]
+    );
 }
 
 #[test]
@@ -377,13 +728,24 @@ fn palm_never_spreads_inland() {
 fn pine_needs_two_tree_neighbours_and_a_ready_pine() {
     // PineSpreads.
     let mut one = Board::new(7, 7).obj((3, 3), Object::Pine).state();
-    assert_eq!(expand_until(&mut one, c(3, 4), 200), None, "only one tree neighbour");
-    let mut two = Board::new(7, 7).obj((3, 3), Object::Pine).obj((2, 4), Object::Palm).state();
+    assert_eq!(
+        expand_until(&mut one, c(3, 4), 200),
+        None,
+        "only one tree neighbour"
+    );
+    let mut two = Board::new(7, 7)
+        .obj((3, 3), Object::Pine)
+        .obj((2, 4), Object::Palm)
+        .state();
     // (3,4) touches (3,3) pine and (2,4) palm.
     assert_eq!(expand_until(&mut two, c(3, 4), 200), Some(Object::Pine));
     let mut blocked = two.clone();
     blocked.field.hex_mut(c(3, 3)).block_from_expanding = true;
-    assert_eq!(expand_until(&mut blocked, c(3, 4), 200), None, "pine not ready to expand");
+    assert_eq!(
+        expand_until(&mut blocked, c(3, 4), 200),
+        None,
+        "pine not ready to expand"
+    );
 }
 
 #[test]
@@ -397,17 +759,31 @@ fn expansion_unblocks_trees_and_new_trees_do_not_chain() {
                 assert!(s.field.adjacent(*at).any(|n| n.object == Object::Palm));
             }
         }
-        assert!(s.field.iter().all(|h| !h.block_from_expanding), "UnblockTrees");
+        assert!(
+            s.field.iter().all(|h| !h.block_from_expanding),
+            "UnblockTrees"
+        );
     }
 }
 
 #[test]
 fn graves_become_trees_at_turn_start() {
     // GravesToTrees: palm near water, pine inland.
-    let mut s = Board::new(7, 7).own(0, &[(3, 3), (3, 4)]).obj((3, 3), Object::Town).obj((0, 0), Object::Grave).obj((3, 2), Object::Grave).state();
+    let mut s = Board::new(7, 7)
+        .own(0, &[(3, 3), (3, 4)])
+        .obj((3, 3), Object::Town)
+        .obj((0, 0), Object::Grave)
+        .obj((3, 2), Object::Grave)
+        .state();
     let ev = turn_start(&mut s, 1);
-    assert!(ev.contains(&Event::GraveBecameTree { at: c(0, 0), object: Object::Palm }));
-    assert!(ev.contains(&Event::GraveBecameTree { at: c(3, 2), object: Object::Pine }));
+    assert!(ev.contains(&Event::GraveBecameTree {
+        at: c(0, 0),
+        object: Object::Palm
+    }));
+    assert!(ev.contains(&Event::GraveBecameTree {
+        at: c(3, 2),
+        object: Object::Pine
+    }));
 }
 
 // ---------------------------------------------------------------- turns.allium
@@ -419,16 +795,25 @@ fn turn_start_readies_units_and_collects_income() {
     let ev = turn_start(&mut s, 0);
     assert!(s.field.hex(c(1, 2)).unit.unwrap().ready);
     // Income 4 hexes, upkeep 2 → +2.
-    assert!(ev.contains(&Event::Income { capital: Some(c(0, 2)), profit: 2, money: 12 }));
+    assert!(ev.contains(&Event::Income {
+        capital: Some(c(0, 2)),
+        profit: 2,
+        money: 12
+    }));
 }
 
 #[test]
 fn bankruptcy_resets_money_and_kills_every_unit() {
     // CheckBankruptcy + KillAllUnits.
-    let mut s = strip(4).unit((1, 2), 4, false).unit((2, 2), 1, false).state();
+    let mut s = strip(4)
+        .unit((1, 2), 4, false)
+        .unit((2, 2), 1, false)
+        .state();
     set_money(&mut s, c(0, 2), 0);
     let ev = turn_start(&mut s, 0);
-    assert!(ev.contains(&Event::Bankrupt { capital: Some(c(0, 2)) }));
+    assert!(ev.contains(&Event::Bankrupt {
+        capital: Some(c(0, 2))
+    }));
     assert_eq!(money_at(&s, c(0, 2)), 0);
     for at in [c(1, 2), c(2, 2)] {
         assert!(s.field.hex(at).unit.is_none());
@@ -440,10 +825,22 @@ fn bankruptcy_resets_money_and_kills_every_unit() {
 #[test]
 fn alone_units_starve() {
     // CheckAloneUnits.
-    let mut s = strip(3).own(0, &[(4, 4)]).unit((4, 4), 1, false).unit((1, 2), 1, false).state();
+    let mut s = strip(3)
+        .own(0, &[(4, 4)])
+        .unit((4, 4), 1, false)
+        .unit((1, 2), 1, false)
+        .state();
     let ev = turn_start(&mut s, 0);
-    assert!(ev.contains(&Event::UnitKilled { at: c(4, 4), strength: 1, cause: DeathCause::Starvation, grave: true }));
-    assert!(s.field.hex(c(1, 2)).unit.is_some(), "unit with friends survives");
+    assert!(ev.contains(&Event::UnitKilled {
+        at: c(4, 4),
+        strength: 1,
+        cause: DeathCause::Starvation,
+        grave: true
+    }));
+    assert!(
+        s.field.hex(c(1, 2)).unit.is_some(),
+        "unit with friends survives"
+    );
 }
 
 #[test]
@@ -452,7 +849,11 @@ fn unit_dying_on_the_town_re_founds_the_capital() {
     set_money(&mut s, c(0, 2), 0);
     let ev = turn_start(&mut s, 0);
     assert_eq!(s.field.hex(c(0, 2)).object, Object::Grave);
-    let cap = s.province_at(c(1, 2)).unwrap().capital(&s.field).expect("capital");
+    let cap = s
+        .province_at(c(1, 2))
+        .unwrap()
+        .capital(&s.field)
+        .expect("capital");
     assert!(ev.contains(&Event::CapitalPlaced { at: cap }));
     invariants::check(&s).unwrap();
 }
@@ -478,7 +879,11 @@ fn end_turn_unreadies_and_passes_to_the_next_alive_fraction() {
 
 #[test]
 fn neutral_is_never_given_a_turn() {
-    let s = Board::new(9, 9).own(0, &[(0, 0), (1, 0)]).own(8, &[(8, 8), (7, 8)]).fractions(9).state();
+    let s = Board::new(9, 9)
+        .own(0, &[(0, 0), (1, 0)])
+        .own(8, &[(8, 8), (7, 8)])
+        .fractions(9)
+        .state();
     assert_eq!(next_turn(&s, 0), 8);
 }
 
@@ -486,7 +891,9 @@ fn neutral_is_never_given_a_turn() {
 fn player_wins_when_no_enemy_has_a_province() {
     let mut s = Board::new(5, 5).own(0, &[(0, 0), (1, 0)]).state();
     let ev = end_turn(&mut s);
-    assert!(ev.contains(&Event::GameOver { status: GameStatus::Won }));
+    assert!(ev.contains(&Event::GameOver {
+        status: GameStatus::Won
+    }));
     assert_eq!(apply(&mut s, Command::EndTurn), Err(RuleError::GameOver));
 }
 
@@ -501,13 +908,22 @@ fn player_loses_without_a_province() {
 fn start_runs_turn_zero_phases() {
     let mut s = strip(3).unit((1, 2), 1, false).state();
     let ev = start(&mut s);
-    assert_eq!(ev[0], Event::TurnStarted { fraction: 0, round: 0 });
+    assert_eq!(
+        ev[0],
+        Event::TurnStarted {
+            fraction: 0,
+            round: 0
+        }
+    );
     assert!(s.any_unit_ready());
 }
 
 #[test]
 fn legal_commands_all_apply() {
-    let mut s = strip(5).unit((1, 2), 2, true).own(1, &[(5, 2), (6, 2)]).state();
+    let mut s = strip(5)
+        .unit((1, 2), 2, true)
+        .own(1, &[(5, 2), (6, 2)])
+        .state();
     set_money(&mut s, c(0, 2), 60);
     let cmds = legal_commands(&s);
     assert_eq!(cmds.last(), Some(&Command::EndTurn));
@@ -519,14 +935,31 @@ fn legal_commands_all_apply() {
 
 #[test]
 fn undo_stack_restores_and_end_turn_clears() {
-    let mut s = strip(4).unit((1, 2), 1, true).own(1, &[(4, 4), (3, 4)]).state();
+    let mut s = strip(4)
+        .unit((1, 2), 1, true)
+        .own(1, &[(4, 4), (3, 4)])
+        .state();
     let start_state = s.clone();
     let mut u = UndoStack::new();
-    u.apply(&mut s, Command::Move { from: c(1, 2), to: c(2, 2) }).unwrap();
+    u.apply(
+        &mut s,
+        Command::Move {
+            from: c(1, 2),
+            to: c(2, 2),
+        },
+    )
+    .unwrap();
     assert!(u.undo(&mut s));
     assert_eq!(s, start_state);
     assert!(!u.undo(&mut s));
-    u.apply(&mut s, Command::Move { from: c(1, 2), to: c(2, 2) }).unwrap();
+    u.apply(
+        &mut s,
+        Command::Move {
+            from: c(1, 2),
+            to: c(2, 2),
+        },
+    )
+    .unwrap();
     u.apply(&mut s, Command::EndTurn).unwrap();
     assert!(!u.can_undo());
 }

@@ -95,10 +95,15 @@ pub fn check_move(state: &State, from: Coord, to: Coord) -> Result<MoveKind, Rul
         if let Some(other) = dst.unit
             && unit.strength + other.strength > MAX_STRENGTH
         {
-            return Err(RuleError::MergeTooStrong { strength: unit.strength + other.strength });
+            return Err(RuleError::MergeTooStrong {
+                strength: unit.strength + other.strength,
+            });
         }
     } else if !can_unit_attack_hex(field, unit.strength, to, Some(from)) {
-        return Err(RuleError::TooWeak { strength: unit.strength, defense: defense_number(field, to, Some(from)) });
+        return Err(RuleError::TooWeak {
+            strength: unit.strength,
+            defense: defense_number(field, to, Some(from)),
+        });
     }
     if !reachable_hexes(state, from).contains(&to) {
         return Err(RuleError::Unreachable { from, to });
@@ -112,7 +117,11 @@ pub fn check_move(state: &State, from: Coord, to: Coord) -> Result<MoveKind, Rul
     })
 }
 
-pub(crate) fn move_unit(state: &mut State, from: Coord, to: Coord) -> Result<Vec<Event>, RuleError> {
+pub(crate) fn move_unit(
+    state: &mut State,
+    from: Coord,
+    to: Coord,
+) -> Result<Vec<Event>, RuleError> {
     let kind = check_move(state, from, to)?;
     let unit = state.field.hex_mut(from).unit.take().expect("checked");
     let mut events = vec![Event::UnitMoved { from, to }];
@@ -124,14 +133,24 @@ pub(crate) fn move_unit(state: &mut State, from: Coord, to: Coord) -> Result<Vec
                 // A merged unit is ready only if both were (the mover always was).
                 Some(other) => {
                     let merged = Unit::new(unit.strength + other.strength, other.ready);
-                    events.push(Event::UnitsMerged { at: to, strength: merged.strength, ready: merged.ready });
+                    events.push(Event::UnitsMerged {
+                        at: to,
+                        strength: merged.strength,
+                        ready: merged.ready,
+                    });
                     merged
                 }
                 None => Unit::new(unit.strength, false),
             });
         }
         MoveKind::Attack => {
-            capture(state, to, state.field.hex(from).fraction, Unit::new(unit.strength, false), &mut events);
+            capture(
+                state,
+                to,
+                state.field.hex(from).fraction,
+                Unit::new(unit.strength, false),
+                &mut events,
+            );
         }
     }
     Ok(events)
@@ -150,7 +169,9 @@ pub fn check_buy(state: &State, at: Coord, strength: u8) -> Result<usize, RuleEr
     if let Some(other) = hex.unit
         && other.strength + strength > MAX_STRENGTH
     {
-        return Err(RuleError::MergeTooStrong { strength: other.strength + strength });
+        return Err(RuleError::MergeTooStrong {
+            strength: other.strength + strength,
+        });
     }
     let (cost, money) = (unit_price(strength), state.provinces[province].money);
     if money < cost {
@@ -159,7 +180,11 @@ pub fn check_buy(state: &State, at: Coord, strength: u8) -> Result<usize, RuleEr
     Ok(province)
 }
 
-pub(crate) fn buy_unit(state: &mut State, at: Coord, strength: u8) -> Result<Vec<Event>, RuleError> {
+pub(crate) fn buy_unit(
+    state: &mut State,
+    at: Coord,
+    strength: u8,
+) -> Result<Vec<Event>, RuleError> {
     let province = check_buy(state, at, strength)?;
     let cost = unit_price(strength);
     pay(state, province, cost)?;
@@ -169,7 +194,11 @@ pub(crate) fn buy_unit(state: &mut State, at: Coord, strength: u8) -> Result<Vec
     hex.unit = Some(match hex.unit {
         Some(other) => {
             let merged = Unit::new(other.strength + strength, other.ready);
-            events.push(Event::UnitsMerged { at, strength: merged.strength, ready: merged.ready });
+            events.push(Event::UnitsMerged {
+                at,
+                strength: merged.strength,
+                ready: merged.ready,
+            });
             merged
         }
         None => Unit::new(strength, true),
@@ -185,7 +214,10 @@ fn clear_on_entry(state: &mut State, at: Coord, events: &mut Vec<Event>) {
         if let Some(p) = state.province_index_at(at) {
             state.provinces[p].money += TREE_CUT_REWARD;
         }
-        events.push(Event::TreeCut { at, reward: TREE_CUT_REWARD });
+        events.push(Event::TreeCut {
+            at,
+            reward: TREE_CUT_REWARD,
+        });
     } else if object == Object::Grave {
         events.push(Event::GraveCleared { at });
     } else {
@@ -197,14 +229,29 @@ fn clear_on_entry(state: &mut State, at: Coord, events: &mut Vec<Event>) {
 /// `at` changes hands to `fraction` and `unit` moves in. Kills any defender,
 /// destroys whatever stood there, splits the loser's province, and joins the hex
 /// to the winner's neighbouring provinces and orphans.
-pub(crate) fn capture(state: &mut State, at: Coord, fraction: u8, unit: Unit, events: &mut Vec<Event>) {
+pub(crate) fn capture(
+    state: &mut State,
+    at: Coord,
+    fraction: u8,
+    unit: Unit,
+    events: &mut Vec<Event>,
+) {
     let hex = state.field.hex(at);
     let old_fraction = hex.fraction;
     let old_object = hex.object;
     if let Some(defender) = hex.unit {
-        events.push(Event::UnitKilled { at, strength: defender.strength, cause: DeathCause::Combat, grave: false });
+        events.push(Event::UnitKilled {
+            at,
+            strength: defender.strength,
+            cause: DeathCause::Combat,
+            grave: false,
+        });
     }
-    events.push(Event::HexCaptured { at, from_fraction: old_fraction, to_fraction: fraction });
+    events.push(Event::HexCaptured {
+        at,
+        from_fraction: old_fraction,
+        to_fraction: fraction,
+    });
     {
         let hex = state.field.hex_mut(at);
         hex.fraction = fraction;
@@ -226,12 +273,20 @@ pub(crate) fn capture(state: &mut State, at: Coord, fraction: u8, unit: Unit, ev
     if old_object != Object::None {
         state.field.hex_mut(at).object = Object::None;
         if old_object.is_building() {
-            events.push(Event::BuildingDestroyed { at, object: old_object });
+            events.push(Event::BuildingDestroyed {
+                at,
+                object: old_object,
+            });
         }
     }
 
     // Join the winner.
-    let nearby: Vec<Coord> = state.field.adjacent(at).map(|h| h.coord).chain([at]).collect();
+    let nearby: Vec<Coord> = state
+        .field
+        .adjacent(at)
+        .map(|h| h.coord)
+        .chain([at])
+        .collect();
     let mut touched: Vec<Coord> = nearby
         .iter()
         .filter_map(|&c| find_province_by_hex(&state.provinces, c))
@@ -242,14 +297,19 @@ pub(crate) fn capture(state: &mut State, at: Coord, fraction: u8, unit: Unit, ev
     touched.dedup();
     let before = snapshot_objects(state, &touched);
     if let Some(merged) = merge_provinces(&mut state.field, at, &state.provinces, &mut state.rng) {
-        state.provinces.retain(|p| !p.hexes.iter().any(|&c| merged.contains(c)));
+        state
+            .provinces
+            .retain(|p| !p.hexes.iter().any(|&c| merged.contains(c)));
         state.provinces.push(merged);
     }
     report_object_changes(state, &before, events);
 }
 
 fn snapshot_objects(state: &State, coords: &[Coord]) -> Vec<(Coord, Object)> {
-    coords.iter().map(|&c| (c, state.field.hex(c).object)).collect()
+    coords
+        .iter()
+        .map(|&c| (c, state.field.hex(c).object))
+        .collect()
 }
 
 /// Turn object changes made by province bookkeeping into events.

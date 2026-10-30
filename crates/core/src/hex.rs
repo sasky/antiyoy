@@ -98,7 +98,10 @@ impl Object {
     }
 
     pub fn is_building(self) -> bool {
-        matches!(self, Object::Town | Object::Tower | Object::Farm | Object::StrongTower)
+        matches!(
+            self,
+            Object::Town | Object::Tower | Object::Farm | Object::StrongTower
+        )
     }
 
     pub fn is_tower(self) -> bool {
@@ -131,7 +134,14 @@ pub struct Hex {
 
 impl Hex {
     pub fn new(coord: Coord, active: bool, fraction: u8) -> Self {
-        Self { coord, active, fraction, object: Object::None, unit: None, block_from_expanding: false }
+        Self {
+            coord,
+            active,
+            fraction,
+            object: Object::None,
+            unit: None,
+            block_from_expanding: false,
+        }
     }
 
     pub fn is_neutral(&self) -> bool {
@@ -177,7 +187,11 @@ impl Field {
                 hexes.push(Hex::new(Coord::new(i1, i2), active, fraction));
             }
         }
-        Self { width, height, hexes }
+        Self {
+            width,
+            height,
+            hexes,
+        }
     }
 
     /// All-water grid (the level loader's starting point).
@@ -208,11 +222,13 @@ impl Field {
 
     /// Panics if out of bounds; use for coordinates already known to be on the grid.
     pub fn hex(&self, c: Coord) -> &Hex {
-        self.get(c).unwrap_or_else(|| panic!("hex {c:?} out of bounds"))
+        self.get(c)
+            .unwrap_or_else(|| panic!("hex {c:?} out of bounds"))
     }
 
     pub fn hex_mut(&mut self, c: Coord) -> &mut Hex {
-        self.get_mut(c).unwrap_or_else(|| panic!("hex {c:?} out of bounds"))
+        self.get_mut(c)
+            .unwrap_or_else(|| panic!("hex {c:?} out of bounds"))
     }
 
     /// Active (land) hex at `c`, if any.
@@ -234,7 +250,9 @@ impl Field {
 
     /// In-bounds neighbours of `c` (active or not), in `Dir` order.
     pub fn adjacent(&self, c: Coord) -> impl Iterator<Item = &Hex> + '_ {
-        Dir::ALL.into_iter().filter_map(move |d| self.get(c.step(d)))
+        Dir::ALL
+            .into_iter()
+            .filter_map(move |d| self.get(c.step(d)))
     }
 
     /// Neighbour in one direction, if on the grid.
@@ -245,7 +263,8 @@ impl Field {
     /// Land neighbours with the same fraction as `c`.
     pub fn friendly_neighbours(&self, c: Coord) -> impl Iterator<Item = &Hex> + '_ {
         let fraction = self.hex(c).fraction;
-        self.adjacent(c).filter(move |n| n.active && n.fraction == fraction)
+        self.adjacent(c)
+            .filter(move |n| n.active && n.fraction == fraction)
     }
 
     /// Land neighbours owned by another non-neutral fraction.
@@ -301,7 +320,10 @@ mod tests {
     fn adjacency_directions_are_correct() {
         let f = create_field(5, 5);
         // Exactly the TS expectation, and in Dir order N, NE, SE, S, SW, NW.
-        assert_eq!(coords(f.adjacent(Coord::new(2, 2))), vec![(3, 2), (2, 3), (1, 3), (1, 2), (2, 1), (3, 1)]);
+        assert_eq!(
+            coords(f.adjacent(Coord::new(2, 2))),
+            vec![(3, 2), (2, 3), (1, 3), (1, 2), (2, 1), (3, 1)]
+        );
     }
 
     #[test]
@@ -387,7 +409,12 @@ mod tests {
 
     #[test]
     fn contains_building_town_tower_farm_strong_tower() {
-        for b in [Object::Town, Object::Tower, Object::Farm, Object::StrongTower] {
+        for b in [
+            Object::Town,
+            Object::Tower,
+            Object::Farm,
+            Object::StrongTower,
+        ] {
             let mut h = hex();
             h.object = b;
             assert!(h.contains_building(), "{b:?}");
@@ -420,7 +447,10 @@ mod tests {
         f.hex_mut(Coord::new(3, 2)).fraction = 0;
         f.hex_mut(Coord::new(1, 2)).fraction = 1;
         f.hex_mut(Coord::new(2, 3)).fraction = NEUTRAL_FRACTION;
-        assert_eq!(coords(f.friendly_neighbours(Coord::new(2, 2))), vec![(3, 2)]);
+        assert_eq!(
+            coords(f.friendly_neighbours(Coord::new(2, 2))),
+            vec![(3, 2)]
+        );
     }
 
     #[test]

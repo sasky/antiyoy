@@ -16,7 +16,10 @@ pub fn check(state: &State) -> Result<(), Vec<String>> {
     // hex-grid: HexFractionRange
     for h in f.active_hexes() {
         if h.fraction >= MAX_FRACTIONS {
-            v.push(format!("HexFractionRange: {:?} has fraction {}", h.coord, h.fraction));
+            v.push(format!(
+                "HexFractionRange: {:?} has fraction {}",
+                h.coord, h.fraction
+            ));
         }
     }
     // hex-grid: HexCoordinatesUnique (the grid stores one hex per cell; check each
@@ -31,7 +34,10 @@ pub fn check(state: &State) -> Result<(), Vec<String>> {
     for h in f.iter() {
         if let Some(u) = h.unit {
             if !(1..=MAX_STRENGTH).contains(&u.strength) {
-                v.push(format!("UnitStrengthRange: {:?} strength {}", h.coord, u.strength));
+                v.push(format!(
+                    "UnitStrengthRange: {:?} strength {}",
+                    h.coord, u.strength
+                ));
             }
             // model: units stand only on owned land
             if !h.is_owned() {
@@ -44,7 +50,10 @@ pub fn check(state: &State) -> Result<(), Vec<String>> {
     for (i, p) in state.provinces.iter().enumerate() {
         // provinces: ProvinceMinimumSize
         if p.size() < MINIMUM_PROVINCE_SIZE {
-            v.push(format!("ProvinceMinimumSize: province {i} has {} hexes", p.size()));
+            v.push(format!(
+                "ProvinceMinimumSize: province {i} has {} hexes",
+                p.size()
+            ));
         }
         // model: hexes belong to the province's fraction, no neutral provinces, no overlap
         if p.fraction == NEUTRAL_FRACTION {
@@ -53,7 +62,9 @@ pub fn check(state: &State) -> Result<(), Vec<String>> {
         for &c in &p.hexes {
             match f.land(c) {
                 Some(h) if h.fraction == p.fraction => {}
-                _ => v.push(format!("model: province {i} holds {c:?} of another fraction/water")),
+                _ => v.push(format!(
+                    "model: province {i} holds {c:?} of another fraction/water"
+                )),
             }
             if !owner.insert(c) {
                 v.push(format!("model: {c:?} in two provinces"));
@@ -63,7 +74,9 @@ pub fn check(state: &State) -> Result<(), Vec<String>> {
             continue;
         }
         // provinces: ProvinceConnected
-        let reach: HashSet<Coord> = flood_fill(f, p.hexes[0], &mut HashSet::new()).into_iter().collect();
+        let reach: HashSet<Coord> = flood_fill(f, p.hexes[0], &mut HashSet::new())
+            .into_iter()
+            .collect();
         if p.hexes.iter().any(|c| !reach.contains(c)) {
             v.push(format!("ProvinceConnected: province {i} is not connected"));
         }
@@ -71,14 +84,23 @@ pub fn check(state: &State) -> Result<(), Vec<String>> {
         for &c in &p.hexes {
             for n in f.adjacent(c) {
                 if n.active && n.fraction == p.fraction && !p.contains(n.coord) {
-                    v.push(format!("ProvinceMaximal: {:?} next to province {i} but outside it", n.coord));
+                    v.push(format!(
+                        "ProvinceMaximal: {:?} next to province {i} but outside it",
+                        n.coord
+                    ));
                 }
             }
         }
         // provinces: OneCapitalPerProvince
-        let towns = p.hexes.iter().filter(|&&c| f.hex(c).object == Object::Town).count();
+        let towns = p
+            .hexes
+            .iter()
+            .filter(|&&c| f.hex(c).object == Object::Town)
+            .count();
         if towns != 1 {
-            v.push(format!("OneCapitalPerProvince: province {i} has {towns} towns"));
+            v.push(format!(
+                "OneCapitalPerProvince: province {i} has {towns} towns"
+            ));
         }
         // model: money never stays negative after a command (bankruptcy resets it)
         if p.money < 0 {
@@ -93,11 +115,18 @@ pub fn check(state: &State) -> Result<(), Vec<String>> {
         }
         let group = flood_fill(f, h.coord, &mut visited);
         if group.len() >= MINIMUM_PROVINCE_SIZE && !owner.contains(&h.coord) {
-            v.push(format!("model: group at {:?} ({} hexes) has no province", h.coord, group.len()));
+            v.push(format!(
+                "model: group at {:?} ({} hexes) has no province",
+                h.coord,
+                group.len()
+            ));
         }
         // provinces: OrphanHex — no buildings on an owned hex outside any province
         if group.len() < MINIMUM_PROVINCE_SIZE && h.contains_building() {
-            v.push(format!("OrphanHex: building {:?} on orphan {:?}", h.object, h.coord));
+            v.push(format!(
+                "OrphanHex: building {:?} on orphan {:?}",
+                h.object, h.coord
+            ));
         }
     }
 

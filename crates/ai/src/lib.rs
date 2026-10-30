@@ -26,7 +26,13 @@ pub struct RandomAi {
 
 impl RandomAi {
     pub fn new(seed: u64) -> Self {
-        Self { rng: GameRng::seeded(seed), max_actions: 12, stop_chance: 0.1, actions_this_turn: 0, turn_key: (u32::MAX, 0) }
+        Self {
+            rng: GameRng::seeded(seed),
+            max_actions: 12,
+            stop_chance: 0.1,
+            actions_this_turn: 0,
+            turn_key: (u32::MAX, 0),
+        }
     }
 }
 
@@ -39,7 +45,10 @@ impl Ai for RandomAi {
         }
         let mut cmds = legal_commands(state);
         cmds.retain(|&c| c != Command::EndTurn);
-        if cmds.is_empty() || self.actions_this_turn >= self.max_actions || self.rng.chance(self.stop_chance) {
+        if cmds.is_empty()
+            || self.actions_this_turn >= self.max_actions
+            || self.rng.chance(self.stop_chance)
+        {
             return Command::EndTurn;
         }
         self.actions_this_turn += 1;

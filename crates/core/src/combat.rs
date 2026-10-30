@@ -1,7 +1,9 @@
 //! Defense and attack resolution (combat.allium), Generic ruleset.
 
 use crate::hex::{Coord, Field, Object};
-use crate::rules::{DEFENSE_STRONG_TOWER, DEFENSE_TOWER, DEFENSE_TOWN, KNIGHT_ALWAYS_WINS, MAX_STRENGTH};
+use crate::rules::{
+    DEFENSE_STRONG_TOWER, DEFENSE_TOWER, DEFENSE_TOWN, KNIGHT_ALWAYS_WINS, MAX_STRENGTH,
+};
 
 /// Defense value of the building on a hex (0 for none, trees, graves, farms).
 pub fn building_defense(object: Object) -> u8 {
@@ -25,7 +27,9 @@ pub fn defense_number(field: &Field, target: Coord, ignore: Option<Coord>) -> u8
     let mut defense = building_defense(hex.object).max(unit_def(target, hex.unit));
     for n in field.adjacent(target) {
         if n.active && n.fraction == hex.fraction {
-            defense = defense.max(building_defense(n.object)).max(unit_def(n.coord, n.unit));
+            defense = defense
+                .max(building_defense(n.object))
+                .max(unit_def(n.coord, n.unit));
         }
     }
     defense
@@ -33,7 +37,12 @@ pub fn defense_number(field: &Field, target: Coord, ignore: Option<Coord>) -> u8
 
 /// Can a unit of `strength` take `target`? Strength must beat the defense number,
 /// except a knight always wins. `attacker` is the attacking unit's hex, if any.
-pub fn can_unit_attack_hex(field: &Field, strength: u8, target: Coord, attacker: Option<Coord>) -> bool {
+pub fn can_unit_attack_hex(
+    field: &Field,
+    strength: u8,
+    target: Coord,
+    attacker: Option<Coord>,
+) -> bool {
     if KNIGHT_ALWAYS_WINS && strength == MAX_STRENGTH {
         return true;
     }

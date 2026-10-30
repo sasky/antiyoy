@@ -16,7 +16,10 @@ pub fn start(state: &mut State) -> Vec<Event> {
 
 /// Phases 1–5 of a fraction's turn, in spec order.
 pub fn turn_start(state: &mut State, fraction: u8) -> Vec<Event> {
-    let mut events = vec![Event::TurnStarted { fraction, round: state.game.round }];
+    let mut events = vec![Event::TurnStarted {
+        fraction,
+        round: state.game.round,
+    }];
 
     // 1. Trees spread once per round, at the start of player 0's turn.
     if fraction == PLAYER_FRACTION {
@@ -25,7 +28,8 @@ pub fn turn_start(state: &mut State, fraction: u8) -> Vec<Event> {
 
     // 2. Ready this fraction's units.
     for hex in state.field.iter_mut() {
-        if hex.active && hex.fraction == fraction
+        if hex.active
+            && hex.fraction == fraction
             && let Some(u) = hex.unit.as_mut()
         {
             u.ready = true;
@@ -43,7 +47,11 @@ pub fn turn_start(state: &mut State, fraction: u8) -> Vec<Event> {
         let profit = province_profit(&state.field, &state.provinces[i]);
         let p = &mut state.provinces[i];
         p.money += profit;
-        events.push(Event::Income { capital: p.capital(&state.field), profit, money: p.money });
+        events.push(Event::Income {
+            capital: p.capital(&state.field),
+            profit,
+            money: p.money,
+        });
     }
 
     // 5a. Bankruptcy: money below zero resets to 0 and every unit in the province dies.
@@ -52,7 +60,9 @@ pub fn turn_start(state: &mut State, fraction: u8) -> Vec<Event> {
         if p.fraction != fraction || p.money >= 0 {
             continue;
         }
-        events.push(Event::Bankrupt { capital: p.capital(&state.field) });
+        events.push(Event::Bankrupt {
+            capital: p.capital(&state.field),
+        });
         let hexes = p.hexes.clone();
         state.provinces[i].money = 0;
         for c in hexes {
@@ -75,9 +85,11 @@ pub fn turn_start(state: &mut State, fraction: u8) -> Vec<Event> {
     // A unit that died on its town (units may be bought onto the town) left a grave
     // there; PlaceCapital re-founds the capital elsewhere.
     for i in 0..state.provinces.len() {
-        if state.provinces[i].fraction == fraction && !state.provinces[i].has_capital(&state.field) {
+        if state.provinces[i].fraction == fraction && !state.provinces[i].has_capital(&state.field)
+        {
             let p = state.provinces[i].clone();
-            let (at, _) = province::ensure_single_capital(&mut state.field, &p, None, &mut state.rng);
+            let (at, _) =
+                province::ensure_single_capital(&mut state.field, &p, None, &mut state.rng);
             events.push(Event::CapitalPlaced { at });
         }
     }
@@ -89,7 +101,12 @@ fn kill_to_grave(state: &mut State, at: Coord, cause: DeathCause, events: &mut V
     let hex = state.field.hex_mut(at);
     if let Some(u) = hex.unit.take() {
         hex.object = Object::Grave;
-        events.push(Event::UnitKilled { at, strength: u.strength, cause, grave: true });
+        events.push(Event::UnitKilled {
+            at,
+            strength: u.strength,
+            cause,
+            grave: true,
+        });
     }
 }
 
@@ -107,7 +124,10 @@ pub fn end_turn(state: &mut State) -> Vec<Event> {
     let mut events = vec![Event::TurnEnded { fraction }];
 
     let player_alive = state.has_province(PLAYER_FRACTION);
-    let enemies_alive = state.alive_fractions().iter().any(|&f| f != PLAYER_FRACTION);
+    let enemies_alive = state
+        .alive_fractions()
+        .iter()
+        .any(|&f| f != PLAYER_FRACTION);
     let status = if !player_alive {
         GameStatus::Lost
     } else if !enemies_alive {

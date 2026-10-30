@@ -34,5 +34,10 @@ pub use units::{MoveKind, legal_moves, reachable_hexes};
 pub fn new_state(mut field: Field, fractions_quantity: u8, seed: u64) -> State {
     let mut rng = GameRng::seeded(seed);
     let provinces = province::detect_provinces(&mut field, &mut rng);
-    State { field, provinces, game: Game::new(fractions_quantity), rng }
+    State {
+        field,
+        provinces,
+        game: Game::new(fractions_quantity),
+        rng,
+    }
 }

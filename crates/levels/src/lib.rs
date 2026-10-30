@@ -61,7 +61,9 @@ pub fn load_level(data: &LevelData, seed: u64) -> State {
     let mut field = Field::water(data.width, data.height);
     for h in &data.hexes {
         let c = Coord::new(h.i1, h.i2);
-        let Some(hex) = field.get_mut(c) else { continue };
+        let Some(hex) = field.get_mut(c) else {
+            continue;
+        };
         hex.active = true;
         hex.fraction = h.fraction;
         hex.object = h.object;
@@ -87,7 +89,13 @@ mod tests {
     use antiyoy_core::rules::{NEUTRAL_FRACTION, STARTING_MONEY};
 
     fn hex(i1: i32, i2: i32, fraction: u8, object: Object, unit: Option<u8>) -> LevelHex {
-        LevelHex { i1, i2, fraction, object, unit: unit.map(|strength| LevelUnit { strength }) }
+        LevelHex {
+            i1,
+            i2,
+            fraction,
+            object,
+            unit: unit.map(|strength| LevelUnit { strength }),
+        }
     }
 
     fn test_level() -> LevelData {

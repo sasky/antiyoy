@@ -36,11 +36,22 @@ fn play(seed: u64) -> Outcome {
         let events = apply(&mut state, cmd)
             .unwrap_or_else(|e| panic!("seed {seed}: legal command {cmd:?} rejected: {e}"));
         commands += 1;
-        captures += events.iter().filter(|e| matches!(e, Event::HexCaptured { .. })).count();
-        deaths += events.iter().filter(|e| matches!(e, Event::UnitKilled { .. })).count();
+        captures += events
+            .iter()
+            .filter(|e| matches!(e, Event::HexCaptured { .. }))
+            .count();
+        deaths += events
+            .iter()
+            .filter(|e| matches!(e, Event::UnitKilled { .. }))
+            .count();
         check(&state, &format!("seed {seed}, command #{commands} {cmd:?}"));
     }
-    Outcome { state, commands, captures, deaths }
+    Outcome {
+        state,
+        commands,
+        captures,
+        deaths,
+    }
 }
 
 #[test]
@@ -85,10 +96,16 @@ fn rejected_commands_leave_the_state_untouched() {
     // Throw every conceivable command at the state; failures must be no-ops.
     for h in field.iter() {
         for cmd in [
-            Command::BuyUnit { at: h.coord, strength: 4 },
+            Command::BuyUnit {
+                at: h.coord,
+                strength: 4,
+            },
             Command::BuildStrongTower { at: h.coord },
             Command::BuildFarm { at: h.coord },
-            Command::Move { from: h.coord, to: h.coord },
+            Command::Move {
+                from: h.coord,
+                to: h.coord,
+            },
         ] {
             let snapshot = state.clone();
             if apply(&mut state, cmd).is_err() {

@@ -1,0 +1,430 @@
+//! Orthographic camera (pitched 36.9° — sin 0.6 / cos 0.8 — yaw 0, looking north;
+//! 46 px per unit at zoom 1), lighting, and input: mouse drag / wheel, touch drag /
+//! pinch, tap to select and move, keyboard shortcuts.
+
+use antiyoy_core::{Command, Coord};
+use bevy::camera::ScalingMode;
+use bevy::core_pipeline::tonemapping::{DebandDither, Tonemapping};
+use bevy::input::mouse::{MouseScrollUnit, MouseWheel};
+use bevy::input::touch::Touches;
+use bevy::light::GlobalAmbientLight;
+use bevy::post_process::bloom::{Bloom, BloomCompositeMode, BloomPrefilter};
+use bevy::prelude::*;
+use bevy::render::view::Msaa;
+use bevy::window::{PrimaryWindow, RequestRedraw};
+
+use crate::board::{GameRes, Selection, UiCommand, board_bounds, select_unit};
+use crate::palette::{VOID, srgb};
+use crate::platform::Platform;
+
+pub const PX_PER_UNIT: f32 = 46.0;
+pub const ZOOM_MIN: f32 = 0.7;
+pub const ZOOM_MAX: f32 = 1.6;
+/// Ground depth shows at ×0.6 on screen, heights at ×0.8.
+pub const PITCH_SIN: f32 = 0.6;
+pub const PITCH_COS: f32 = 0.8;
+const DRAG_THRESHOLD: f32 = 6.0;
+
+#[derive(Resource, Clone, Copy, Debug)]
+pub struct CameraRig {
+    /// Ground point at the centre of the view: (east, north).
+    pub target: Vec2,
+    pub zoom: f32,
+    pub bounds: Rect,
+}
+
+/// asset-spec "Zoom": desktop 1.0×, portrait phone (< 600 wide) 0.85×, landscape
+/// phone (short side < 500) 0.62×.
+pub fn default_zoom(width: f32, height: f32) -> f32 {
+    if width < height && width < 600.0 {
+        0.85
+    } else if width >= height && height < 500.0 {
+        0.62
+    } else {
+        1.0
+    }
+}
+
+pub fn setup_camera(
+    mut commands: Commands,
+    game: Res<GameRes>,
+    platform: Res<Platform>,
+    window: Single<&Window, With<PrimaryWindow>>,
+) {
+    let bounds = board_bounds(&game.state);
+    let zoom = default_zoom(window.width(), window.height());
+    // Open on the human's capital (their largest province's), else the board centre.
+    let home = game
+        .state
+        .provinces
+        .iter()
+        .filter(|p| p.fraction == game.human)
+        .max_by_key(|p| p.size())
+        .and_then(|p| p.capital(&game.state.field))
+        .map(|c| Vec2::from(c.world_position()));
+    let rig = CameraRig {
+        target: home.unwrap_or(bounds.center()),
+        zoom,
+        bounds,
+    };
+    // Threshold bloom: only HDR values above ~1.3 glow, so dark glass and the void stay
+    // at their spec colours, and spent units (cap 1.25, edge 1.05) add no bloom.
+    if platform.over_dpr_cap() {
+        info!(
+            "device pixel ratio {} exceeds the cap of {}; rendering at native ratio for now",
+            platform.dpr,
+            crate::platform::MAX_DPR
+        );
+    }
+    let mut bloom = Bloom {
+        intensity: knob("ANTIYOY_BLOOM", 0.22),
+        composite_mode: BloomCompositeMode::Additive,
+        prefilter: BloomPrefilter {
+            threshold: knob("ANTIYOY_BLOOM_T", 1.3),
+            threshold_softness: 0.2,
+        },
+        ..Bloom::NATURAL
+    };
+    if platform.phone {
+        // Half-resolution bloom on phones.
+        bloom.max_mip_dimension /= 2;
+    }
+    commands.spawn((
+        Camera3d::default(),
+        Camera {
+            clear_color: ClearColorConfig::Custom(srgb(VOID)),
+            ..default()
+        },
+        Projection::from(OrthographicProjection {
+            scaling_mode: ScalingMode::WindowSize,
+            scale: 1.0 / (PX_PER_UNIT * zoom),
+            near: -100.0,
+            far: 200.0,
+            ..OrthographicProjection::default_3d()
+        }),
+        rig_transform(&rig),
+        tonemapping(),
+        DebandDither::Disabled,
+        bloom,
+        if platform.phone {
+            Msaa::Off
+        } else {
+            Msaa::Sample4
+        },
+    ));
+    commands.insert_resource(rig);
+
+    // Dim ambient + one dim key light from the east (body faces ≈ #0C1018 west / #172030 east).
+    commands.insert_resource(GlobalAmbientLight {
+        color: Color::WHITE,
+        brightness: knob("ANTIYOY_AMBIENT", AMBIENT),
+        ..default()
+    });
+    commands.spawn((
+        DirectionalLight {
+            illuminance: knob("ANTIYOY_KEY", KEY_LUX),
+            shadow_maps_enabled: false,
+            ..default()
+        },
+        Transform::from_xyz(1.0, 0.35, 0.0).looking_at(Vec3::ZERO, Vec3::Y),
+    ));
+}
+
+/// Ambient brightness and key-light illuminance, calibrated so M_GlassBody faces
+/// read ≈ #0C1018 (west) and #172030 (east) — see docs/decisions.md V-entries.
+pub const AMBIENT: f32 = 875.0;
+pub const KEY_LUX: f32 = 5600.0;
+
+/// Native calibration knob (env var), default otherwise.
+fn knob(name: &str, default: f32) -> f32 {
+    std::env::var(name)
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(default)
+}
+
+fn tonemapping() -> Tonemapping {
+    match std::env::var("ANTIYOY_TONEMAP").as_deref() {
+        Ok("none") => Tonemapping::None,
+        Ok("agx") => Tonemapping::AgX,
+        Ok("aces") => Tonemapping::AcesFitted,
+        Ok("reinhard") => Tonemapping::ReinhardLuminance,
+        Ok("tony") => Tonemapping::TonyMcMapface,
+        // Default: no tonemapping, so the dark glass and void land on the spec's hex
+        // values; threshold bloom supplies the glow (docs/decisions.md V1).
+        _ => Tonemapping::None,
+    }
+}
+
+fn rig_transform(rig: &CameraRig) -> Transform {
+    let target = Vec3::new(rig.target.x, 0.0, -rig.target.y);
+    // Eye behind (south of) and above the target, along −forward (0, −0.6, −0.8).
+    Transform::from_translation(target + Vec3::new(0.0, PITCH_SIN, PITCH_COS) * 60.0)
+        .looking_at(target, Vec3::Y)
+}
+
+pub fn apply_rig(
+    rig: Res<CameraRig>,
+    mut cam: Query<(&mut Transform, &mut Projection), With<Camera3d>>,
+) {
+    if !rig.is_changed() {
+        return;
+    }
+    for (mut tf, mut proj) in &mut cam {
+        *tf = rig_transform(&rig);
+        if let Projection::Orthographic(o) = &mut *proj {
+            o.scale = 1.0 / (PX_PER_UNIT * rig.zoom);
+        }
+    }
+}
+
+impl CameraRig {
+    /// Pan by a screen-space drag of `delta` logical pixels (content follows the finger).
+    pub fn pan_pixels(&mut self, delta: Vec2) {
+        let s = PX_PER_UNIT * self.zoom;
+        self.target.x -= delta.x / s;
+        self.target.y += delta.y / (s * PITCH_SIN);
+        self.target = self.target.clamp(self.bounds.min, self.bounds.max);
+    }
+
+    /// Zoom by `factor`, keeping the ground point under `anchor` (logical px from
+    /// the window centre) fixed.
+    pub fn zoom_about(&mut self, factor: f32, anchor: Vec2) {
+        let old = self.zoom;
+        self.zoom = (self.zoom * factor).clamp(ZOOM_MIN, ZOOM_MAX);
+        let k = 1.0 / (PX_PER_UNIT * old) - 1.0 / (PX_PER_UNIT * self.zoom);
+        self.target.x += anchor.x * k;
+        self.target.y -= anchor.y * k / PITCH_SIN;
+        self.target = self.target.clamp(self.bounds.min, self.bounds.max);
+    }
+}
+
+/// Fractional axial → nearest hex (cube rounding).
+pub fn hex_at(x: f32, north: f32) -> Coord {
+    let q = x / 1.5;
+    let r = north / crate::geom::SQRT3 - q / 2.0;
+    let s = -q - r;
+    let (mut rq, mut rr, rs) = (q.round(), r.round(), s.round());
+    let (dq, dr, ds) = ((rq - q).abs(), (rr - r).abs(), (rs - s).abs());
+    if dq > dr && dq > ds {
+        rq = -rr - rs;
+    } else if dr > ds {
+        rr = -rq - rs;
+    }
+    Coord::new(rr as i32, rq as i32)
+}
+
+#[derive(Default)]
+pub struct Gesture {
+    press: Option<Vec2>,
+    last: Option<Vec2>,
+    dragging: bool,
+    pinch: Option<f32>,
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn handle_input(
+    mut gesture: Local<Gesture>,
+    mouse: Res<ButtonInput<MouseButton>>,
+    keys: Res<ButtonInput<KeyCode>>,
+    mut wheel: MessageReader<MouseWheel>,
+    touches: Res<Touches>,
+    window: Single<&Window, With<PrimaryWindow>>,
+    camera: Single<(&Camera, &GlobalTransform)>,
+    mut rig: ResMut<CameraRig>,
+    game: Res<GameRes>,
+    mut selection: ResMut<Selection>,
+    time: Res<Time>,
+    mut out: MessageWriter<UiCommand>,
+    mut redraw: MessageWriter<RequestRedraw>,
+) {
+    let centre = Vec2::new(window.width(), window.height()) / 2.0;
+    let mut tap: Option<Vec2> = None;
+
+    // Wheel zoom about the cursor.
+    for ev in wheel.read() {
+        let lines = match ev.unit {
+            MouseScrollUnit::Line => ev.y,
+            MouseScrollUnit::Pixel => ev.y / 40.0,
+        };
+        let anchor = window.cursor_position().map_or(Vec2::ZERO, |c| c - centre);
+        rig.zoom_about(1.1f32.powf(lines), anchor);
+    }
+
+    // Touch: one finger drags/taps, two fingers pinch + pan.
+    let active: Vec<_> = touches.iter().collect();
+    if active.len() >= 2 {
+        let (a, b) = (active[0].position(), active[1].position());
+        let dist = a.distance(b);
+        let mid = (a + b) / 2.0;
+        if let (Some(prev), Some(last)) = (gesture.pinch, gesture.last) {
+            rig.zoom_about(dist / prev.max(1.0), mid - centre);
+            rig.pan_pixels(mid - last);
+        }
+        gesture.pinch = Some(dist);
+        gesture.last = Some(mid);
+        gesture.press = None;
+        gesture.dragging = true;
+    } else if let Some(t) = active.first() {
+        let pos = t.position();
+        if touches.just_pressed(t.id()) || gesture.press.is_none() && gesture.pinch.is_none() {
+            gesture.press = Some(pos);
+            gesture.last = Some(pos);
+            gesture.dragging = false;
+        }
+        drag(&mut gesture, &mut rig, pos);
+    } else {
+        // A quick tap can press and release within one frame, so judge it by how far
+        // the touch travelled rather than by whether we saw it held.
+        for t in touches.iter_just_released() {
+            if !gesture.dragging
+                && gesture.pinch.is_none()
+                && t.start_position().distance(t.position()) <= DRAG_THRESHOLD
+            {
+                tap = Some(t.position());
+            }
+        }
+        if touches.iter_just_released().next().is_some()
+            || touches.iter_just_canceled().next().is_some()
+        {
+            *gesture = Gesture::default();
+        }
+    }
+
+    // Mouse: left drag pans (a click without drag is a tap); right/middle drag pans.
+    if let Some(pos) = window.cursor_position() {
+        if mouse.any_just_pressed([MouseButton::Left, MouseButton::Right, MouseButton::Middle]) {
+            gesture.press = Some(pos);
+            gesture.last = Some(pos);
+            gesture.dragging = !mouse.just_pressed(MouseButton::Left);
+        }
+        if mouse.any_pressed([MouseButton::Left, MouseButton::Right, MouseButton::Middle])
+            && active.is_empty()
+        {
+            drag(&mut gesture, &mut rig, pos);
+        }
+        if mouse.just_released(MouseButton::Left) {
+            if gesture.press.is_some() && !gesture.dragging {
+                tap = Some(pos);
+            }
+            *gesture = Gesture::default();
+        }
+        if mouse.any_just_released([MouseButton::Right, MouseButton::Middle]) {
+            *gesture = Gesture::default();
+        }
+    }
+
+    if let Some(screen) = tap {
+        let (cam, cam_tf) = *camera;
+        if let Ok(ray) = cam.viewport_to_world(cam_tf, screen)
+            && let Some(d) = ray.intersect_plane(Vec3::ZERO, InfinitePlane3d::new(Vec3::Y))
+        {
+            let w = ray.get_point(d);
+            on_tap(
+                hex_at(w.x, -w.z),
+                &game,
+                &mut selection,
+                time.elapsed_secs(),
+                &mut out,
+            );
+        }
+    }
+
+    // Keys: E end turn, Z undo, Esc cancel.
+    if keys.just_pressed(KeyCode::KeyE) {
+        out.write(UiCommand::Command(Command::EndTurn));
+    }
+    if keys.just_pressed(KeyCode::KeyZ) {
+        out.write(UiCommand::Undo);
+    }
+    if keys.just_pressed(KeyCode::Escape) {
+        *selection = Selection::default();
+    }
+    if rig.is_changed() {
+        redraw.write(RequestRedraw);
+    }
+}
+
+fn drag(g: &mut Gesture, rig: &mut CameraRig, pos: Vec2) {
+    let (Some(press), Some(last)) = (g.press, g.last) else {
+        return;
+    };
+    if !g.dragging && pos.distance(press) > DRAG_THRESHOLD {
+        g.dragging = true;
+    }
+    if g.dragging {
+        rig.pan_pixels(pos - last);
+    }
+    g.last = Some(pos);
+}
+
+/// Tap logic: tap a lit hex to move there; tap an own ready unit to select it;
+/// anything else clears the selection.
+fn on_tap(
+    c: Coord,
+    game: &GameRes,
+    sel: &mut Selection,
+    now: f32,
+    out: &mut MessageWriter<UiCommand>,
+) {
+    if let Some(from) = sel.unit
+        && sel.moves.iter().any(|&(to, _)| to == c)
+    {
+        out.write(UiCommand::Command(Command::Move { from, to: c }));
+        *sel = Selection::default();
+        return;
+    }
+    let own_ready = game.is_human_turn()
+        && game
+            .state
+            .field
+            .land(c)
+            .is_some_and(|h| h.fraction == game.human && h.unit.is_some_and(|u| u.ready));
+    if own_ready && sel.unit != Some(c) {
+        select_unit(&game.state, sel, c, now);
+    } else {
+        *sel = Selection::default();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn hex_at_inverts_world_position() {
+        for i1 in -3..8 {
+            for i2 in -3..8 {
+                let c = Coord::new(i1, i2);
+                let (x, n) = c.world_position();
+                assert_eq!(hex_at(x, n), c);
+                assert_eq!(hex_at(x + 0.4, n - 0.3), c);
+            }
+        }
+    }
+
+    #[test]
+    fn default_zoom_by_layout() {
+        assert_eq!(default_zoom(1440.0, 900.0), 1.0);
+        assert_eq!(default_zoom(390.0, 844.0), 0.85);
+        assert_eq!(default_zoom(844.0, 390.0), 0.62);
+    }
+
+    #[test]
+    fn camera_matches_the_spec_projection() {
+        // screen_x = 46·x, screen_y = −46·(0.6·north + 0.8·height) at zoom 1.
+        let rig = CameraRig {
+            target: Vec2::ZERO,
+            zoom: 1.0,
+            bounds: Rect::new(-9.0, -9.0, 9.0, 9.0),
+        };
+        let tf = rig_transform(&rig);
+        let right = tf.right();
+        let up = tf.up();
+        let pt = Vec3::new(2.0, 0.5, -3.0); // x 2, height 0.5, north 3
+        let sx = PX_PER_UNIT * pt.dot(*right);
+        let sy = -PX_PER_UNIT * pt.dot(*up);
+        assert!((sx - 46.0 * 2.0).abs() < 1e-3);
+        assert!((sy + 46.0 * (0.6 * 3.0 + 0.8 * 0.5)).abs() < 1e-3, "{sy}");
+    }
+}

@@ -128,3 +128,51 @@ put a grave where a unit dies. Together they can erase a province's only town, b
 OneCapitalPerProvince. **Decision:** keep both rules as written and apply the reactive PlaceCapital rule
 (provinces.allium: a province without a capital gets one at a random hex) at the end of turn start.
 The headless simulation caught this on its first run (seed 42, round ~120).
+
+## Visuals
+
+### V1. Lighting, tonemapping and bloom calibrated to the spec's colours
+asset-spec: clear #07090D; body faces ≈ #0C1018 (west) / #172030 (east); tile top #11161F. With Bevy
+defaults (TonyMcMapface, `Bloom::NATURAL`) the void read #0C0C10 and tiles #29292B: the unthresholded
+bloom hazes the whole frame, the tonemapper lifts darks, and with an albedo this dark the ambient
+*specular* term turns the glass grey. **Decisions:** no tonemapping (`Tonemapping::None`, dithering off);
+threshold bloom (threshold 1.3, additive, intensity 0.22), which also gives "spent: no bloom
+contribution" for free (spent cap 5×0.25 = 1.25, edge 3×0.35 = 1.05); `reflectance: 0` on M_GlassBody and
+M_TileTop; ambient 875, key light 5600 lux from the east (elevation ≈ 19°). Measured on the native
+build (sampled from screenshots): void #07090D, neutral tile top #10161F, west face #0D1017, east face
+#19202F. The material table's values are "starting values", so these are tuning, not spec changes.
+
+### V2. "Tint 0.13 / 0.26 / 0.40" reproduces the canvas overlay ⚠ interpretation
+The material table says M_TileTop emission = faction × 0.13; applied literally as linear emission it
+reads ~40 % brightness, far stronger than sheet 03, which draws the tint as the faction colour at 13 %
+opacity over #11161F (`fill-opacity: 0.13`). **Decision:** emission = linear(mix_sRGB(#11161F, faction,
+t)) − linear(#11161F), so a lit tile reads exactly like the canvas. Raised with Cam.
+
+### V3. Percent-of-material accents
+"Base disc emissive at 22 %" = M_Edge × 0.22; town "ground ring r 0.54 at 55 %" = M_Edge × 0.55; farm
+"panel top M_Cap at 35 %" = M_Cap × 0.35. Spearman/knight tip and crown octahedra use M_Cap; baron and
+knight rings use M_Edge; town and tower tops use M_Edge, spires M_Cap.
+
+### V4. Unit states outside the human's turn
+Sheet 13 "RIVAL / IDLE: other players' units, and yours outside your turn: full brightness, never pulse."
+Core unreadies a fraction's units at its end turn, so the renderer shows every unit as RIVAL whenever it is
+not the human's turn, and READY/SPENT/SELECTED only on the human's own units during their turn.
+
+### V5. Light Tent details not in the spec
+Tent edge tubes (apex → corner) are drawn where at least one adjacent face is ACTIVE; base segments are
+solid owner-colour M_Edge for ACTIVE faces and dashed in the neighbour's colour for OFFLINE (neutral uses
+#323D50). The OFFLINE outline decal is a dashed #6B7686 strip outline of the face inset to 80 %, slightly in
+front of the face plane.
+
+### V6. Render on demand
+`WinitSettings` switch between reactive 30 fps (while any READY ring exists and motion is allowed) and
+low-power 30 s waits otherwise; the selection lift and camera moves request redraws while they run.
+
+### V7. Device-pixel-ratio cap at 2 — not applied yet (open)
+The spec caps DPR at 2 on phones. A Bevy window `scale_factor_override` does not do it on the web: winit
+sizes the canvas buffer from the ResizeObserver's `devicePixelContentBoxSize` (real device pixels), so the
+override only divides Bevy's logical size (measured: a 390-px-wide phone became 195 logical px, doubling
+the zoom). **Decision for now:** no override — DPR-3 phones render at native resolution with correct
+scale. **Plan:** render the 3D camera into an offscreen image sized `css × min(dpr, 2)` and present it
+full-screen with a 2D camera (picking maps cursor → image pixels). `MainPassResolutionOverride` exists in
+0.20 but is meant for DLSS upscaling and would leave the image in a corner without an upscaler.

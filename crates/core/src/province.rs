@@ -25,7 +25,11 @@ impl Province {
     pub fn new(_id: u32, fraction: u8, mut hexes: Vec<Coord>, money: i32) -> Self {
         hexes.sort();
         hexes.dedup();
-        Self { fraction, hexes, money }
+        Self {
+            fraction,
+            hexes,
+            money,
+        }
     }
 
     pub fn contains(&self, c: Coord) -> bool {
@@ -37,7 +41,10 @@ impl Province {
     }
 
     pub fn capital(&self, field: &Field) -> Option<Coord> {
-        self.hexes.iter().copied().find(|&c| field.hex(c).object == Object::Town)
+        self.hexes
+            .iter()
+            .copied()
+            .find(|&c| field.hex(c).object == Object::Town)
     }
 
     pub fn has_capital(&self, field: &Field) -> bool {
@@ -68,7 +75,11 @@ pub fn flood_fill(field: &Field, start: Coord, visited: &mut HashSet<Coord>) -> 
 pub fn detect_provinces(field: &mut Field, rng: &mut GameRng) -> Vec<Province> {
     let mut visited = HashSet::new();
     let mut provinces = Vec::new();
-    let starts: Vec<Coord> = field.active_hexes().filter(|h| !h.is_neutral()).map(|h| h.coord).collect();
+    let starts: Vec<Coord> = field
+        .active_hexes()
+        .filter(|h| !h.is_neutral())
+        .map(|h| h.coord)
+        .collect();
     for c in starts {
         if visited.contains(&c) {
             continue;
@@ -109,8 +120,15 @@ pub fn ensure_single_capital(
     preferred: Option<Coord>,
     rng: &mut GameRng,
 ) -> (Coord, bool) {
-    let towns: Vec<Coord> = p.hexes.iter().copied().filter(|&c| field.hex(c).object == Object::Town).collect();
-    let keep = preferred.filter(|c| towns.contains(c)).or_else(|| towns.first().copied());
+    let towns: Vec<Coord> = p
+        .hexes
+        .iter()
+        .copied()
+        .filter(|&c| field.hex(c).object == Object::Town)
+        .collect();
+    let keep = preferred
+        .filter(|c| towns.contains(c))
+        .or_else(|| towns.first().copied());
     match keep {
         Some(k) => {
             for t in towns.into_iter().filter(|&t| t != k) {
@@ -139,7 +157,12 @@ pub fn destroy_buildings_on_orphan(field: &mut Field, c: Coord) {
 /// clearing the lost hex's object: a town still standing there means the capital
 /// fell and the money is lost; otherwise the largest fragment inherits it.
 /// Fragments of one hex become orphans and lose their buildings.
-pub fn split_province(field: &mut Field, lost: Coord, old: &Province, rng: &mut GameRng) -> Vec<Province> {
+pub fn split_province(
+    field: &mut Field,
+    lost: Coord,
+    old: &Province,
+    rng: &mut GameRng,
+) -> Vec<Province> {
     let mut visited = HashSet::from([lost]);
     let mut fragments = Vec::new();
     let starts: Vec<Coord> = field.adjacent(lost).map(|h| h.coord).collect();
@@ -169,7 +192,12 @@ pub fn split_province(field: &mut Field, lost: Coord, old: &Province, rng: &mut 
 /// fraction, and any orphan hexes of that fraction next to it, pooled together.
 /// The capital of the largest touching province survives; other towns are cleared.
 /// Returns `None` if the result would be a single hex.
-pub fn merge_provinces(field: &mut Field, gained: Coord, provinces: &[Province], rng: &mut GameRng) -> Option<Province> {
+pub fn merge_provinces(
+    field: &mut Field,
+    gained: Coord,
+    provinces: &[Province],
+    rng: &mut GameRng,
+) -> Option<Province> {
     let fraction = field.hex(gained).fraction;
     if fraction == NEUTRAL_FRACTION {
         return None;
@@ -202,11 +230,23 @@ pub fn merge_provinces(field: &mut Field, gained: Coord, provinces: &[Province],
 
 fn largest_index(ps: &[Province]) -> Option<usize> {
     // First of the largest, matching the TS/Java "strictly greater replaces" scan.
-    (0..ps.len()).reduce(|best, i| if ps[i].size() > ps[best].size() { i } else { best })
+    (0..ps.len()).reduce(|best, i| {
+        if ps[i].size() > ps[best].size() {
+            i
+        } else {
+            best
+        }
+    })
 }
 
 fn largest_of(ps: &[Province], idx: &[usize]) -> Option<usize> {
-    idx.iter().copied().reduce(|best, i| if ps[i].size() > ps[best].size() { i } else { best })
+    idx.iter().copied().reduce(|best, i| {
+        if ps[i].size() > ps[best].size() {
+            i
+        } else {
+            best
+        }
+    })
 }
 
 #[cfg(test)]

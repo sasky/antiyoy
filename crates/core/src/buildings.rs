@@ -11,7 +11,9 @@ pub fn price(state: &State, at: Coord, object: Object) -> Option<i32> {
     match object {
         Object::Tower => Some(PRICE_TOWER),
         Object::StrongTower => Some(PRICE_STRONG_TOWER),
-        Object::Farm => state.province_at(at).map(|p| current_farm_cost(&state.field, p)),
+        Object::Farm => state
+            .province_at(at)
+            .map(|p| current_farm_cost(&state.field, p)),
         Object::Pine | Object::Palm => Some(PRICE_TREE),
         _ => None,
     }
@@ -51,7 +53,11 @@ pub(crate) fn build(state: &mut State, at: Coord, object: Object) -> Result<Vec<
 
 /// The tree a hex would get: palm next to water, pine inland.
 pub fn tree_for(state: &State, at: Coord) -> Object {
-    if state.field.is_near_water(at) { Object::Palm } else { Object::Pine }
+    if state.field.is_near_water(at) {
+        Object::Palm
+    } else {
+        Object::Pine
+    }
 }
 
 /// Validate planting a tree on `at`; returns the paying province's index.
@@ -62,7 +68,10 @@ pub fn check_plant(state: &State, at: Coord) -> Result<usize, RuleError> {
     }
     let money = state.provinces[province].money;
     if money < PRICE_TREE {
-        return Err(RuleError::NotEnoughMoney { cost: PRICE_TREE, money });
+        return Err(RuleError::NotEnoughMoney {
+            cost: PRICE_TREE,
+            money,
+        });
     }
     Ok(province)
 }
@@ -72,5 +81,9 @@ pub(crate) fn plant_tree(state: &mut State, at: Coord) -> Result<Vec<Event>, Rul
     pay(state, province, PRICE_TREE)?;
     let object = tree_for(state, at);
     state.field.hex_mut(at).object = object;
-    Ok(vec![Event::Built { at, object, cost: PRICE_TREE }])
+    Ok(vec![Event::Built {
+        at,
+        object,
+        cost: PRICE_TREE,
+    }])
 }

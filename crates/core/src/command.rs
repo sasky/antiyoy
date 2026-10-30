@@ -12,14 +12,28 @@ use crate::{buildings, turns, units};
 pub enum Command {
     /// Move the unit at `from` to `to`: a plain move, a merge onto a friendly unit,
     /// or an attack on a rival/neutral hex, depending on the target.
-    Move { from: Coord, to: Coord },
+    Move {
+        from: Coord,
+        to: Coord,
+    },
     /// Buy a unit of `strength` (1–4) on `at`, paid from the province containing `at`.
-    BuyUnit { at: Coord, strength: u8 },
-    BuildTower { at: Coord },
+    BuyUnit {
+        at: Coord,
+        strength: u8,
+    },
+    BuildTower {
+        at: Coord,
+    },
     /// The spec's "strong tower"; the design docs call it a fortress.
-    BuildStrongTower { at: Coord },
-    BuildFarm { at: Coord },
-    PlantTree { at: Coord },
+    BuildStrongTower {
+        at: Coord,
+    },
+    BuildFarm {
+        at: Coord,
+    },
+    PlantTree {
+        at: Coord,
+    },
     EndTurn,
 }
 
@@ -32,25 +46,78 @@ pub enum DeathCause {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Event {
-    UnitMoved { from: Coord, to: Coord },
-    UnitsMerged { at: Coord, strength: u8, ready: bool },
-    UnitPurchased { at: Coord, strength: u8, cost: i32 },
+    UnitMoved {
+        from: Coord,
+        to: Coord,
+    },
+    UnitsMerged {
+        at: Coord,
+        strength: u8,
+        ready: bool,
+    },
+    UnitPurchased {
+        at: Coord,
+        strength: u8,
+        cost: i32,
+    },
     /// A unit died; `grave` says whether it left a grave behind.
-    UnitKilled { at: Coord, strength: u8, cause: DeathCause, grave: bool },
-    HexCaptured { at: Coord, from_fraction: u8, to_fraction: u8 },
+    UnitKilled {
+        at: Coord,
+        strength: u8,
+        cause: DeathCause,
+        grave: bool,
+    },
+    HexCaptured {
+        at: Coord,
+        from_fraction: u8,
+        to_fraction: u8,
+    },
     /// A building on `at` was destroyed (by capture or by being orphaned).
-    BuildingDestroyed { at: Coord, object: Object },
-    CapitalPlaced { at: Coord },
-    TreeCut { at: Coord, reward: i32 },
-    GraveCleared { at: Coord },
-    Built { at: Coord, object: Object, cost: i32 },
-    TreeSpawned { at: Coord, object: Object },
-    GraveBecameTree { at: Coord, object: Object },
-    Income { capital: Option<Coord>, profit: i32, money: i32 },
-    Bankrupt { capital: Option<Coord> },
-    TurnEnded { fraction: u8 },
-    TurnStarted { fraction: u8, round: u32 },
-    GameOver { status: GameStatus },
+    BuildingDestroyed {
+        at: Coord,
+        object: Object,
+    },
+    CapitalPlaced {
+        at: Coord,
+    },
+    TreeCut {
+        at: Coord,
+        reward: i32,
+    },
+    GraveCleared {
+        at: Coord,
+    },
+    Built {
+        at: Coord,
+        object: Object,
+        cost: i32,
+    },
+    TreeSpawned {
+        at: Coord,
+        object: Object,
+    },
+    GraveBecameTree {
+        at: Coord,
+        object: Object,
+    },
+    Income {
+        capital: Option<Coord>,
+        profit: i32,
+        money: i32,
+    },
+    Bankrupt {
+        capital: Option<Coord>,
+    },
+    TurnEnded {
+        fraction: u8,
+    },
+    TurnStarted {
+        fraction: u8,
+        round: u32,
+    },
+    GameOver {
+        status: GameStatus,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -106,7 +173,9 @@ pub fn check(state: &State, cmd: Command) -> Result<(), RuleError> {
         Command::Move { from, to } => units::check_move(state, from, to).map(drop),
         Command::BuyUnit { at, strength } => units::check_buy(state, at, strength).map(drop),
         Command::BuildTower { at } => buildings::check_build(state, at, Object::Tower).map(drop),
-        Command::BuildStrongTower { at } => buildings::check_build(state, at, Object::StrongTower).map(drop),
+        Command::BuildStrongTower { at } => {
+            buildings::check_build(state, at, Object::StrongTower).map(drop)
+        }
         Command::BuildFarm { at } => buildings::check_build(state, at, Object::Farm).map(drop),
         Command::PlantTree { at } => buildings::check_plant(state, at).map(drop),
         Command::EndTurn => Ok(()),
@@ -122,7 +191,11 @@ pub fn legal_commands(state: &State) -> Vec<Command> {
     let mut cmds = Vec::new();
     let ready: Vec<Coord> = state.ready_units(fraction).collect();
     for from in ready {
-        cmds.extend(units::legal_moves(state, from).into_iter().map(|(to, _)| Command::Move { from, to }));
+        cmds.extend(
+            units::legal_moves(state, from)
+                .into_iter()
+                .map(|(to, _)| Command::Move { from, to }),
+        );
     }
     for p in state.provinces.iter().filter(|p| p.fraction == fraction) {
         for &at in &p.hexes {

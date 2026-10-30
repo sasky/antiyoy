@@ -14,8 +14,15 @@ cargo run -p antiyoy-game        # native window (dev loop; fastest way to look 
 pwa/build.sh                     # web build: WebGPU + WebGL2 bundles → pwa/dist (release, wasm-opt, brotli)
 pwa/build.sh webgl2              # one backend only
 pwa/serve.sh                     # http://localhost:8080 (?backend=webgpu|webgl2 to force one)
+PLAYWRIGHT_DIR=<dir with node_modules/playwright> node pwa/check.mjs <outdir>   # headless check, both backends × desktop/phone
 cargo clippy --workspace --all-targets
 ```
+
+Native dev env vars (`crates/game/src/main.rs`): `ANTIYOY_SCREENSHOT=out.png` (save + exit),
+`ANTIYOY_SIZE=390x844`, `ANTIYOY_SELECT=i1,i2`, `ANTIYOY_REDUCED_MOTION=1`, `ANTIYOY_PHONE=1`, and the
+calibration knobs `ANTIYOY_TONEMAP`, `ANTIYOY_AMBIENT`, `ANTIYOY_KEY`, `ANTIYOY_BLOOM`, `ANTIYOY_BLOOM_T`.
+Web: `?backend=webgpu|webgl2`, `?reduced-motion`. Headless checks must use deviceScaleFactor 1
+(Playwright's DPR emulation desyncs winit's canvas sizing).
 
 Setup (once): `rustup` reads `rust-toolchain.toml` (stable + wasm32-unknown-unknown);
 `cargo install wasm-bindgen-cli --version <version of wasm-bindgen in Cargo.lock> --locked`;
@@ -31,7 +38,7 @@ Setup (once): `rustup` reads `rust-toolchain.toml` (stable + wasm32-unknown-unkn
 | `crates/game` (`antiyoy-game`) | Bevy app: rendering, camera, input, unit-state animation. Reads core state, sends `Command`s. |
 | `pwa/` | `index.html`, `loader.js` (picks the bundle via `navigator.gpu`), `sw.js`, manifest, icons, `build.sh`, `serve.sh`. Output in `pwa/dist/` (ignored). |
 | `assets/models/` | Blender `.glb` files named as in asset-spec.md; the game loads `<name>.glb` if present, else a procedural placeholder. |
-| `docs/` | Design docs (asset-spec, design-concepts, tech-stack, kickoff-prompt) and `decisions.md` (rule interpretations). |
+| `docs/` | Design docs (asset-spec, design-concepts, tech-stack, kickoff-prompt), `decisions.md` (rule + visual interpretations), `blender-agent-prompt.md` (the .glb contract). |
 | `android/`, `web/` | References only — the Java original and the TS port. Do not edit. |
 
 ## Sources of truth

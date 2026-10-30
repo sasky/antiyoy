@@ -4,7 +4,9 @@
 
 use crate::hex::{Field, Hex, Object};
 use crate::province::Province;
-use crate::rules::{FARM_COST_INCREMENT, FARM_INCOME, PRICE_FARM, TAX_STRONG_TOWER, TAX_TOWER, unit_tax};
+use crate::rules::{
+    FARM_COST_INCREMENT, FARM_INCOME, PRICE_FARM, TAX_STRONG_TOWER, TAX_TOWER, unit_tax,
+};
 
 /// Trees yield 0, farms 5 (4 + 1 base), everything else 1.
 pub fn hex_income(hex: &Hex) -> i32 {
@@ -42,7 +44,10 @@ pub fn province_profit(field: &Field, p: &Province) -> i32 {
 }
 
 pub fn count_farms(field: &Field, p: &Province) -> usize {
-    p.hexes.iter().filter(|&&c| field.hex(c).object == Object::Farm).count()
+    p.hexes
+        .iter()
+        .filter(|&&c| field.hex(c).object == Object::Farm)
+        .count()
 }
 
 /// Farm price: 12 + 2 per farm already in the province.

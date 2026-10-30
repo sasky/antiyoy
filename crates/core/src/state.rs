@@ -27,7 +27,12 @@ pub struct Game {
 
 impl Game {
     pub fn new(fractions_quantity: u8) -> Self {
-        Self { current_turn: 0, fractions_quantity, status: GameStatus::Playing, round: 0 }
+        Self {
+            current_turn: 0,
+            fractions_quantity,
+            status: GameStatus::Playing,
+            round: 0,
+        }
     }
 
     pub fn is_player_turn(&self) -> bool {
@@ -58,7 +63,12 @@ impl State {
 
     /// Fractions that still hold at least one province (never neutral).
     pub fn alive_fractions(&self) -> Vec<u8> {
-        let mut v: Vec<u8> = self.provinces.iter().map(|p| p.fraction).filter(|&f| f != NEUTRAL_FRACTION).collect();
+        let mut v: Vec<u8> = self
+            .provinces
+            .iter()
+            .map(|p| p.fraction)
+            .filter(|&f| f != NEUTRAL_FRACTION)
+            .collect();
         v.sort();
         v.dedup();
         v

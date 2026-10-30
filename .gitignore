@@ -7,3 +7,4 @@ coverage/
 
 # Rust
 /target
+pwa/dist-shots/
