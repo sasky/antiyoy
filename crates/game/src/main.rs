@@ -113,6 +113,7 @@ fn main() {
                 present::resize_target,
                 models::load_gltf_models,
                 handle_input,
+                follow_window_zoom,
                 apply_ui_commands,
                 sync_board,
                 animate_units,

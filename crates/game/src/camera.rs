@@ -32,6 +32,9 @@ pub struct CameraRig {
     pub target: Vec2,
     pub zoom: f32,
     pub bounds: Rect,
+    /// The zoom is still the layout default (`default_zoom`): no `ANTIYOY_ZOOM`, and the
+    /// player has not zoomed. Such a zoom follows the window size (`follow_window_zoom`).
+    pub follows_default: bool,
 }
 
 /// asset-spec "Zoom": desktop 1.0×, portrait phone (< 600 wide) 0.85×, landscape
@@ -56,10 +59,10 @@ pub fn setup_camera(
     let bounds = board_bounds(&game.state);
     // Only an explicit ANTIYOY_ZOOM is clamped; the landscape-phone default (0.62) is
     // below ZOOM_MIN on purpose (asset-spec).
-    let zoom = match std::env::var("ANTIYOY_ZOOM")
+    let env_zoom = std::env::var("ANTIYOY_ZOOM")
         .ok()
-        .and_then(|v| v.parse::<f32>().ok())
-    {
+        .and_then(|v| v.parse::<f32>().ok());
+    let zoom = match env_zoom {
         Some(z) => z.clamp(ZOOM_MIN, ZOOM_MAX),
         None => default_zoom(window.width(), window.height()),
     };
@@ -86,6 +89,7 @@ pub fn setup_camera(
         target: look.or(home).unwrap_or(bounds.center()),
         zoom,
         bounds,
+        follows_default: env_zoom.is_none(),
     };
     // Threshold bloom: only HDR values above ~1.3 glow, so dark glass and the void stay
     // at their spec colours, and spent units (cap 1.25, edge 1.05) add no bloom.
@@ -202,7 +206,33 @@ pub fn apply_rig(
     }
 }
 
+/// On the web the window can reach its real size only after Startup (WebGL2 starts
+/// from winit's default 1280×720 and fits the canvas a frame later), so a default zoom
+/// is re-derived from the window until the player zooms. Rotation re-applies it too.
+pub fn follow_window_zoom(
+    window: Single<&Window, (With<PrimaryWindow>, Changed<Window>)>,
+    mut rig: ResMut<CameraRig>,
+) {
+    if rig
+        .bypass_change_detection()
+        .follow_default_zoom(window.width(), window.height())
+    {
+        rig.set_changed();
+    }
+}
+
 impl CameraRig {
+    /// Sets the layout default zoom for a `width`×`height` (logical px) window while the
+    /// zoom still follows it (unclamped, like the start value). Returns whether it changed.
+    pub fn follow_default_zoom(&mut self, width: f32, height: f32) -> bool {
+        let zoom = default_zoom(width, height);
+        if !self.follows_default || zoom == self.zoom {
+            return false;
+        }
+        self.zoom = zoom;
+        true
+    }
+
     /// Pan by a screen-space drag of `delta` logical pixels (content follows the finger).
     pub fn pan_pixels(&mut self, delta: Vec2) {
         let s = PX_PER_UNIT * self.zoom;
@@ -215,6 +245,7 @@ impl CameraRig {
     /// the window centre) fixed.
     pub fn zoom_about(&mut self, factor: f32, anchor: Vec2) {
         let old = self.zoom;
+        self.follows_default = false;
         self.zoom = (self.zoom * factor).clamp(ZOOM_MIN, ZOOM_MAX);
         let k = 1.0 / (PX_PER_UNIT * old) - 1.0 / (PX_PER_UNIT * self.zoom);
         self.target.x += anchor.x * k;
@@ -435,12 +466,43 @@ mod tests {
     }
 
     #[test]
+    fn default_zoom_follows_the_real_window_until_the_player_zooms() {
+        // WebGL2 starts at winit's 1280×720 (zoom 1.0) before the canvas fit to 390×844.
+        let mut rig = CameraRig {
+            target: Vec2::ZERO,
+            zoom: default_zoom(1280.0, 720.0),
+            bounds: Rect::new(-9.0, -9.0, 9.0, 9.0),
+            follows_default: true,
+        };
+        assert!(rig.follow_default_zoom(390.0, 844.0));
+        assert_eq!(rig.zoom, 0.85);
+        assert!(!rig.follow_default_zoom(390.0, 844.0));
+        // Rotation to a landscape phone: 0.62, below ZOOM_MIN on purpose (unclamped).
+        assert!(rig.follow_default_zoom(844.0, 390.0));
+        assert_eq!(rig.zoom, 0.62);
+        // Once the player zooms, the window no longer sets the zoom.
+        rig.zoom_about(1.2, Vec2::ZERO);
+        let zoomed = rig.zoom;
+        assert!(!rig.follow_default_zoom(1440.0, 900.0));
+        assert_eq!(rig.zoom, zoomed);
+        // ANTIYOY_ZOOM starts with follows_default false: never re-derived.
+        let mut env = CameraRig {
+            zoom: 1.3,
+            follows_default: false,
+            ..rig
+        };
+        assert!(!env.follow_default_zoom(390.0, 844.0));
+        assert_eq!(env.zoom, 1.3);
+    }
+
+    #[test]
     fn camera_matches_the_spec_projection() {
         // screen_x = 46·x, screen_y = −46·(0.6·north + 0.8·height) at zoom 1.
         let rig = CameraRig {
             target: Vec2::ZERO,
             zoom: 1.0,
             bounds: Rect::new(-9.0, -9.0, 9.0, 9.0),
+            follows_default: true,
         };
         let tf = rig_transform(&rig);
         let right = tf.right();
@@ -469,6 +531,7 @@ mod tests {
             target: Vec2::from(Coord::new(4, 7).world_position()),
             zoom,
             bounds: Rect::new(-50.0, -50.0, 50.0, 50.0),
+            follows_default: true,
         };
         let mut projection = Projection::from(OrthographicProjection {
             scaling_mode: ScalingMode::WindowSize,
