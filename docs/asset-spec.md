@@ -41,7 +41,7 @@ Surfaces: Void #07090D · Panel #0A0D13 · Tile top #11161F · Tile sides #0A0D1
 | M_GlassBody | Base #121927, roughness 0.4, metallic 0.2 | no |
 | M_Edge | Emission = faction × 3.0. 0.02-wide strips on vertical edges and rim bands | yes |
 | M_Cap | Emission = faction × 5.0. Unit caps, crystals, beacon lights | yes |
-| M_TileTop | Base #11161F, roughness 0.5, emission faction × 0.13 (neutral: none) | yes |
+| M_TileTop | Base #11161F, roughness 0.5, tint = faction colour at 13% opacity over #11161F, rendered as emission = linear(mix_sRGB(#11161F, faction, 0.13)) − linear(#11161F) (neutral: none; see decisions V2) | yes |
 | M_Underglow | Emission faction × 1.2, alpha 0.6 | yes |
 | M_TentFace | Emission faction × 1.0, alpha 0.07 (fortress 0.09), blend, double-sided, no depth write | yes |
 | M_Growth | Emission #E8F0FF × 2.5 on edges; facets alpha 0.3 shade / 0.6 lit | no |
@@ -52,7 +52,7 @@ Surfaces: Void #07090D · Panel #0A0D13 · Tile top #11161F · Tile sides #0A0D1
 ### tile_hex
 Hex prism, flat top, circumradius 0.94 (grid 1.00, gap 0.06), 0.41 thick (z −0.41 → 0). Origin at top-face centre.
 Top rim: 0.02 strip, M_Edge × 1.5. Lower front rim: M_Underglow strip. Top: M_TileTop. Sides: M_GlassBody.
-States (parameters only): owned tint 0.13 · neutral no tint, rim #323D50, no glow · rival = owned in rival colour · selected tint 0.40 + white rim + dashed ring r 0.59 · move range / placeable tint 0.26 · attack target dashed white hex inset to 75%.
+States (parameters only): owned tint 13% · neutral no tint, rim #323D50, no glow · rival = owned in rival colour · selected tint 40% + white rim + dashed ring r 0.59 · move range / placeable tint 26% · attack target dashed white hex inset to 75%.
 
 ### Units — square prisms rotated 45°, height = strength
 | File | Half-diagonal | Body height | Extras | Overall top | Cost / upkeep |

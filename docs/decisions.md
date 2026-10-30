@@ -143,7 +143,7 @@ M_TileTop; ambient 875, key light 5600 lux from the east (elevation ≈ 19°). M
 build (sampled from screenshots): void #07090D, neutral tile top #10161F, west face #0D1017, east face
 #19202F. The material table's values are "starting values", so these are tuning, not spec changes.
 
-### V2. "Tint 0.13 / 0.26 / 0.40" reproduces the canvas overlay ⚠ interpretation
+### V2. "Tint 0.13 / 0.26 / 0.40" reproduces the canvas overlay (spec wording amended 2026-10-31, decided by Cam)
 The material table says M_TileTop emission = faction × 0.13; applied literally as linear emission it
 reads ~40 % brightness, far stronger than sheet 03, which draws the tint as the faction colour at 13 %
 opacity over #11161F (`fill-opacity: 0.13`). **Decision:** emission = linear(mix_sRGB(#11161F, faction,
