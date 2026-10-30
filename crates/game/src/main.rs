@@ -13,6 +13,7 @@
 
 mod board;
 mod camera;
+mod floor;
 mod geom;
 mod materials;
 mod models;
@@ -98,11 +99,12 @@ fn main() {
                     ..default()
                 }),
         )
+        .add_plugins(floor::FloorPlugin)
         .add_systems(
             Startup,
             (
                 models::setup_models,
-                (present::setup_present, setup_camera).chain(),
+                (present::setup_present, setup_camera, floor::spawn_floor).chain(),
             ),
         )
         .add_systems(
@@ -115,6 +117,7 @@ fn main() {
                 sync_board,
                 animate_units,
                 apply_rig,
+                floor::follow_camera,
                 redraw_policy,
                 log_frame_rate,
                 log_window,

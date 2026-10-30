@@ -26,6 +26,14 @@ pub const VOID: u32 = 0x07090D;
 pub const TILE_TOP: u32 = 0x11161F;
 pub const GLASS_BODY: u32 = 0x121927;
 
+/// Floor grid (asset-spec "Camera & rendering", docs/decisions.md V8): player colour at
+/// this opacity at the bottom edge of the frame…
+pub const FLOOR_ALPHA: f32 = 0.12;
+/// …fading linearly to 0 at this fraction of the frame height from the top…
+pub const FLOOR_HORIZON: f32 = 0.45;
+/// …with lines this wide, in world units.
+pub const FLOOR_LINE: f32 = 0.03;
+
 pub fn srgb(hex: u32) -> Color {
     Color::srgb_u8((hex >> 16) as u8, (hex >> 8) as u8, hex as u8)
 }

@@ -190,3 +190,24 @@ screenshots before and after sample identically (void #07090D; neutral tile top 
 `ANTIYOY_SIZE=200x400 ANTIYOY_DPR=3` → `window: physical 600x1200, logical 200x400, scale factor 3`,
 `target: 400x800 px, scale 2, logical 200x400`. Bevy UI (M4) renders to the window through the 2D
 camera, at the full device ratio.
+
+### V8. Floor grid
+asset-spec "Camera & rendering": "Floor grid lines in the player colour at 6–12%, fading to 0 at a horizon
+line at 45%." **Decision** (`crates/game/src/floor.rs`, `floor_grid.wesl`): a hex lattice at board pitch
+(circumradius 1, cells centred on the tile centres, so its edges run between the tiles), lines 0.03 units
+wide with a `fwidth` antialiased edge, on one 400×400 quad at y = −TILE_THICK − 0.01 (just under the tile
+bases) that follows the camera target. Unlit custom material, alpha-blended, sorted behind every other
+transparent item. Colour: the player's slot colour (fraction 0) at 12 % at the bottom edge of the frame,
+fading linearly to 0 at 45 % of the frame height from the top: alpha = 0.12 × clamp((v − 0.45) / 0.55, 0, 1)
+with v the viewport y (0 = top). The top of the spec's 6–12 % range, which reads as faint on the canvas
+sheets. "12 %" is the canvas's sRGB opacity, as in V2: blending happens in linear light, where the slot colour
+at alpha 0.12 would read about 2.5× brighter (G 93 instead of 37), so the uniform holds the linear colour that
+lands on void + 0.12 × (slot − void) in sRGB over the void (unit test `floor_colour_over_the_void_is_the_srgb_mix`).
+That colour's largest linear channel is about 0.16, far below the bloom threshold (1.3), so the grid adds no glow.
+Measured on the native 1440×900 build: grid line near the bottom edge #162328 (ceiling #1B292E =
+void + 0.12 × (#8FF3FF − void) + 4), nothing changes above the horizon, and the tile tops are unchanged.
+The lattice also runs through the gaps between tiles (tile circumradius 0.94 against the lattice's 1,
+about 0.10 units edge to edge) at up to 12 %. In `pwa/dist-shots/m3/floor-desktop.png` the tile walls hide
+most of each gap at this pitch and the board sits where the fade is low, so the gaps look dark. For Cam
+to judge from that shot: keep this, or mask the grid under the board. Raise with Cam if the canvas
+shows a square grid instead.
