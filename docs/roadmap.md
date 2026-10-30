@@ -21,6 +21,17 @@ milestone.
 | M7 | Polish and performance | not started | |
 | M8 | Ship on sasky.nz (Astro/Netlify) under /antiyoy/ | not started | |
 
+## Plans
+
+| Milestone | Plan |
+|---|---|
+| M3 | `docs/superpowers/plans/2026-10-31-m3-models-dpr-floor-grid.md` |
+| M4 | `docs/superpowers/plans/2026-10-31-m4-playable-loop.md` |
+| M5 | `docs/superpowers/plans/2026-10-31-m5-heuristic-ai.md` |
+| M6 | `docs/superpowers/plans/2026-10-31-m6-campaign.md` |
+| M7 | written after M3's budget and M4's HUD report exist |
+| M8 | `docs/superpowers/plans/2026-10-31-m8-ship.md` |
+
 ## Budget (set in M3)
 
 | Measure | Value | Budget |
