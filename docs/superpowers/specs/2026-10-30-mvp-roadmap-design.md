@@ -227,6 +227,14 @@ Netlify, repo `/Users/cam/Sasky/astro`, GitHub `sasky/astro`), under the route
 self-contained so moving to a standalone domain later is a copy, and `antiyoy-core`
 stays deterministic and command-based so remote saves and multiplayer can come later.
 
+**MVP-13. A strong tower may replace a tower [Cam].** Java lets a province build a
+strong tower on an own hex that already holds a tower, paying the full price
+(`FieldManager.buildStrongTower`, `SelectionManager.canBuildOnHex`), and the Expert and
+Balancer AIs upgrade front-line towers that way. `specs/buildings.allium` BuildStrongTower
+required a free hex; the game follows Java (decided by Cam 2026-10-31). Amend the spec,
+`buildings::check_build` and its test in M4 alongside MVP-10; the FORTRESS tray item
+lights own tower hexes too.
+
 **MVP-12. Where this lives [call].** This document is the design. `docs/roadmap.md` is
 the short living tracker (milestone status, budget numbers, open decisions) and replaces
 the deleted `TODO.md`. Each milestone gets its own implementation plan under

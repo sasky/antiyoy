@@ -10,7 +10,7 @@
 
 **Spec:** `docs/superpowers/specs/2026-10-30-mvp-roadmap-design.md` (§7 M5, MVP-3, MVP-10) and `docs/decisions.md` (R5, R16).
 
-**Depends on:** M4 Task 1 (`Command::BuyUnitAttack`). Tasks 1–5 only need core; Task 6 needs the M4 HUD (`"Rivals are moving"` hint).
+**Depends on:** M4 Task 1 (`Command::BuyUnitAttack` and the strong-tower upgrade). Tasks 1–5 only need core; Task 6 needs the M4 HUD (`"Rivals are moving"` hint).
 
 ## Global Constraints
 
@@ -168,9 +168,9 @@ git commit -m "ai: port the Java AI base and Easy, Normal and Hard brains"
 - `Balancer` (Java `AiBalancerGenericRules`, extends Expert) overrides: `make_move` = move, spend and merge, `check_to_kill_redundant_units`, afk; `check_to_kill_redundant_units(cx)`: for each own province, if every unit is ready and some unit has strength ≥ 3 → `kill_redundant_units(pi)`: while `money >= 10` and `profit >= 0`: strongest non-knight unit → `BuyUnit { at: its hex, strength: 1 }` (a merge), stop when none or `exec` fails; `is_ok_to_build_new_farm` = money > 2 × farm price → true; else false if any nearby province's army is more than twice ours; else false if a hex needs a tower; else true; `decide_about_unit` = palms (≤ 2), then trees, then attack via `try_to_attack_something`, else perimeter push; `push_unit_to_better_defense` = first adjacent own free hex with `predict_defense_gain_with_unit >= 3`; `try_to_attack_something` = safe-move check with the Balancer defended-fn, then `most_attractive_hex` with `attack_allure_balancer`, skipping when `None`; `try_to_build_units` = palms, `try_to_reinforce_units`, then per strength while `can_ai_afford_unit(strength, 5)` attack-purchases, then kick-start; `try_to_reinforce_units(cx, pi)`: for each own unit of strength < 4 whose `unit_moves` contain an enemy hex but whose `attackable` set is empty, and `can_ai_afford_unit(strength + 1, strength + 2)` → `BuyUnit { at: its hex, strength: 1 }`; `find_attackable_hexes` = the attackable set sorted by `units_nearby_balancer` descending, then by `player_hex_count` of the target's fraction descending (stable); `need_tower_on_hex` = active, free, `nearby_provinces_of_hex` non-empty, gain ≥ 3.
 - Java dead code not ported: `hasSafePathToTown`, `predictDefenseLossWithoutUnit`, `checkToSwapUnitForTower`, `hexHasFriendlyBuildingNearby`, `provinceHasEnoughIncomeForUnit`'s commented variant.
 
-- [ ] **Step 0: Core: upgrading a Tower to a StrongTower (Cam's call, see handoff)**
+- [ ] **Step 0: Confirm the tower upgrade rule is in**
 
-Source conflict. Java lets a strong tower replace an own Tower (`FieldManager.buildStrongTower` places over it; `SelectionManager.canBuildOnHex` allows the human to do it; the Expert AI's `findHexForStrongTower` only ever picks Tower hexes). `specs/buildings.allium` BuildStrongTower requires `hex.is_free`. Cam decides; the planner's recommendation is Java (the upgrade is a known Antiyoy move and the Expert and Balancer brains depend on it). If Cam agrees: amend `BuildStrongTower` to `requires: hex.is_free or hex.object_inside = tower`, change `buildings::check_build` so `StrongTower` accepts an own hex holding a `Tower` (still paying the full 35), add a spec-cited core test `upgrading_a_tower_to_a_strong_tower` (tower hex → `BuildStrongTower` succeeds, money −35, `invariants::check` ok; on a Farm hex it still fails with `HexNotFree`), log it as an R-series decision, and in M4's `intent::tray_targets` the FORTRESS item then also lights own Tower hexes. If Cam keeps the spec: Expert's strong-tower routine places strong towers only on free hexes that need a tower (same hex search as towers), logged in A5. Commit separately: `core: a strong tower may replace a tower (buildings.allium, decided by Cam)`.
+Cam decided for Java (design MVP-13): a strong tower may replace an own Tower. M4 Task 1 carries the spec amendment, `buildings::check_build` change and test `upgrading_a_tower_to_a_strong_tower`. Run `cargo test -p antiyoy-core upgrading_a_tower` and confirm it passes before porting Expert; if it is missing, do M4 Task 1's strong-tower part first as its own commit.
 
 - [ ] **Step 1: Failing behaviour tests**
 

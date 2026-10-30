@@ -32,10 +32,10 @@
 
 ---
 
-### Task 1: Core — buying a unit onto an enemy hex is an attack (MVP-10)
+### Task 1: Core — two Java rules: purchase as attack (MVP-10) and tower upgrade (MVP-13)
 
 **Files:**
-- Modify: `specs/units.allium` (new rule after `PurchaseUnit`), `crates/core/src/command.rs`, `crates/core/src/units.rs`, `crates/core/tests/rules.rs`, `docs/decisions.md` (R5)
+- Modify: `specs/units.allium` (new rule after `PurchaseUnit`), `specs/buildings.allium` (`BuildStrongTower`), `crates/core/src/command.rs`, `crates/core/src/units.rs`, `crates/core/src/buildings.rs` (`check_build`), `crates/core/tests/rules.rs`, `docs/decisions.md` (R5, new R19)
 
 **Interfaces:**
 - Consumes: `combat::can_unit_attack_hex(field, strength, target, None)`, `combat::defense_number(field, target, None)`, `units::capture(state, at, fraction, Unit, &mut events)` (already `pub(crate)`), `command::own_province_hex`, `command::pay`, `rules::unit_price`.
@@ -46,6 +46,7 @@
   - `pub(crate) fn buy_unit_attack(...) -> Result<Vec<Event>, RuleError>`: check, `pay`, push `Event::UnitPurchased { at, strength, cost }`, then `capture(state, at, fraction, Unit::new(strength, false), &mut events)`.
   - `legal_commands` also emits, for each province of the current fraction, `BuyUnitAttack` for every distinct active hex adjacent to the province with a different fraction, strengths 1–4, with `from` = the province's capital (fallback `hexes[0]`), keeping only those `check` accepts. Collect candidates into a `Vec`, `sort` + `dedup` (no hash iteration).
   - `apply` and `check` route the new variant.
+  - `buildings::check_build(state, at, Object::StrongTower)` accepts an own hex whose object is `Tower` (full price 35; the Tower is replaced); every other non-free hex still fails with `HexNotFree`. `BuildTower` is unchanged.
 
 - [ ] **Step 1: Write the failing tests** (append to `crates/core/tests/rules.rs`, under a `// ---- units.allium PurchaseUnitByAttack` banner)
 
@@ -113,6 +114,27 @@ fn purchase_attacks_need_an_adjacent_enemy_hex() {
 }
 
 #[test]
+fn upgrading_a_tower_to_a_strong_tower() {
+    // buildings.allium BuildStrongTower (amended): an own tower hex may be upgraded.
+    let mut s = Board::new(5, 5).own(0, &[(2, 2), (2, 3)]).obj((2, 2), Object::Town)
+        .obj((2, 3), Object::Tower).state();
+    set_money(&mut s, c(2, 2), 40);
+    ok(&mut s, Command::BuildStrongTower { at: c(2, 3) });
+    assert_eq!(s.field.hex(c(2, 3)).object, Object::StrongTower);
+    assert_eq!(money_at(&s, c(2, 2)), 5);
+    invariants::check(&s).unwrap();
+    // Still not on other buildings, and a plain tower never replaces anything.
+    let mut t = Board::new(5, 5).own(0, &[(2, 2), (2, 3)]).obj((2, 2), Object::Town)
+        .obj((2, 3), Object::Farm).state();
+    set_money(&mut t, c(2, 2), 40);
+    assert_eq!(apply(&mut t, Command::BuildStrongTower { at: c(2, 3) }), Err(RuleError::HexNotFree(c(2, 3))));
+    let mut u = Board::new(5, 5).own(0, &[(2, 2), (2, 3)]).obj((2, 2), Object::Town)
+        .obj((2, 3), Object::Tower).state();
+    set_money(&mut u, c(2, 2), 40);
+    assert_eq!(apply(&mut u, Command::BuildTower { at: c(2, 3) }), Err(RuleError::HexNotFree(c(2, 3))));
+}
+
+#[test]
 fn legal_commands_include_purchase_attacks_and_undo_restores_them() {
     let mut s = attack_board();
     set_money(&mut s, c(2, 2), 20);
@@ -130,7 +152,7 @@ fn legal_commands_include_purchase_attacks_and_undo_restores_them() {
 
 Run: `cargo test -p antiyoy-core --test rules purchase_attack buying_onto a_bought_knight` → compile error: no variant `BuyUnitAttack`.
 
-- [ ] **Step 3: Implement the variant, the error, `check_buy_attack`, `buy_unit_attack`, routing and `legal_commands`**
+- [ ] **Step 3: Implement the variant, the error, `check_buy_attack`, `buy_unit_attack`, routing, `legal_commands`, and the `StrongTower`-over-`Tower` case in `check_build`**
 
 Adjacency: `state.field.adjacent(at).any(|n| province.hexes.binary_search(&n.coord).is_ok())` (hexes are sorted by `Province::new`).
 
@@ -142,13 +164,15 @@ Run: `cargo test -p antiyoy-core` → PASS under 1 s. Run: `cargo test -p antiyo
 
 Append to `specs/units.allium`, after `PurchaseUnit`, a rule `PurchaseUnitByAttack` in the file's syntax: `when: PurchaseUnitByAttack(province, hex, strength)`; requires `hex.active`, `hex.fraction != province.fraction`, some hex of the province adjacent to `hex`, `strength` in range, `province.money >= strength * config.price_per_strength`, and `strength > DefenseNumber(hex).value or (knight_always_wins and strength = 4)` (reference `combat.allium` the way `UnitAttacks` does); ensures money decreases by the price, the hex changes fraction with the same consequences as `UnitAttacks`, and `Unit.created(current_hex: hex, strength: strength, ready_to_move: false)`. Add the comment `-- Java buildUnitByAttack; decided by Cam 2026-10-31 (decisions R5)`. The `allium` CLI is not installed, so keep the syntax parallel to the neighbouring rules.
 
+Amend `specs/buildings.allium` BuildStrongTower: `requires: hex.is_free or hex.object_inside = tower` with the comment `-- Java: a strong tower may replace a tower; decided by Cam 2026-10-31 (decisions R19)`. Add `docs/decisions.md` R19 `A strong tower may replace a tower (Java over spec; decided by Cam 2026-10-31)` citing `FieldManager.buildStrongTower` and `SelectionManager.canBuildOnHex`.
+
 Rewrite `docs/decisions.md` R5 as `R5. Purchases land on own hexes or, as an attack, on an adjacent capturable hex (Java; decided by Cam 2026-10-31)`: keep the existing own-hex paragraph, add that the Java AI's main attack depends on this, that the bought unit arrives spent (`buildUnitByAttack` sets `readyToMove` false), that R6 still gives no tree-cut reward on capture, and that `legal_commands` names the paying province by its capital.
 
 - [ ] **Step 6: Commit**
 
 ```bash
-git add specs/units.allium crates/core/src/command.rs crates/core/src/units.rs crates/core/tests/rules.rs docs/decisions.md
-git commit -m "core: buy a unit onto an adjacent enemy hex as an attack (R5, Java behaviour)"
+git add specs/units.allium specs/buildings.allium crates/core/src/command.rs crates/core/src/units.rs crates/core/src/buildings.rs crates/core/tests/rules.rs docs/decisions.md
+git commit -m "core: purchase as attack (R5) and strong tower over tower (R19), Java behaviour"
 ```
 
 ### Task 2: UI foundation — features, fonts, icons, HUD plugin skeleton, layouts
@@ -200,7 +224,7 @@ git commit -m "game: Bevy UI foundation — features, fonts, icons, HUD plugin s
   - `pub enum TrayItem { Unit, Tower, Fortress, Farm, Tree }` with `pub const ALL: [TrayItem; 5]` and `pub fn label(self) -> &'static str` (`UNIT TOWER FORTRESS FARM TREE`) and `pub fn icon(self, strength: u8) -> &'static str` (unit icon by strength).
   - `pub struct Target { pub at: Coord, pub attack: bool }`.
   - `pub fn tray_cost(state: &State, province_hex: Coord, item: TrayItem, strength: u8) -> Option<i32>`: `unit_price(strength)` for Unit, `buildings::price(state, province_hex, Tower | StrongTower | Farm | Pine)` otherwise.
-  - `pub fn tray_targets(state: &State, province_hex: Coord, item: TrayItem, strength: u8) -> Vec<Target>`: for every hex of the province containing `province_hex`, the command for `item` that `check` accepts (`attack: false`); for Unit additionally every `BuyUnitAttack { from: province_hex, at, strength }` that `check` accepts, over the distinct active hexes adjacent to the province (`attack: true`). Sorted by `at`.
+  - `pub fn tray_targets(state: &State, province_hex: Coord, item: TrayItem, strength: u8) -> Vec<Target>`: for every hex of the province containing `province_hex`, the command for `item` that `check` accepts (`attack: false`; for `Fortress` this includes own hexes holding a Tower, per MVP-13); for Unit additionally every `BuyUnitAttack { from: province_hex, at, strength }` that `check` accepts, over the distinct active hexes adjacent to the province (`attack: true`). Sorted by `at`.
   - `pub fn tray_command(item: TrayItem, strength: u8, province_hex: Coord, target: Target) -> Command`.
   - `pub struct HexInfo { pub owner: u8, pub defense: u8, pub province_money: Option<i32>, pub covered_by: Option<Object> }` and `pub fn hex_info(state: &State, at: Coord) -> Option<HexInfo>` (`None` for water/off-map; `covered_by` = the building, on the hex or an adjacent same-fraction hex, whose `building_defense` equals the defense number, if any).
   - `pub fn hint_text(human_turn: bool, province: bool, unit: bool, placing: Option<TrayItem>, targets: usize) -> &'static str` with exactly these strings: not human turn → `"Rivals are moving"`; no province → `"Tap your land to select a province"`; unit selected → `"Tap a lit hex to move"`; placing with 0 targets → `"Nothing affordable there"`; placing Unit → `"Tap a lit hex to recruit"`; placing Tree → `"Tap a lit hex to plant"`; placing other → `"Tap a lit hex to build"`; province only → `"Pick from the tray, or tap a unit"`.
@@ -216,7 +240,7 @@ git commit -m "game: Bevy UI foundation — features, fonts, icons, HUD plugin s
 
 - [ ] **Step 1: Failing tests in `intent.rs`**
 
-Build the board with `antiyoy_core::Field::filled` and `antiyoy_core::new_state`, as the core tests do: human province (2,2) town + (2,3) with money 20; rival (2,4)…(2,6) with town (2,6). Assert: `tray_cost(.., Tower, _) == Some(15)`, `tray_cost(.., Unit, 3) == Some(30)`; `tray_targets(.., Unit, 1)` contains `Target { at: (2,3), attack: false }` and `Target { at: (2,4), attack: true }` and not `(2,2)` with a unit present there (put a strength-4 unit on the town first), with money 0 it is empty; `tray_targets(.., Tower, 1)` contains `(2,3)` and not `(2,2)` (town there); `hint_text(false, ..) == "Rivals are moving"`, `hint_text(true, true, false, Some(TrayItem::Unit), 0) == "Nothing affordable there"`; `hex_info(state, (2,4))` has `owner 1`, `defense 0`, `covered_by None`, and after a Tower at (2,5) `defense 2`, `covered_by Some(Object::Tower)`.
+Build the board with `antiyoy_core::Field::filled` and `antiyoy_core::new_state`, as the core tests do: human province (2,2) town + (2,3) with money 20; rival (2,4)…(2,6) with town (2,6). Assert: `tray_cost(.., Tower, _) == Some(15)`, `tray_cost(.., Unit, 3) == Some(30)`; `tray_targets(.., Unit, 1)` contains `Target { at: (2,3), attack: false }` and `Target { at: (2,4), attack: true }` and not `(2,2)` with a unit present there (put a strength-4 unit on the town first), with money 0 it is empty; `tray_targets(.., Tower, 1)` contains `(2,3)` and not `(2,2)` (town there); with a Tower on `(2,3)` and money 40, `tray_targets(.., Fortress, 1)` contains `(2,3)` while `tray_targets(.., Tower, 1)` does not; `hint_text(false, ..) == "Rivals are moving"`, `hint_text(true, true, false, Some(TrayItem::Unit), 0) == "Nothing affordable there"`; `hex_info(state, (2,4))` has `owner 1`, `defense 0`, `covered_by None`, and after a Tower at (2,5) `defense 2`, `covered_by Some(Object::Tower)`.
 
 - [ ] **Step 2: Run to fail, implement `intent.rs`, run to pass**
 
