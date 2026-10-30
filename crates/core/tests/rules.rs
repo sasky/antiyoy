@@ -767,22 +767,31 @@ fn expansion_unblocks_trees_and_new_trees_do_not_chain() {
 }
 
 #[test]
-fn graves_become_trees_at_turn_start() {
-    // GravesToTrees: palm near water, pine inland.
+fn graves_become_trees_at_their_owners_turn_start() {
+    // GravesToTrees (Java transformGraves): only the current fraction's graves.
     let mut s = Board::new(7, 7)
-        .own(0, &[(3, 3), (3, 4)])
+        .own(0, &[(3, 3), (3, 4), (3, 2)])
         .obj((3, 3), Object::Town)
-        .obj((0, 0), Object::Grave)
         .obj((3, 2), Object::Grave)
+        .own(1, &[(0, 0), (0, 1)])
+        .obj((0, 1), Object::Town)
+        .obj((0, 0), Object::Grave)
         .state();
-    let ev = turn_start(&mut s, 1);
-    assert!(ev.contains(&Event::GraveBecameTree {
-        at: c(0, 0),
-        object: Object::Palm
-    }));
+    let ev = turn_start(&mut s, 0);
     assert!(ev.contains(&Event::GraveBecameTree {
         at: c(3, 2),
         object: Object::Pine
+    }));
+    assert_eq!(
+        s.field.hex(c(0, 0)).object,
+        Object::Grave,
+        "rival grave untouched"
+    );
+    let ev = turn_start(&mut s, 1);
+    // (0, 0) is on the map edge: off-map counts as water (R1) → palm.
+    assert!(ev.contains(&Event::GraveBecameTree {
+        at: c(0, 0),
+        object: Object::Palm
     }));
 }
 

@@ -62,11 +62,11 @@ rule UnblockTrees {
         ensures: hex.block_from_expanding = false
 }
 
--- Graves become trees the following turn.
+-- Graves on the current fraction's hexes become trees at its turn start.
 -- Type depends on water adjacency.
 rule GravesToTrees {
-    when: GraveTransformPhase()
-    for hex in grid/Hexes where hex.object_inside = grave:
+    when: GraveTransformPhase(fraction)
+    for hex in grid/Hexes where hex.object_inside = grave and hex.fraction = fraction:
         if hex.is_near_water:
             ensures: hex.object_inside = palm
         else:

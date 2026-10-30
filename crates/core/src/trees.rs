@@ -61,13 +61,15 @@ pub fn expansion_phase(state: &mut State) -> Vec<Event> {
     events
 }
 
-/// Every grave becomes a tree (palm by water, else pine). Trees grown from graves
-/// are blocked from spreading until the next expansion phase has run (Java).
-pub fn graves_to_trees(state: &mut State) -> Vec<Event> {
+/// Every grave on `fraction`'s hexes becomes a tree (palm by water, else pine), run at
+/// that fraction's turn start (Java `FieldManager.transformGraves`; R12). Graves of other
+/// fractions are left alone. Trees grown from graves are blocked from spreading until the
+/// next expansion phase has run (Java).
+pub fn graves_to_trees(state: &mut State, fraction: u8) -> Vec<Event> {
     let graves: Vec<Coord> = state
         .field
         .active_hexes()
-        .filter(|h| h.object == Object::Grave)
+        .filter(|h| h.object == Object::Grave && h.fraction == fraction)
         .map(|h| h.coord)
         .collect();
     graves

@@ -37,7 +37,7 @@ pub fn turn_start(state: &mut State, fraction: u8) -> Vec<Event> {
     }
 
     // 3. Graves become trees.
-    events.extend(trees::graves_to_trees(state));
+    events.extend(trees::graves_to_trees(state, fraction));
 
     // 4. Income and upkeep.
     for i in 0..state.provinces.len() {

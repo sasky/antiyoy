@@ -42,7 +42,7 @@ rule TurnStart {
         ensures: unit.ready_to_move = true
 
     -- Phase 3: Graves become trees
-    ensures: GraveTransformPhase()
+    ensures: GraveTransformPhase(fraction)
 
     -- Phase 4: Economy
     ensures: CollectTributesAndPayTaxes(fraction)

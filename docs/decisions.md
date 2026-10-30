@@ -91,11 +91,12 @@ places pines last, over palms); new trees are flagged `block_from_expanding`, an
 body clears every blocked tree at the end of the phase. Trees grown from graves are flagged blocked
 (Java `transformGraves`), so they skip the next expansion.
 
-### R12. Graves turn into trees at every turn start ⚠ conflict
-turns.allium/trees.allium GravesToTrees: every grave on the map becomes a tree at each TurnStart (phase 3).
-Java converts only graves on the current fraction's hexes. **Decision:** spec. Effect: a grave left by
-starvation in fraction A's turn start becomes a tree at the *next* fraction's turn start, not A's next
-turn. Raised with Cam.
+### R12. Graves turn into trees at their owner's turn start (Java over spec; decided by Cam 2026-10-31)
+The previous spec reading (turns.allium/trees.allium GravesToTrees) turned every grave on the map into a
+tree at each turn start. That made graves vanish within one round and sped tree growth for everyone.
+**Decision:** Java (`FieldManager.transformGraves`): only graves on the current fraction's hexes become
+trees, at that fraction's turn start (phase 3). Graves on an eliminated fraction's hexes stay graves, as
+in Java.
 
 ### R13. Eliminated = no province
 turns.allium: next_turn skips "eliminated factions (those with no provinces)" and also says "skip any
