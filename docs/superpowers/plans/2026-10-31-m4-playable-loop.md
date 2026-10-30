@@ -330,7 +330,7 @@ git commit -m "hud: hex info on hover and long-press; win/lose overlay with retr
   - Saving: at the end of `apply_ui_commands` when `game.version` changed, `storage.store(SAVE_KEY, &encode(..))`; the storage is `#[derive(Resource)] pub struct GameStorage(pub Box<dyn Storage + Send + Sync>)`, inserted in `main` from `platform_storage()`. `UiCommand::Restart` removes the key and replaces `GameRes` with a fresh level. On launch `main` tries `decode(storage.load(SAVE_KEY))` first; a failed decode logs `save: ignoring unreadable save` once.
   - Undo history is not saved (R17).
 
-> **Open question for Cam (raised at plan handoff):** the design says IndexedDB; this task uses `localStorage` because a save is tens of kilobytes, the API is synchronous, and the trait makes IndexedDB a drop-in later. If Cam wants IndexedDB now, replace the wasm backend with an `IdbDatabase` implementation using `wasm-bindgen-futures` (already in `Cargo.lock`) and load the save before `App::run` inside `spawn_local`.
+> Decided by Cam 2026-10-31: localStorage for the MVP (a save is tens of kilobytes and the API is synchronous); the trait makes IndexedDB a drop-in later if saves grow.
 
 - [ ] **Step 1: Failing tests in `storage.rs`**
 

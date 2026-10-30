@@ -220,7 +220,8 @@ picker showing which strengths can take each.
 
 **MVP-11. Client-side only, hosted on sasky.nz [Cam].** The MVP has no server: no
 accounts, no remote saves, nothing leaves the browser. Saves and campaign progress live
-in IndexedDB. It ships as static files on Cam's existing site, sasky.nz (Astro on
+in the browser's localStorage for the MVP (a save is tens of kilobytes; decided by Cam
+2026-10-31), behind a storage trait so IndexedDB is a drop-in later. It ships as static files on Cam's existing site, sasky.nz (Astro on
 Netlify, repo `/Users/cam/Sasky/astro`, GitHub `sasky/astro`), under the route
 `/antiyoy/`, the way that site already ships `public/pico8`. The game shell stays
 self-contained so moving to a standalone domain later is a copy, and `antiyoy-core`
@@ -293,8 +294,8 @@ In scope:
 - `HudSnapshot` grows whatever the HUD needs (costs, affordability, legal tray items,
   hint text, selected province, status). It stays a plain data struct.
 - Autosave: a `Storage` trait in the game crate with a web implementation on
-  IndexedDB (via web-sys; core stays clean) and a native implementation on a file in
-  the platform data dir. Save the serde `State`, the level id and a format version after
+  localStorage (via web-sys; core stays clean; IndexedDB later if saves grow) and a
+  native implementation on a file. Save the serde `State`, the level id and a format version after
   every applied command and at end turn. On launch, resume if a save exists. Undo
   history is not saved (R17 already clears it at end turn).
 - Pivot report for Cam (MVP-2): what matched the sheets, what did not, what it cost.

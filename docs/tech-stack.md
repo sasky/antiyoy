@@ -32,7 +32,7 @@ Goal: Rust, rendered on the web, playable on phones and desktop; installable (PW
   - `crates/game` — Bevy renderer + input; reads core state, sends commands.
   - `pwa/` — index.html, loader, PWA manifest, service worker (cache-first for .wasm and .glb, versioned). Named `pwa/` rather than `web/` (the folder the former TS port used).
 - Assets: Blender → .glb per the asset spec → loaded by name from `assets/models/`; procedural placeholders until the files exist; tinted materials per faction at runtime.
-- Saves: IndexedDB (web); same serde format for native later.
+- Saves: browser localStorage for the MVP behind a storage trait (IndexedDB later if saves grow); same serde format for native.
 - Mobile performance: render on demand (turn-based; capped redraw only while pulses/animations run), cap device pixel ratio at 2, half-resolution bloom, no MSAA on phones, test on iOS Safari 26 and an older WebGL2-only device.
 
 ## Still open (defaults until decided)
