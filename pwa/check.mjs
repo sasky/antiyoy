@@ -104,6 +104,7 @@ for (const backend of (process.env.BACKENDS || "webgpu webgl2").split(" ")) {
     await page.setViewportSize({ width: vp.viewport.height, height: vp.viewport.width });
     await page.waitForTimeout(1000);
     const targetAfterRotate = lastTarget();
+    await page.screenshot({ path: path.join(out, `${backend}-${vp.name}-rotated.png`) });
     const errors = logs.filter((l) => /^(error|pageerror)/.test(l) || /panicked|ERROR/.test(l));
     errors.push(...logs.filter((l) => /unknown material/.test(l)));
     const modelsLine = logs.find((l) => /models: \d+ glb loaded, \d+ placeholders/.test(l));
