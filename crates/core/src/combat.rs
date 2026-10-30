@@ -51,7 +51,7 @@ pub fn can_unit_attack_hex(
 
 #[cfg(test)]
 mod tests {
-    //! Ported from web/tests/combat.test.ts (same cases, same expectations).
+    //! Ported from the former TS port's combat.test.ts (same cases, same expectations).
     use super::*;
     use crate::hex::Unit;
     use crate::rules::NEUTRAL_FRACTION;

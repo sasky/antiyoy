@@ -57,7 +57,7 @@ pub fn current_farm_cost(field: &Field, p: &Province) -> i32 {
 
 #[cfg(test)]
 mod tests {
-    //! Ported from web/tests/economy.test.ts (same cases, same expectations).
+    //! Ported from the former TS port's economy.test.ts (same cases, same expectations).
     //! TS builds free-standing hexes at (0,0), (1,0), …; here they live in a field.
     use super::*;
     use crate::hex::{Coord, Unit};

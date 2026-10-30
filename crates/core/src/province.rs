@@ -251,7 +251,7 @@ fn largest_of(ps: &[Province], idx: &[usize]) -> Option<usize> {
 
 #[cfg(test)]
 mod tests {
-    //! Ported from web/tests/province.test.ts (same cases, same expectations).
+    //! Ported from the former TS port's province.test.ts (same cases, same expectations).
     use super::*;
 
     fn create_field(w: i32, h: i32) -> Field {

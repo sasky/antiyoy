@@ -24,13 +24,13 @@ Goal: Rust, rendered on the web, playable on phones and desktop; installable (PW
 **C. Rust + wgpu directly** — not chosen (most work).
 
 ## Architecture
-- Cargo workspace in the sasky/antiyoy repo (branch `rust-bevy`), next to the reference `android/` and `web/` folders:
+- Cargo workspace in the sasky/antiyoy repo (branch `rust-bevy`), next to the reference `android/` folder and the `specs/` folder:
   - Package names prefixed `antiyoy-` (`antiyoy-core` etc.) — a package named `core` clashes with Rust's built-in `core` crate.
-  - `crates/core` — rules ported from `web/specs/*.allium` (hex grid, provinces, combat, economy, buildings, trees, turns). No engine or web dependency; deterministic seeded RNG; serde-serialisable game state; command → events API (`apply(state, Command) -> Result<Vec<Event>, RuleError>`); undo via snapshots. Port the TS tests as golden tests.
+  - `crates/core` — rules ported from `specs/*.allium` (hex grid, provinces, combat, economy, buildings, trees, turns). No engine or web dependency; deterministic seeded RNG; serde-serialisable game state; command → events API (`apply(state, Command) -> Result<Vec<Event>, RuleError>`); undo via snapshots. Port the TS tests as golden tests.
   - `crates/ai` — heuristic AI over `core`.
-  - `crates/levels` — level data (JSON from the TS port).
+  - `crates/levels` — level data (JSON in the format the former TS port defined).
   - `crates/game` — Bevy renderer + input; reads core state, sends commands.
-  - `pwa/` — index.html, loader, PWA manifest, service worker (cache-first for .wasm and .glb, versioned). Named `pwa/` because `web/` is the TS port.
+  - `pwa/` — index.html, loader, PWA manifest, service worker (cache-first for .wasm and .glb, versioned). Named `pwa/` rather than `web/` (the folder the former TS port used).
 - Assets: Blender → .glb per the asset spec → loaded by name from `assets/models/`; procedural placeholders until the files exist; tinted materials per faction at runtime.
 - Saves: IndexedDB (web); same serde format for native later.
 - Mobile performance: render on demand (turn-based; capped redraw only while pulses/animations run), cap device pixel ratio at 2, half-resolution bloom, no MSAA on phones, test on iOS Safari 26 and an older WebGL2-only device.

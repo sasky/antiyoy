@@ -1,4 +1,4 @@
-//! Antiyoy rules engine (Generic ruleset), ported from `web/specs/*.allium`.
+//! Antiyoy rules engine (Generic ruleset), ported from `specs/*.allium`.
 //!
 //! Pure and deterministic: no engine or web dependencies, all randomness through
 //! the [`GameRng`] in the state. Everything that changes the game goes through

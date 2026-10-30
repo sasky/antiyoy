@@ -83,7 +83,7 @@ pub fn bundled(index: u32) -> Option<LevelData> {
 
 #[cfg(test)]
 mod tests {
-    //! Ported from web/tests/level-loader.test.ts (same cases, same expectations).
+    //! Ported from the former TS port's level-loader.test.ts (same cases, same expectations).
     use super::*;
     use antiyoy_core::GameStatus;
     use antiyoy_core::rules::{NEUTRAL_FRACTION, STARTING_MONEY};

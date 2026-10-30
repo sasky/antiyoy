@@ -1,4 +1,4 @@
-//! Every `invariant` block from web/specs/*.allium, as a runtime check, plus a few
+//! Every `invariant` block from specs/*.allium, as a runtime check, plus a few
 //! consistency checks the state model relies on (marked "model").
 
 use std::collections::HashSet;

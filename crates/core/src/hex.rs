@@ -286,7 +286,7 @@ impl Field {
 
 #[cfg(test)]
 mod tests {
-    //! Ported from web/tests/hex.test.ts (same cases, same expectations).
+    //! Ported from the former TS port's hex.test.ts (same cases, same expectations).
     use super::*;
 
     fn create_field(w: i32, h: i32) -> Field {

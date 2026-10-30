@@ -14,7 +14,7 @@ v1.2 changes: READY state locked (ring pulse; hop rejected) · grid orientation 
 - Material names below are lookup keys for the engine — keep them exact.
 - Faction colour is applied at runtime to the tinted materials. One mesh per asset, never one per faction.
 - Grid (resolved): level files and the TS port use (index1, index2) = (i1, i2). Treat them as axial r = index1, q = index2, north = +r. World position: x = 1.5·q, y_north = √3·(r + q/2). This matches the original `android/core/src/yio/tro/antiyoy/gameplay/Hex.java` (x ∝ index2·sin60, y ∝ index1 + index2·cos60, libGDX y-up).
-  - With that mapping the TS `getAdjacentHexes` list (web/src/domain/hex.ts) is, in order: 0 N (i+1, j) · 1 NE (i, j+1) · 2 SE (i−1, j+1) · 3 S (i−1, j) · 4 SW (i, j−1) · 5 NW (i+1, j−1). Its "right, down-right…" comments are wrong for this orientation — ignore them.
+  - With that mapping the TS `getAdjacentHexes` list (the former TS port's hex.ts) is, in order: 0 N (i+1, j) · 1 NE (i, j+1) · 2 SE (i−1, j+1) · 3 S (i−1, j) · 4 SW (i, j−1) · 5 NW (i+1, j−1). Its "right, down-right…" comments are wrong for this orientation — ignore them.
   - Tent face i sits over neighbour i in this order.
   - The design mocks use odd-q offset coords (mock-only): even column N (r−1, c) · NE (r−1, c+1) · SE (r, c+1) · S (r+1, c) · SW (r, c−1) · NW (r−1, c−1); odd column N (r−1, c) · NE (r, c+1) · SE (r+1, c+1) · S (r+1, c) · SW (r+1, c−1) · NW (r, c−1).
 

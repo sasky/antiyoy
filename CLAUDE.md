@@ -33,19 +33,21 @@ Setup (once): `rustup` reads `rust-toolchain.toml` (stable + wasm32-unknown-unkn
 | Path | What |
 |---|---|
 | `crates/core` (`antiyoy-core`) | Rules engine. No Bevy, no web-sys. Deterministic (seeded `GameRng` in the state), serde state, `apply(&mut State, Command) -> Result<Vec<Event>, RuleError>`, undo via `UndoStack` snapshots, `invariants::check`. |
-| `crates/levels` (`antiyoy-levels`) | Loader for the TS-port level JSON + bundled levels (`data/level-1.json`). |
+| `crates/levels` (`antiyoy-levels`) | Loader for the level JSON (format inherited from the former TS port) + bundled levels (`data/level-1.json`). |
 | `crates/ai` (`antiyoy-ai`) | AI over core. `RandomAi` (random legal moves) now; heuristic AI later. Holds the headless simulation test. |
 | `crates/game` (`antiyoy-game`) | Bevy app: rendering, camera, input, unit-state animation. Reads core state, sends `Command`s. |
 | `pwa/` | `index.html`, `loader.js` (picks the bundle via `navigator.gpu`), `sw.js`, manifest, icons, `build.sh`, `serve.sh`. Output in `pwa/dist/` (ignored). |
 | `assets/models/` | Blender `.glb` files named as in asset-spec.md; the game loads `<name>.glb` if present, else a procedural placeholder. |
 | `docs/` | Design docs (asset-spec, design-concepts, tech-stack, kickoff-prompt), `decisions.md` (rule + visual interpretations), `blender-agent-prompt.md` (the .glb contract). |
-| `android/`, `web/` | References only — the Java original and the TS port. Do not edit. |
+| `specs/` | The nine Allium rule specs (`*.allium`): the rules source of truth. |
+| `android/` | Reference only — the Java original. Do not edit. |
 
 ## Sources of truth
 
-- **Rules:** `web/specs/*.allium`. If a rule is ambiguous: the spec, then the TS code
-  (`web/src/domain`), then the Java original (`android/core/src/yio/tro/antiyoy/gameplay`).
-  Log every interpretation in `docs/decisions.md`.
+- **Rules:** `specs/*.allium`. If a rule is ambiguous: the spec, then the Java original
+  (`android/core/src/yio/tro/antiyoy/gameplay`). Log every interpretation in `docs/decisions.md`.
+  (The earlier TypeScript port was removed on 2026-10-30; `git log --all -- web` finds it if a
+  ported test's origin is ever needed.)
 - **Visuals:** `docs/asset-spec.md` (sizes, colours, materials, states). Canvas for reference:
   https://claude.ai/artifact/74tmbyigbvRe8ZGpQPzxfs (sheet 08 desktop, 09–11 phone, 13 unit states).
 - When sources disagree, asset-spec wins for visuals and the .allium specs win for rules —
@@ -66,7 +68,7 @@ Setup (once): `rustup` reads `rust-toolchain.toml` (stable + wasm32-unknown-unkn
 - Core: every state change goes through `apply`; a rejected command must leave the state
   untouched (validate first, then mutate). No `HashMap` iteration in rules (determinism);
   all randomness from `state.rng`.
-- Tests: ported TS tests keep the TS case names and expectations; new tests cite the spec rule.
+- Tests: tests ported from the former TS port keep its case names and expectations; new tests cite the spec rule.
 - Bevy APIs change every release: check the source in `~/.cargo/registry/src/*/bevy*-0.20.1`
   (examples ship in `bevy-0.20.1/examples`) instead of relying on memory.
 - Commits use the repo identity (`sasky <cam@sasky.nz>`); GitHub account `sasky`. Don't push

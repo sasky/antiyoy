@@ -1,5 +1,5 @@
 //! Rule constants for the Generic ruleset (knight always wins).
-//! Values come from `web/specs/*.allium` config blocks and `web/src/domain/types.ts`.
+//! Values come from `specs/*.allium` config blocks and the former TS port's `types.ts`.
 
 pub const FIELD_WIDTH: i32 = 85;
 pub const FIELD_HEIGHT: i32 = 55;

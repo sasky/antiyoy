@@ -1,5 +1,7 @@
 # Kickoff: Antiyoy Grid — Rust + Bevy rebuild
 
+_Historical: the prompt M0–M2 were built from. The TypeScript port in `web/` it refers to was removed on 2026-10-30; its Allium specs now live in `specs/`._
+
 You're starting the Rust rebuild of my Antiyoy remake: a turn-based hex strategy game played in the browser on phones and desktop (installable PWA), written in Rust with Bevy and compiled to WASM. The visual design is done and locked. In this session, build the foundation: the rules engine first, then a rendered board running on the web.
 
 ## Read these first

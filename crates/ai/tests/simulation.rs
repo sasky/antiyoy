@@ -1,5 +1,5 @@
 //! Headless simulation: random-legal-move AIs play level 1 for up to 200 rounds
-//! under fixed seeds, and every `invariant` from web/specs/*.allium (plus the
+//! under fixed seeds, and every `invariant` from specs/*.allium (plus the
 //! model checks in `invariants::check`) is asserted after every command.
 //!
 //! Run in release for speed: `cargo test -p antiyoy-ai --release --test simulation`.
