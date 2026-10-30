@@ -2,7 +2,10 @@
 //!
 //! Native: `cargo run -p antiyoy-game`. Env: `ANTIYOY_SCREENSHOT=<path.png>` saves a
 //! screenshot after a few frames and exits; `ANTIYOY_SIZE=390x844` sets the window;
-//! `ANTIYOY_SELECT=i1,i2` selects that hex's unit; `ANTIYOY_REDUCED_MOTION=1`,
+//! `ANTIYOY_SELECT=i1,i2` selects that hex's unit (or, without a ready unit there, its
+//! province); `ANTIYOY_PLACE=<item>[:strength]` (item `unit`, `tower`, `fortress`,
+//! `farm` or `tree`) then enters placement for the selected province, sent as
+//! `UiCommand`s; `ANTIYOY_REDUCED_MOTION=1`,
 //! `ANTIYOY_PHONE=1` mimic those devices; `ANTIYOY_DPR=<f32>` emulates a device pixel
 //! ratio (window scale-factor override; the board renders at `min(dpr, 2)`);
 //! `ANTIYOY_PLACEHOLDERS=1` skips the .glb models
@@ -16,6 +19,7 @@ mod camera;
 mod floor;
 mod geom;
 mod hud;
+mod intent;
 mod materials;
 mod models;
 mod palette;
@@ -31,9 +35,6 @@ use board::*;
 use camera::*;
 use materials::MaterialLibrary;
 use platform::Platform;
-
-const LEVEL: u32 = 1;
-const SEED: u64 = 1;
 
 fn asset_root() -> String {
     if cfg!(target_arch = "wasm32") {
@@ -63,9 +64,8 @@ fn main() {
         resolution.set_scale_factor_override(Some(dpr));
         resolution.set(logical.x, logical.y);
     }
-    let level = antiyoy_levels::bundled(LEVEL).expect("bundled level");
     #[allow(unused_mut)]
-    let mut state = antiyoy_levels::load_level(&level, SEED);
+    let mut state = level_state();
     #[cfg(not(target_arch = "wasm32"))]
     if std::env::var("ANTIYOY_SHOWCASE").is_ok_and(|v| v != "0") {
         showcase(&mut state);
@@ -118,6 +118,7 @@ fn main() {
                 follow_window_zoom,
                 apply_ui_commands,
                 sync_board,
+                sync_hud,
                 animate_units,
                 apply_rig,
                 floor::follow_camera,
@@ -227,9 +228,41 @@ mod dev {
                 app.add_systems(
                     Startup,
                     move |game: Res<GameRes>, mut sel: ResMut<Selection>| {
-                        select_unit(&game.state, &mut sel, antiyoy_core::Coord::new(i1, i2), 0.0);
+                        let at = antiyoy_core::Coord::new(i1, i2);
+                        let ready = game
+                            .state
+                            .field
+                            .land(at)
+                            .and_then(|h| h.unit)
+                            .is_some_and(|u| u.ready);
+                        if ready {
+                            select_unit(&game.state, &mut sel, at, 0.0);
+                        } else {
+                            select_province(&mut sel, at);
+                        }
                     },
                 );
+            }
+        }
+        if let Ok(spec) = std::env::var("ANTIYOY_PLACE") {
+            use intent::TrayItem;
+            let (item, strength) = spec.split_once(':').unwrap_or((&spec, "1"));
+            let item = match item {
+                "unit" => Some(TrayItem::Unit),
+                "tower" => Some(TrayItem::Tower),
+                "fortress" => Some(TrayItem::Fortress),
+                "farm" => Some(TrayItem::Farm),
+                "tree" => Some(TrayItem::Tree),
+                _ => None,
+            };
+            match (item, strength.parse::<u8>()) {
+                (Some(item), Ok(strength)) => {
+                    app.add_systems(Startup, move |mut out: MessageWriter<UiCommand>| {
+                        out.write(UiCommand::Strength(strength));
+                        out.write(UiCommand::Tray(item));
+                    });
+                }
+                _ => eprintln!("ANTIYOY_PLACE: expected <item>[:strength], got {spec:?}"),
             }
         }
         if let Ok(path) = std::env::var("ANTIYOY_SCREENSHOT") {

@@ -249,3 +249,58 @@ zoom 1.6): the two render alike in every frame, no gap is visible between post a
 zoom (bloom on M_Cap covers it), and the only piece that reads as detached is the tent crystal, which is the
 Light Tent apex by design. **Decision:** keep the spec geometry; `assets/blender/build_assets.py` is not changed.
 Revisit only if a later screenshot shows a unit cap floating at play scale.
+
+## Interaction
+
+The board-side interaction model behind the HUD seam (`crates/game/src/intent.rs`, `board.rs` `handle_ui`,
+`camera.rs` `on_tap`), M4 Task 3. The plan fixes the strings, fields and tap order; these are the calls it
+left open.
+
+### I1. Placement outranks a selected unit
+A unit can stay selected while the player enters placement (keys 1–4/T/F, or the tray). While placing, its
+moves are hidden and the hint follows the placement, so `hint_text` checks `placing` before `unit` (the plan
+lists the unit case first). A tap while placing either places (lit hex) or only ends the placement (any other
+hex, including own units); it never also selects.
+
+### I2. Taps on own land
+An own *ready* unit selects it and its province. Every other own hex selects the province and clears the
+unit: a spent own unit, a building, and the selected unit tapped again (which used to clear everything; now
+it drops back to the province). Rival, neutral, water and off-turn taps clear unit, province and placement.
+A move keeps the province selected.
+
+### I3. Tray, strength and cancel
+`Tray(item)` always enters (or refreshes) placement and never toggles, so key `2` during a strength-1 unit
+placement (sent as `Strength(2)`, `Tray(Unit)`) switches strength instead of cancelling. Without a selected
+province or off-turn it is ignored. Entering placement with nothing affordable is allowed: no hex lights and
+the hint reads "Nothing affordable there". `Strength` re-computes the targets of an active unit placement.
+`Cancel` (Esc) is layered: it closes an active placement and the sheet first; with neither open it clears the
+selection. The sheet otherwise changes only on `Sheet` and `Restart`, not after a command.
+
+### I4. After a command or undo
+Placement always ends. The selected unit stays selected (moves recomputed) while it is still an own ready
+unit, else it is dropped; the province stays while its hex is still the human's (a coordinate, not an index,
+so a merge or split keeps pointing at the right province).
+
+### I5. Tray costs without a province
+`TrayState.cost` shows the prices that do not depend on a province (UNIT at the picked strength, TOWER,
+FORTRESS, TREE) even when no province is selected; FARM (escalating per province) shows none. Without a
+province every item is unaffordable with 0 targets.
+
+### I6. Hex info "tent cover"
+`covered_by` = the building, on the hex or an adjacent hex of the same fraction, whose `building_defense`
+equals the hex's defence number. Town, tower and strong tower defend with 1, 2 and 3, so the defence number
+names at most one kind of building and no tie-break is needed. A unit that ties a building still reports the
+building; a unit that outranks every building reports none.
+
+### I7. Hover and long-press
+Hover (`!platform.phone`) records only land hexes, so moving over water does not churn the snapshot. A long-press
+(one touch, ≥ 0.4 s, moved < 6 px) sets `info` until release; its release is not a tap. While one touch is
+held, the app requests redraws so the 0.4 s timer fires in reactive (render-on-demand) mode. A long-press
+outranks the hover in `HudSnapshot.hex_info`.
+
+### I8. Restart and the menu
+`Restart` rebuilds the game from `board::level_state()` (the one function `main` uses) with the version
+carried on (old + 1, so every view rebuilds) and resets `Selection`, which also closes the menu: the menu's
+open state lives in `Selection.menu_open`. The native `ANTIYOY_SHOWCASE` setup is not re-applied.
+`BuyUnitAttack.from` is the selected province's hex, not necessarily its capital (core only uses it to find
+the province).

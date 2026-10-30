@@ -7,6 +7,7 @@ use std::f32::consts::TAU;
 use std::time::Duration;
 
 use antiyoy_ai::{Ai, RandomAi};
+use antiyoy_core::rules::MAX_STRENGTH;
 use antiyoy_core::units::MoveKind;
 use antiyoy_core::{Command, Coord, GameStatus, Object, State, UndoStack, legal_moves};
 use bevy::prelude::*;
@@ -14,6 +15,7 @@ use bevy::window::RequestRedraw;
 use bevy::winit::{UpdateMode, WinitSettings};
 
 use crate::geom::{p, polar};
+use crate::intent::{HexInfo, Target, TrayItem, hex_info, hint_text, tray_cost, tray_targets};
 use crate::materials::{MatKey, MaterialLibrary, Variant};
 use crate::models::*;
 use crate::palette::{emission, fraction_color};
@@ -56,16 +58,60 @@ impl GameRes {
     }
 }
 
+/// The bundled level the game plays (level 1, the dev level) and its seed.
+pub const LEVEL: u32 = 1;
+pub const SEED: u64 = 1;
+
+/// A fresh copy of the bundled level, before the game starts (`GameRes::new` starts it).
+/// `main` and `UiCommand::Restart` both build the game from this.
+pub fn level_state() -> State {
+    let level = antiyoy_levels::bundled(LEVEL).expect("bundled level");
+    antiyoy_levels::load_level(&level, SEED)
+}
+
 /// What a HUD (or input) may ask for. The HUD only ever reads [`HudSnapshot`] and
 /// sends these — Bevy UI or an HTML overlay can sit on either side of this seam.
-#[derive(Message, Clone, Copy, Debug)]
+#[derive(Message, Clone, Copy, Debug, PartialEq)]
 pub enum UiCommand {
     Command(Command),
     Undo,
+    /// Enter placement mode for this tray item in the selected province.
+    Tray(TrayItem),
+    /// Pick the unit strength (1–4) for the UNIT item.
+    Strength(u8),
+    /// Leave placement mode and close the sheet; with neither open, clear the selection.
+    Cancel,
+    /// Start the bundled level again.
+    #[allow(dead_code)] // sent by the HUD widgets (M4 Tasks 4–6)
+    Restart,
+    /// Open (`true`) or close the menu panel.
+    #[allow(dead_code)] // sent by the HUD widgets (M4 Tasks 4–6)
+    Menu(bool),
+    /// The phone bottom sheet opened at this height (css px), or closed.
+    #[allow(dead_code)] // sent by the HUD widgets (M4 Tasks 4–6)
+    Sheet(Option<f32>),
+}
+
+/// Funds and profit per turn of the selected province (the funds chip).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ProvinceInfo {
+    pub money: i32,
+    pub profit: i32,
+}
+
+/// One tray button: its cost for the selected province (prices that do not depend on
+/// a province show without one), whether the province can pay it, and how many hexes
+/// it could go to.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TrayState {
+    pub item: TrayItem,
+    pub cost: Option<i32>,
+    pub affordable: bool,
+    pub targets: usize,
 }
 
 /// Read-only view of the game for the HUD.
-#[derive(Resource, Default, Clone, Debug)]
+#[derive(Resource, Clone, Debug)]
 pub struct HudSnapshot {
     pub current_turn: u8,
     pub round: u32,
@@ -76,60 +122,304 @@ pub struct HudSnapshot {
     /// Phase of the shared 1.6 s pulse clock, 0..1 (for the END TURN pulse).
     pub pulse_phase: f32,
     pub can_undo: bool,
-    /// Funds and profit per turn of the selected unit's province.
-    pub selected_funds: Option<(i32, i32)>,
+    /// The selected province's funds and profit per turn.
+    pub province: Option<ProvinceInfo>,
+    /// UNIT, TOWER, FORTRESS, FARM, TREE in tray order.
+    pub tray: [TrayState; 5],
+    /// The unit strength last picked (1–4).
+    pub strength: u8,
+    /// The tray item being placed, if any.
+    pub placing: Option<TrayItem>,
+    /// Context hint chip text.
+    pub hint: &'static str,
+    /// Long-press (else hover) hex and its info.
+    pub hex_info: Option<(Coord, HexInfo)>,
+    pub menu_open: bool,
+    /// Height (css px) of the open phone bottom sheet.
+    pub sheet: Option<f32>,
+    /// Device pixel ratio (icon density).
+    pub dpr: f32,
 }
 
-#[derive(Resource, Default)]
+impl Default for HudSnapshot {
+    fn default() -> Self {
+        Self {
+            current_turn: 0,
+            round: 0,
+            status: None,
+            human_turn: false,
+            any_unit_ready: false,
+            pulse_phase: 0.0,
+            can_undo: false,
+            province: None,
+            tray: TrayItem::ALL.map(|item| TrayState {
+                item,
+                cost: None,
+                affordable: false,
+                targets: 0,
+            }),
+            strength: 1,
+            placing: None,
+            hint: "",
+            hex_info: None,
+            menu_open: false,
+            sheet: None,
+            dpr: 1.0,
+        }
+    }
+}
+
+/// An active placement: what is being placed and the hexes it can go to.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Placing {
+    pub item: TrayItem,
+    pub strength: u8,
+    pub targets: Vec<Target>,
+}
+
+#[derive(Resource, Debug)]
 pub struct Selection {
     pub unit: Option<Coord>,
     pub moves: Vec<(Coord, MoveKind)>,
     /// `Time::elapsed_secs` when selected (for the lift).
     pub since: f32,
+    /// A hex of the selected province (always the human's).
+    pub province: Option<Coord>,
+    pub placing: Option<Placing>,
+    /// Hex under the desktop pointer.
+    pub hover: Option<Coord>,
+    /// Hex held by a long-press, until release.
+    pub info: Option<Coord>,
+    /// The unit strength last picked (1–4).
+    pub strength: u8,
+    /// Height (css px) of the open phone bottom sheet.
+    pub sheet: Option<f32>,
+    pub menu_open: bool,
+}
+
+impl Default for Selection {
+    fn default() -> Self {
+        Self {
+            unit: None,
+            moves: Vec::new(),
+            since: 0.0,
+            province: None,
+            placing: None,
+            hover: None,
+            info: None,
+            strength: 1,
+            sheet: None,
+            menu_open: false,
+        }
+    }
+}
+
+impl Selection {
+    /// Drop the unit, the province and any placement (keeps strength, pointer, sheet
+    /// and menu state).
+    pub fn clear(&mut self) {
+        self.unit = None;
+        self.moves.clear();
+        self.province = None;
+        self.placing = None;
+    }
+
+    pub fn clear_unit(&mut self) {
+        self.unit = None;
+        self.moves.clear();
+    }
 }
 
 pub fn apply_ui_commands(
     mut msgs: MessageReader<UiCommand>,
     mut game: ResMut<GameRes>,
     mut selection: ResMut<Selection>,
+    time: Res<Time>,
 ) {
-    for msg in msgs.read() {
-        let g = &mut *game;
-        let result = match *msg {
-            UiCommand::Undo => {
-                if g.undo.undo(&mut g.state) {
-                    Ok(())
-                } else {
-                    Err("nothing to undo".to_string())
-                }
+    for &msg in msgs.read() {
+        info!("ui: {msg:?}");
+        handle_ui(&mut game, &mut selection, msg, time.elapsed_secs());
+    }
+}
+
+/// One `UiCommand` against the game and the selection; rivals then play out their
+/// turns. Plain function so the seam is unit-tested.
+pub fn handle_ui(g: &mut GameRes, sel: &mut Selection, msg: UiCommand, now: f32) {
+    let result = match msg {
+        UiCommand::Undo => {
+            if g.undo.undo(&mut g.state) {
+                Ok(())
+            } else {
+                Err("nothing to undo".to_string())
             }
-            UiCommand::Command(cmd) => g
-                .undo
-                .apply(&mut g.state, cmd)
-                .map(drop)
-                .map_err(|e| e.to_string()),
-        };
-        match result {
-            Ok(()) => {
-                g.version += 1;
-                *selection = Selection::default();
-            }
-            Err(e) => warn!("{msg:?} rejected: {e}"),
         }
-        // Rival fractions play their whole turn through the stub AI.
-        let mut guard = 0;
-        while g.state.game.status == GameStatus::Playing
-            && g.state.game.current_turn != g.human
-            && guard < 500
-        {
-            let cmd = g.ai.next_command(&g.state);
-            if antiyoy_core::apply(&mut g.state, cmd).is_err() {
-                let _ = antiyoy_core::apply(&mut g.state, Command::EndTurn);
+        UiCommand::Command(cmd) => g
+            .undo
+            .apply(&mut g.state, cmd)
+            .map(drop)
+            .map_err(|e| e.to_string()),
+        UiCommand::Restart => {
+            let version = g.version + 1;
+            *g = GameRes::new(level_state(), SEED);
+            // Views rebuild on a version change, so never reuse an old one.
+            g.version = version;
+            *sel = Selection::default();
+            return;
+        }
+        UiCommand::Tray(item) => {
+            start_placing(g, sel, item);
+            return;
+        }
+        UiCommand::Strength(s) => {
+            sel.strength = s.clamp(1, MAX_STRENGTH);
+            if let Some(p) = &sel.placing
+                && p.item == TrayItem::Unit
+            {
+                start_placing(g, sel, TrayItem::Unit);
             }
-            guard += 1;
+            return;
+        }
+        UiCommand::Cancel => {
+            if sel.placing.is_some() || sel.sheet.is_some() {
+                sel.placing = None;
+                sel.sheet = None;
+            } else {
+                sel.clear();
+            }
+            return;
+        }
+        UiCommand::Menu(open) => {
+            sel.menu_open = open;
+            return;
+        }
+        UiCommand::Sheet(h) => {
+            sel.sheet = h;
+            return;
+        }
+    };
+    match result {
+        Ok(()) => {
             g.version += 1;
+            // Rival fractions play their whole turn through the stub AI.
+            let mut guard = 0;
+            while g.state.game.status == GameStatus::Playing
+                && g.state.game.current_turn != g.human
+                && guard < 500
+            {
+                let cmd = g.ai.next_command(&g.state);
+                if antiyoy_core::apply(&mut g.state, cmd).is_err() {
+                    let _ = antiyoy_core::apply(&mut g.state, Command::EndTurn);
+                }
+                guard += 1;
+                g.version += 1;
+            }
+            revalidate(g, sel, now);
+        }
+        Err(e) => warn!("{msg:?} rejected: {e}"),
+    }
+}
+
+/// Enter placement of `item` for the selected province (with no lit hexes when it
+/// cannot afford any; the hint says so). Ignored without a province or off-turn.
+fn start_placing(g: &GameRes, sel: &mut Selection, item: TrayItem) {
+    let Some(province) = sel.province.filter(|_| g.is_human_turn()) else {
+        debug!("{item:?}: no province selected");
+        return;
+    };
+    let strength = sel.strength;
+    sel.placing = Some(Placing {
+        item,
+        strength,
+        targets: tray_targets(&g.state, province, item, strength),
+    });
+}
+
+/// After the state changed: placement ends; the unit stays selected (moves
+/// recomputed) while it is still an own ready unit; the province stays while its hex
+/// is still the human's.
+fn revalidate(g: &GameRes, sel: &mut Selection, now: f32) {
+    sel.placing = None;
+    let state = &g.state;
+    let own = |c: Coord| {
+        g.is_human_turn()
+            && state.field.land(c).is_some_and(|h| h.fraction == g.human)
+            && state.province_at(c).is_some()
+    };
+    if let Some(u) = sel.unit {
+        if own(u) && state.field.hex(u).unit.is_some_and(|u| u.ready) {
+            sel.moves = legal_moves(state, u);
+        } else {
+            sel.clear_unit();
+            sel.since = now;
         }
     }
+    if sel.province.is_some_and(|p| !own(p)) {
+        sel.province = None;
+    }
+}
+
+/// Fills everything in the snapshot except `pulse_phase` (the animation clock).
+pub fn fill_snapshot(hud: &mut HudSnapshot, game: &GameRes, sel: &Selection, dpr: f32) {
+    let state = &game.state;
+    hud.current_turn = state.game.current_turn;
+    hud.round = state.game.round;
+    hud.status = Some(state.game.status);
+    hud.human_turn = game.is_human_turn();
+    hud.any_unit_ready = hud.human_turn && state.ready_units(game.human).next().is_some();
+    hud.can_undo = game.undo.can_undo();
+    let province = sel.province.and_then(|c| state.province_at(c));
+    hud.province = province.map(|p| ProvinceInfo {
+        money: p.money,
+        profit: antiyoy_core::economy::province_profit(&state.field, p),
+    });
+    // Off the map: no province, so only province-independent prices show.
+    let at = sel.province.unwrap_or(Coord::new(-1, -1));
+    let money = province.map(|p| p.money);
+    hud.tray = TrayItem::ALL.map(|item| {
+        let cost = tray_cost(state, at, item, sel.strength);
+        let targets = match (&sel.placing, province) {
+            (Some(p), _) if p.item == item => p.targets.len(),
+            (_, Some(_)) if hud.human_turn => tray_targets(state, at, item, sel.strength).len(),
+            _ => 0,
+        };
+        TrayState {
+            item,
+            cost,
+            affordable: hud.human_turn && matches!((cost, money), (Some(c), Some(m)) if m >= c),
+            targets,
+        }
+    });
+    hud.strength = sel.strength;
+    hud.placing = sel.placing.as_ref().map(|p| p.item);
+    hud.hint = hint_text(
+        hud.human_turn,
+        sel.province.is_some(),
+        sel.unit.is_some(),
+        hud.placing,
+        sel.placing.as_ref().map_or(0, |p| p.targets.len()),
+    );
+    hud.hex_info = sel
+        .info
+        .or(sel.hover)
+        .and_then(|c| hex_info(state, c).map(|i| (c, i)));
+    hud.menu_open = sel.menu_open;
+    hud.sheet = sel.sheet;
+    hud.dpr = dpr;
+}
+
+/// Rebuilds the HUD snapshot when the game or the selection changed.
+pub fn sync_hud(
+    game: Res<GameRes>,
+    selection: Res<Selection>,
+    platform: Res<Platform>,
+    mut hud: ResMut<HudSnapshot>,
+    mut done: Local<bool>,
+) {
+    if *done && !game.is_changed() && !selection.is_changed() && !platform.is_changed() {
+        return;
+    }
+    *done = true;
+    fill_snapshot(&mut hud, &game, &selection, platform.dpr);
 }
 
 // ------------------------------------------------------------------- unit state
@@ -197,6 +487,8 @@ struct PieceSig {
 pub struct BoardIndex {
     pieces: HashMap<Coord, (PieceSig, Entity)>,
     seen: (u64, u64, Option<Coord>, bool),
+    /// The placement targets last drawn (`None`: not placing).
+    seen_placing: Option<Vec<Target>>,
     tiles_spawned: bool,
 }
 
@@ -219,7 +511,6 @@ pub fn sync_board(
     mut parts: Query<(&Part, &mut MeshMaterial3d<StandardMaterial>)>,
     tents: Query<Entity, With<TentView>>,
     overlays: Query<Entity, With<Overlay>>,
-    mut hud: ResMut<HudSnapshot>,
 ) {
     let key = (
         game.version,
@@ -227,21 +518,25 @@ pub fn sync_board(
         selection.unit,
         platform.reduced_motion,
     );
-    if index.seen == key && index.tiles_spawned {
+    let placing = selection.placing.as_ref().map(|p| p.targets.as_slice());
+    if index.seen == key && index.seen_placing.as_deref() == placing && index.tiles_spawned {
         return;
     }
     let lib_changed = index.seen.1 != lib.version;
     index.seen = key;
+    index.seen_placing = placing.map(<[Target]>::to_vec);
     let state = &game.state;
     let mats = &mut *mats;
     let assets = &mut *assets;
 
-    // Tiles: spawned once, re-materialed when ownership or highlight changes.
-    let in_range = |c: Coord| {
-        selection
+    // Tiles: spawned once, re-materialed when ownership or highlight changes. While
+    // placing, the placement's own-hex targets light up instead of the unit's moves.
+    let in_range = |c: Coord| match placing {
+        Some(targets) => targets.iter().any(|t| t.at == c && !t.attack),
+        None => selection
             .moves
             .iter()
-            .any(|&(t, k)| t == c && k != MoveKind::Attack)
+            .any(|&(t, k)| t == c && k != MoveKind::Attack),
     };
     let look_of = |c: Coord, fraction: u8| {
         let v = if selection.unit == Some(c) {
@@ -413,53 +708,41 @@ pub fn sync_board(
         );
     }
 
-    // Selection overlays: dashed ring on the selected tile, dashed inset on attack targets.
+    // Selection overlays: dashed ring on the selected tile, dashed inset on attack
+    // targets (the unit's, or the placement's purchase-attacks while placing).
     for e in &overlays {
         commands.entity(e).despawn();
     }
-    if let Some(sel) = selection.unit {
+    let mut overlay = |name: &str, at: Coord| {
         let e = spawn_model(
             &mut commands,
             &lib,
             mats,
             assets,
-            "fx_select_ring",
+            name,
             None,
-            Transform::from_translation(world(sel)),
+            Transform::from_translation(world(at)),
             |_| Some(Variant::Normal),
         );
         commands.entity(e).insert(Overlay);
-        for &(c, k) in &selection.moves {
-            if k == MoveKind::Attack {
-                let e = spawn_model(
-                    &mut commands,
-                    &lib,
-                    mats,
-                    assets,
-                    "fx_attack_hex",
-                    None,
-                    Transform::from_translation(world(c)),
-                    |_| Some(Variant::Normal),
-                );
-                commands.entity(e).insert(Overlay);
+    };
+    if let Some(sel) = selection.unit {
+        overlay("fx_select_ring", sel);
+    }
+    match placing {
+        Some(targets) => {
+            for t in targets.iter().filter(|t| t.attack) {
+                overlay("fx_attack_hex", t.at);
+            }
+        }
+        None => {
+            for &(c, k) in &selection.moves {
+                if k == MoveKind::Attack {
+                    overlay("fx_attack_hex", c);
+                }
             }
         }
     }
-
-    // HUD snapshot.
-    let human = game.human;
-    hud.current_turn = state.game.current_turn;
-    hud.round = state.game.round;
-    hud.status = Some(state.game.status);
-    hud.human_turn = game.is_human_turn();
-    hud.any_unit_ready = hud.human_turn && state.ready_units(human).next().is_some();
-    hud.can_undo = game.undo.can_undo();
-    hud.selected_funds = selection.unit.and_then(|c| state.province_at(c)).map(|p| {
-        (
-            p.money,
-            antiyoy_core::economy::province_profit(&state.field, p),
-        )
-    });
 }
 
 fn tile_variant(v: Variant) -> impl Fn(MatKey) -> Option<Variant> {
@@ -693,12 +976,19 @@ pub fn log_frame_rate(
     }
 }
 
+/// Select the unit at `at` and its province (ends any placement).
 pub fn select_unit(state: &State, sel: &mut Selection, at: Coord, now: f32) {
-    *sel = Selection {
-        unit: Some(at),
-        moves: legal_moves(state, at),
-        since: now,
-    };
+    sel.unit = Some(at);
+    sel.moves = legal_moves(state, at);
+    sel.since = now;
+    sel.province = Some(at);
+    sel.placing = None;
+}
+
+/// Select the province containing `at` (clears the unit and any placement).
+pub fn select_province(sel: &mut Selection, at: Coord) {
+    sel.clear();
+    sel.province = Some(at);
 }
 
 /// The world-space bounds of the board's land (x, north).

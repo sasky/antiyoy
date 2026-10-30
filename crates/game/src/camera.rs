@@ -1,6 +1,7 @@
 //! Orthographic camera (pitched 36.9° — sin 0.6 / cos 0.8 — yaw 0, looking north;
 //! 46 px per unit at zoom 1), lighting, and input: mouse drag / wheel, touch drag /
-//! pinch, tap to select and move, keyboard shortcuts.
+//! pinch, tap to select, move and place, hover and long-press hex info, keyboard
+//! shortcuts.
 
 use antiyoy_core::{Command, Coord};
 use bevy::camera::ScalingMode;
@@ -13,7 +14,8 @@ use bevy::prelude::*;
 use bevy::render::view::Msaa;
 use bevy::window::{PrimaryWindow, RequestRedraw};
 
-use crate::board::{GameRes, Selection, UiCommand, board_bounds, select_unit};
+use crate::board::{GameRes, Selection, UiCommand, board_bounds, select_province, select_unit};
+use crate::intent::{TrayItem, tray_command};
 use crate::palette::{VOID, srgb};
 use crate::platform::Platform;
 use crate::present::BoardTarget;
@@ -25,6 +27,8 @@ pub const ZOOM_MAX: f32 = 1.6;
 pub const PITCH_SIN: f32 = 0.6;
 pub const PITCH_COS: f32 = 0.8;
 const DRAG_THRESHOLD: f32 = 6.0;
+/// A single touch held this long (seconds) without moving shows hex info.
+const LONG_PRESS: f32 = 0.4;
 
 #[derive(Resource, Clone, Copy, Debug)]
 pub struct CameraRig {
@@ -276,6 +280,10 @@ pub struct Gesture {
     last: Option<Vec2>,
     dragging: bool,
     pinch: Option<f32>,
+    /// `Time::elapsed_secs` when the current single touch went down.
+    pressed_at: f32,
+    /// The current touch became a long-press (its release is not a tap).
+    long: bool,
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -289,13 +297,24 @@ pub fn handle_input(
     camera: Single<(&Camera, &GlobalTransform), With<Camera3d>>,
     mut rig: ResMut<CameraRig>,
     game: Res<GameRes>,
+    platform: Res<Platform>,
     mut selection: ResMut<Selection>,
     time: Res<Time>,
     mut out: MessageWriter<UiCommand>,
     mut redraw: MessageWriter<RequestRedraw>,
 ) {
     let centre = Vec2::new(window.width(), window.height()) / 2.0;
+    let now = time.elapsed_secs();
     let mut tap: Option<Vec2> = None;
+    // The land hex under a window position (logical px), if any.
+    let pick = |screen: Vec2| {
+        let (cam, cam_tf) = *camera;
+        let ray = cam.viewport_to_world(cam_tf, screen).ok()?;
+        let d = ray.intersect_plane(Vec3::ZERO, InfinitePlane3d::new(Vec3::Y))?;
+        let w = ray.get_point(d);
+        let c = hex_at(w.x, -w.z);
+        game.state.field.land(c).map(|_| c)
+    };
 
     // Wheel zoom about the cursor.
     for ev in wheel.read() {
@@ -327,18 +346,36 @@ pub fn handle_input(
             gesture.press = Some(pos);
             gesture.last = Some(pos);
             gesture.dragging = false;
+            gesture.pressed_at = now;
+            gesture.long = false;
         }
         drag(&mut gesture, &mut rig, pos);
+        // Long-press: hex info for the held hex until release.
+        if !gesture.long && !gesture.dragging && gesture.pinch.is_none() {
+            if now - gesture.pressed_at >= LONG_PRESS
+                && t.start_position().distance(pos) < DRAG_THRESHOLD
+            {
+                gesture.long = true;
+                selection.info = pick(pos);
+            } else {
+                // A still finger sends no events; keep frames coming to time the hold.
+                redraw.write(RequestRedraw);
+            }
+        }
     } else {
         // A quick tap can press and release within one frame, so judge it by how far
         // the touch travelled rather than by whether we saw it held.
         for t in touches.iter_just_released() {
             if !gesture.dragging
+                && !gesture.long
                 && gesture.pinch.is_none()
                 && t.start_position().distance(t.position()) <= DRAG_THRESHOLD
             {
                 tap = Some(t.position());
             }
+        }
+        if selection.info.is_some() {
+            selection.info = None;
         }
         if touches.iter_just_released().next().is_some()
             || touches.iter_just_canceled().next().is_some()
@@ -370,23 +407,42 @@ pub fn handle_input(
         }
     }
 
-    if let Some(screen) = tap {
-        let (cam, cam_tf) = *camera;
-        if let Ok(ray) = cam.viewport_to_world(cam_tf, screen)
-            && let Some(d) = ray.intersect_plane(Vec3::ZERO, InfinitePlane3d::new(Vec3::Y))
-        {
-            let w = ray.get_point(d);
-            on_tap(
-                hex_at(w.x, -w.z),
-                &game,
-                &mut selection,
-                time.elapsed_secs(),
-                &mut out,
-            );
+    // Hover (desktop pointer): the hex under the cursor, for hex info.
+    if !platform.phone {
+        let hover = window.cursor_position().and_then(pick);
+        if selection.hover != hover {
+            selection.hover = hover;
         }
     }
 
-    // Keys: E end turn, Z undo, Esc cancel.
+    if let Some(screen) = tap {
+        // Water and off-map taps go through as an off-board hex: they clear.
+        let c = pick(screen).unwrap_or(Coord::new(-1, -1));
+        if let Some(cmd) = on_tap(c, &game, &mut selection, now) {
+            out.write(cmd);
+        }
+    }
+
+    // Keys: 1–4 unit strength + UNIT placement, T tower, F farm, E end turn, Z undo,
+    // Esc cancel.
+    let digits = [
+        KeyCode::Digit1,
+        KeyCode::Digit2,
+        KeyCode::Digit3,
+        KeyCode::Digit4,
+    ];
+    for (strength, key) in (1..).zip(digits) {
+        if keys.just_pressed(key) {
+            out.write(UiCommand::Strength(strength));
+            out.write(UiCommand::Tray(TrayItem::Unit));
+        }
+    }
+    if keys.just_pressed(KeyCode::KeyT) {
+        out.write(UiCommand::Tray(TrayItem::Tower));
+    }
+    if keys.just_pressed(KeyCode::KeyF) {
+        out.write(UiCommand::Tray(TrayItem::Farm));
+    }
     if keys.just_pressed(KeyCode::KeyE) {
         out.write(UiCommand::Command(Command::EndTurn));
     }
@@ -394,7 +450,7 @@ pub fn handle_input(
         out.write(UiCommand::Undo);
     }
     if keys.just_pressed(KeyCode::Escape) {
-        *selection = Selection::default();
+        out.write(UiCommand::Cancel);
     }
     if rig.is_changed() {
         redraw.write(RequestRedraw);
@@ -414,38 +470,274 @@ fn drag(g: &mut Gesture, rig: &mut CameraRig, pos: Vec2) {
     g.last = Some(pos);
 }
 
-/// Tap logic: tap a lit hex to move there; tap an own ready unit to select it;
-/// anything else clears the selection.
-fn on_tap(
-    c: Coord,
-    game: &GameRes,
-    sel: &mut Selection,
-    now: f32,
-    out: &mut MessageWriter<UiCommand>,
-) {
+/// Tap logic, in order: while placing, a lit hex places (the command goes out) and
+/// any other hex ends the placement only; with a unit selected, a lit hex moves it;
+/// an own ready unit selects it and its province; other own land (a spent unit, the
+/// selected unit again) selects the province; anything else clears the selection.
+pub fn on_tap(c: Coord, game: &GameRes, sel: &mut Selection, now: f32) -> Option<UiCommand> {
+    if let Some(p) = &sel.placing {
+        let target = p.targets.iter().find(|t| t.at == c).copied();
+        return match (target, sel.province) {
+            (Some(t), Some(province)) => Some(UiCommand::Command(tray_command(
+                p.item, p.strength, province, t,
+            ))),
+            _ => {
+                sel.placing = None;
+                None
+            }
+        };
+    }
     if let Some(from) = sel.unit
         && sel.moves.iter().any(|&(to, _)| to == c)
     {
-        out.write(UiCommand::Command(Command::Move { from, to: c }));
-        *sel = Selection::default();
-        return;
+        sel.clear_unit();
+        return Some(UiCommand::Command(Command::Move { from, to: c }));
     }
-    let own_ready = game.is_human_turn()
-        && game
-            .state
-            .field
-            .land(c)
-            .is_some_and(|h| h.fraction == game.human && h.unit.is_some_and(|u| u.ready));
-    if own_ready && sel.unit != Some(c) {
-        select_unit(&game.state, sel, c, now);
-    } else {
-        *sel = Selection::default();
+    let own = game
+        .state
+        .field
+        .land(c)
+        .filter(|h| game.is_human_turn() && h.fraction == game.human)
+        .filter(|_| game.state.province_at(c).is_some());
+    match own {
+        Some(h) if h.unit.is_some_and(|u| u.ready) && sel.unit != Some(c) => {
+            select_unit(&game.state, sel, c, now)
+        }
+        Some(_) => select_province(sel, c),
+        None => sel.clear(),
     }
+    None
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // ------------------------------------------------------------ tap + seam
+    use crate::board::{GameRes, HudSnapshot, Selection, UiCommand, fill_snapshot, handle_ui};
+    use crate::intent::tests::{board, c, set_money};
+    use crate::intent::{Target, TrayItem};
+    use antiyoy_core::{Object, Unit};
+
+    /// The intent test board (human (2,2) town + (2,3) with 20, rival (2,4)…(2,6)),
+    /// started, with `money` in the human province.
+    fn game(money: i32) -> GameRes {
+        let mut g = GameRes::new(board(), 1);
+        set_money(&mut g.state, money);
+        g
+    }
+
+    fn money(g: &GameRes) -> i32 {
+        g.state.province_at(c(2, 2)).unwrap().money
+    }
+
+    fn send(g: &mut GameRes, sel: &mut Selection, cmd: UiCommand) {
+        handle_ui(g, sel, cmd, 0.0);
+    }
+
+    fn snapshot(g: &GameRes, sel: &Selection) -> HudSnapshot {
+        let mut hud = HudSnapshot::default();
+        fill_snapshot(&mut hud, g, sel, 1.0);
+        hud
+    }
+
+    #[test]
+    fn taps_select_provinces_and_units() {
+        let mut g = game(20);
+        g.state.field.hex_mut(c(2, 3)).unit = Some(Unit::new(1, true));
+        let mut sel = Selection::default();
+        // Own land: the province, no unit.
+        assert_eq!(on_tap(c(2, 2), &g, &mut sel, 0.0), None);
+        assert_eq!((sel.province, sel.unit), (Some(c(2, 2)), None));
+        // Own ready unit: it and its province.
+        on_tap(c(2, 3), &g, &mut sel, 0.0);
+        assert_eq!((sel.province, sel.unit), (Some(c(2, 3)), Some(c(2, 3))));
+        assert!(!sel.moves.is_empty());
+        // The selected unit again: back to the province only.
+        on_tap(c(2, 3), &g, &mut sel, 0.0);
+        assert_eq!((sel.province, sel.unit), (Some(c(2, 3)), None));
+        // A spent own unit selects its province.
+        g.state.field.hex_mut(c(2, 3)).unit = Some(Unit::new(1, false));
+        sel.clear();
+        on_tap(c(2, 3), &g, &mut sel, 0.0);
+        assert_eq!((sel.province, sel.unit), (Some(c(2, 3)), None));
+        // Rival or neutral land clears everything.
+        on_tap(c(2, 5), &g, &mut sel, 0.0);
+        assert_eq!((sel.province, sel.unit), (None, None));
+    }
+
+    #[test]
+    fn a_tap_on_a_move_target_moves_and_keeps_the_province() {
+        let mut g = game(20);
+        g.state.field.hex_mut(c(2, 3)).unit = Some(Unit::new(1, true));
+        let mut sel = Selection::default();
+        on_tap(c(2, 3), &g, &mut sel, 0.0);
+        let to = sel.moves[0].0;
+        let cmd = on_tap(to, &g, &mut sel, 0.0);
+        assert_eq!(
+            cmd,
+            Some(UiCommand::Command(Command::Move { from: c(2, 3), to }))
+        );
+        assert_eq!((sel.province, sel.unit), (Some(c(2, 3)), None));
+    }
+
+    #[test]
+    fn recruit_on_own_land_through_the_seam() {
+        let mut g = game(20);
+        let mut sel = Selection::default();
+        on_tap(c(2, 2), &g, &mut sel, 0.0);
+        send(&mut g, &mut sel, UiCommand::Strength(1));
+        send(&mut g, &mut sel, UiCommand::Tray(TrayItem::Unit));
+        let hud = snapshot(&g, &sel);
+        assert_eq!(hud.placing, Some(TrayItem::Unit));
+        assert_eq!(hud.hint, "Tap a lit hex to recruit");
+        assert_eq!(hud.province.map(|p| p.money), Some(20));
+        let cmd = on_tap(c(2, 3), &g, &mut sel, 0.0).expect("lit hex places");
+        assert_eq!(
+            cmd,
+            UiCommand::Command(Command::BuyUnit {
+                at: c(2, 3),
+                strength: 1
+            })
+        );
+        send(&mut g, &mut sel, cmd);
+        assert_eq!(money(&g), 10);
+        assert_eq!(g.state.field.hex(c(2, 3)).unit, Some(Unit::new(1, true)));
+        assert!(sel.placing.is_none(), "placement ends after a command");
+        assert_eq!(sel.province, Some(c(2, 2)), "the province stays");
+        assert_eq!(snapshot(&g, &sel).province.map(|p| p.money), Some(10));
+    }
+
+    #[test]
+    fn purchase_attack_then_undo_clears_placement() {
+        let mut g = game(20);
+        let mut sel = Selection::default();
+        on_tap(c(2, 2), &g, &mut sel, 0.0);
+        send(&mut g, &mut sel, UiCommand::Tray(TrayItem::Unit));
+        let p = sel.placing.as_ref().unwrap();
+        assert!(p.targets.contains(&Target {
+            at: c(2, 4),
+            attack: true
+        }));
+        let cmd = on_tap(c(2, 4), &g, &mut sel, 0.0).expect("lit enemy hex places");
+        send(&mut g, &mut sel, cmd);
+        let hex = g.state.field.hex(c(2, 4));
+        assert_eq!((hex.fraction, hex.unit), (0, Some(Unit::new(1, false))));
+        assert_eq!(money(&g), 10);
+        // Undo restores the hex and money, and ends a placement started since.
+        send(&mut g, &mut sel, UiCommand::Tray(TrayItem::Tower));
+        assert!(sel.placing.is_some());
+        send(&mut g, &mut sel, UiCommand::Undo);
+        assert_eq!(g.state.field.hex(c(2, 4)).fraction, 1);
+        assert_eq!(money(&g), 20);
+        assert!(sel.placing.is_none());
+        assert_eq!(sel.province, Some(c(2, 2)));
+    }
+
+    #[test]
+    fn cancel_and_taps_elsewhere_end_placement_first() {
+        let mut g = game(20);
+        let mut sel = Selection::default();
+        on_tap(c(2, 2), &g, &mut sel, 0.0);
+        send(&mut g, &mut sel, UiCommand::Tray(TrayItem::Tower));
+        // A hex that is not lit (the town) ends the placement only.
+        assert_eq!(on_tap(c(2, 2), &g, &mut sel, 0.0), None);
+        assert_eq!((sel.placing.is_none(), sel.province), (true, Some(c(2, 2))));
+        // Cancel: placement and sheet first, then the selection.
+        send(&mut g, &mut sel, UiCommand::Tray(TrayItem::Tower));
+        send(&mut g, &mut sel, UiCommand::Sheet(Some(320.0)));
+        assert_eq!(snapshot(&g, &sel).sheet, Some(320.0));
+        send(&mut g, &mut sel, UiCommand::Cancel);
+        assert_eq!(
+            (sel.placing.is_none(), sel.sheet, sel.province),
+            (true, None, Some(c(2, 2)))
+        );
+        send(&mut g, &mut sel, UiCommand::Cancel);
+        assert_eq!(sel.province, None);
+        // No province: the tray does nothing.
+        send(&mut g, &mut sel, UiCommand::Tray(TrayItem::Unit));
+        assert!(sel.placing.is_none());
+        assert_eq!(
+            snapshot(&g, &sel).hint,
+            "Tap your land to select a province"
+        );
+    }
+
+    #[test]
+    fn a_broke_province_lights_nothing_and_says_so() {
+        let mut g = game(0);
+        let mut sel = Selection::default();
+        on_tap(c(2, 3), &g, &mut sel, 0.0);
+        let hud = snapshot(&g, &sel);
+        assert!(hud.tray.iter().all(|t| !t.affordable && t.targets == 0));
+        assert_eq!(hud.tray[1].cost, Some(15));
+        send(&mut g, &mut sel, UiCommand::Tray(TrayItem::Unit));
+        let hud = snapshot(&g, &sel);
+        assert_eq!(hud.placing, Some(TrayItem::Unit));
+        assert_eq!(hud.hint, "Nothing affordable there");
+        // Any tap just ends the placement.
+        assert_eq!(on_tap(c(2, 4), &g, &mut sel, 0.0), None);
+        assert!(sel.placing.is_none());
+    }
+
+    #[test]
+    fn strength_refreshes_unit_targets() {
+        let mut g = game(20);
+        g.state.field.hex_mut(c(2, 5)).object = Object::Tower; // (2,4) defends with 2
+        let mut sel = Selection::default();
+        on_tap(c(2, 2), &g, &mut sel, 0.0);
+        send(&mut g, &mut sel, UiCommand::Tray(TrayItem::Unit));
+        let lit = |sel: &Selection| {
+            sel.placing
+                .as_ref()
+                .unwrap()
+                .targets
+                .iter()
+                .any(|t| t.at == c(2, 4))
+        };
+        assert!(!lit(&sel));
+        set_money(&mut g.state, 40);
+        send(&mut g, &mut sel, UiCommand::Strength(3));
+        assert_eq!(sel.placing.as_ref().map(|p| p.strength), Some(3));
+        assert!(lit(&sel));
+        assert_eq!(snapshot(&g, &sel).tray[0].cost, Some(30));
+    }
+
+    #[test]
+    fn snapshot_mirrors_menu_and_hex_info() {
+        let mut g = game(20);
+        let mut sel = Selection::default();
+        send(&mut g, &mut sel, UiCommand::Menu(true));
+        sel.hover = Some(c(2, 4));
+        let hud = snapshot(&g, &sel);
+        assert!(hud.menu_open);
+        assert_eq!(
+            hud.hex_info.map(|(at, i)| (at, i.owner)),
+            Some((c(2, 4), 1))
+        );
+        // A long-press outranks the hover.
+        sel.info = Some(c(2, 2));
+        assert_eq!(snapshot(&g, &sel).hex_info.map(|(at, _)| at), Some(c(2, 2)));
+        send(&mut g, &mut sel, UiCommand::Menu(false));
+        assert!(!snapshot(&g, &sel).menu_open);
+    }
+
+    #[test]
+    fn restart_reloads_the_level_and_resets_the_selection() {
+        let mut g = GameRes::new(crate::board::level_state(), crate::board::SEED);
+        let fresh = g.state.clone();
+        let mut sel = Selection::default();
+        send(&mut g, &mut sel, UiCommand::Command(Command::EndTurn));
+        assert_ne!(g.state, fresh);
+        sel.strength = 3;
+        sel.menu_open = true;
+        let version = g.version;
+        send(&mut g, &mut sel, UiCommand::Restart);
+        assert_eq!(g.state, fresh);
+        assert!(!g.undo.can_undo());
+        assert!(g.version > version, "views must rebuild");
+        assert_eq!((sel.strength, sel.menu_open), (1, false));
+    }
 
     #[test]
     fn hex_at_inverts_world_position() {

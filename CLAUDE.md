@@ -23,7 +23,9 @@ cargo clippy --workspace --all-targets
 ```
 
 Native dev env vars (`crates/game/src/main.rs`): `ANTIYOY_SCREENSHOT=out.png` (save + exit),
-`ANTIYOY_SIZE=390x844`, `ANTIYOY_SELECT=i1,i2`, `ANTIYOY_REDUCED_MOTION=1`, `ANTIYOY_PHONE=1`,
+`ANTIYOY_SIZE=390x844`, `ANTIYOY_SELECT=i1,i2` (that hex's ready unit, else its province),
+`ANTIYOY_PLACE=<unit|tower|fortress|farm|tree>[:strength]` (then enter placement, e.g. `unit:2`),
+`ANTIYOY_REDUCED_MOTION=1`, `ANTIYOY_PHONE=1`,
 `ANTIYOY_DPR=3` (emulated pixel ratio; the board renders at min(dpr, 2)), `ANTIYOY_ZOOM=<f32>`,
 `ANTIYOY_LOOK=i1,i2` (centre on a hex), `ANTIYOY_PLACEHOLDERS=1` (skip the .glb models),
 `ANTIYOY_SHOWCASE=1` (one of each model in the human's province), and the calibration knobs
