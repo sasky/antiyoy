@@ -144,10 +144,10 @@ build (sampled from screenshots): void #07090D, neutral tile top #10161F, west f
 #19202F. The material table's values are "starting values", so these are tuning, not spec changes.
 
 ### V2. "Tint 0.13 / 0.26 / 0.40" reproduces the canvas overlay (spec wording amended 2026-10-31, decided by Cam)
-The material table says M_TileTop emission = faction × 0.13; applied literally as linear emission it
+The material table said M_TileTop emission = faction × 0.13; applied literally as linear emission it
 reads ~40 % brightness, far stronger than sheet 03, which draws the tint as the faction colour at 13 %
 opacity over #11161F (`fill-opacity: 0.13`). **Decision:** emission = linear(mix_sRGB(#11161F, faction,
-t)) − linear(#11161F), so a lit tile reads exactly like the canvas. Raised with Cam.
+t)) − linear(#11161F), so a lit tile reads exactly like the canvas. asset-spec amended (MVP-8).
 
 ### V3. Percent-of-material accents
 "Base disc emissive at 22 %" = M_Edge × 0.22; town "ground ring r 0.54 at 55 %" = M_Edge × 0.55; farm
@@ -185,7 +185,7 @@ logical pixels (taps pick the same hex; unit test `tap_maps_through_a_capped_ren
 `Sprite` with `custom_size` = window logical size. On any window size or scale-factor change
 (rotation, browser zoom) `resize_target` swaps in a new image; the old one is freed with its last handle.
 At DPR ≤ 2 the image matches the window pixel for pixel, and colours are unchanged: native 1440×900
-screenshots before and after sample identically (void #07090D; neutral tile top #13171F at 600,900). Native `ANTIYOY_DPR=<f32>` emulates a ratio. Measured:
+screenshots before and after sample identically (void #07090D; neutral tile top #13171F (V1: #10161F; open — see roadmap) at 600,900). Native `ANTIYOY_DPR=<f32>` emulates a ratio. Measured:
 `ANTIYOY_SIZE=400x600 ANTIYOY_DPR=1` → `target: 400x600 px, scale 1, logical 400x600`;
 `ANTIYOY_SIZE=200x400 ANTIYOY_DPR=3` → `window: physical 600x1200, logical 200x400, scale factor 3`,
 `target: 400x800 px, scale 2, logical 200x400`. Bevy UI (M4) renders to the window through the 2D

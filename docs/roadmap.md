@@ -47,7 +47,7 @@ Measured 2026-10-31 on build `20261030215614-c60962b` with `pwa/sizes.sh` and `p
 wasm-opt; MB = MiB. First-load = shell + JS glue + wasm.br + 25 .glb (272,356 B); the measured WebGPU
 transfer was 3,749,847 B. ¹ Headless Chrome on the Mac may use a software GPU path, so the frame time
 is indicative; at Fast 4G it is dominated by the 3.35 MB wasm download (≈ 6.7 s). ² WebGL2: a single run
-(WebGPU: two runs, 7,345 and 7,328 ms).
+(WebGPU: two runs, 7,345 and 7,328 ms). The numbers come from build `20261030215614-c60962b` (the build id in `pwa/dist/build.js` at measurement), re-measured after the fix round with < 0.04 % size change.
 
 **Proposed budget** (for Cam to confirm): first-load bytes ≤ 1.25 × measured (WebGPU 4,681,055 B,
 WebGL2 5,260,946 B); time to first frame ≤ 1.25 × measured (WebGPU 9.2 s, WebGL2 10.3 s).
@@ -57,6 +57,7 @@ WebGL2 5,260,946 B); time to first frame ≤ 1.25 × measured (WebGPU 9.2 s, Web
 - Size and load budget: confirm the proposed budget above (1.25 × the M3 measurement).
 - Floor grid (V8): keep the lines in the gaps between tiles, or mask the grid under the board (`pwa/dist-shots/m3/floor-desktop.png`).
 - Floating beacon / tip / crown on the models (MVP-8): judge from `pwa/dist-shots/m3/closeup-{tower,fortress,town,spearman,knight,baron}-models.png`.
+- Models still not visually verified (no frame shows them): tent_offline, tent_offline_fort, tent_crystal, tent_crystal_fort, fx_attack_hex.
 - Neutral tile top samples #13171F against V1's #10161F (red +3, outside ±2), pre-existing before M3 (Task 1 shots too): rule on it.
 - HUD pivot (Bevy UI → HTML overlay): decide after the M4 report.
 

@@ -28,8 +28,8 @@ Native dev env vars (`crates/game/src/main.rs`): `ANTIYOY_SCREENSHOT=out.png` (s
 `ANTIYOY_LOOK=i1,i2` (centre on a hex), `ANTIYOY_PLACEHOLDERS=1` (skip the .glb models),
 `ANTIYOY_SHOWCASE=1` (one of each model in the human's province), and the calibration knobs
 `ANTIYOY_TONEMAP`, `ANTIYOY_AMBIENT`, `ANTIYOY_KEY`, `ANTIYOY_BLOOM`, `ANTIYOY_BLOOM_T`.
-Web: `?backend=webgpu|webgl2`, `?reduced-motion`. Headless checks use deviceScaleFactor 1
-normally; for DPR 3 use `DPR=3 VIEWPORTS=phone-dpr3`, where the emulated factor must equal
+Web: `?backend=webgpu|webgl2`, `?reduced-motion`, `?placeholders`. Headless checks use deviceScaleFactor 1
+normally; for DPR 3 use `DPR=3`, where the emulated factor must equal
 `--force-device-scale-factor` (an emulated factor that differs from Chrome's desyncs winit's canvas sizing).
 
 Setup (once): `rustup` reads `rust-toolchain.toml` (stable + wasm32-unknown-unknown);
