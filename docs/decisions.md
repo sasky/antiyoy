@@ -1,0 +1,130 @@
+# Decisions log
+
+Rule interpretations and technical decisions made while building, with the source
+consulted. Order of precedence for rules: `.allium` spec → TS port → Java original.
+Items marked **⚠ conflict** are places where sources disagree; they were raised
+with Cam rather than settled silently.
+
+## Platform
+
+### D1. One wasm binary cannot pick WebGPU or WebGL2 at runtime → two bundles
+Bevy 0.20.1 still decides the web backend at compile time. In `bevy_render-0.20.1/src/settings.rs`,
+`WgpuSettings::default()` uses `Backends::GL` only for `all(feature = "webgl", not(feature = "webgpu"))`
+and `BROWSER_WEBGPU` whenever `webgpu` is on; WebGL2 limits and code paths in `bevy_pbr`/`bevy_render`
+(uniform-buffer fallbacks, no storage buffers, deferred/prepass differences) are behind the same
+`#[cfg(all(feature = "webgl", target_arch = "wasm32", not(feature = "webgpu")))]`. With both features a
+binary would select WebGPU code paths and fail on WebGL2-only browsers.
+**Decision:** `pwa/build.sh` builds two bundles (`--features webgpu` / `--features webgl2`, separate
+target dirs so neither invalidates the other). `pwa/loader.js` loads the WebGPU bundle when
+`navigator.gpu.requestAdapter()` returns an adapter, otherwise WebGL2. `?backend=` forces one.
+
+### D2. Build versioning
+Each build gets an id (`UTC timestamp-git short hash`). Wasm, JS glue and `.glb` files live under
+`pkg/<build>/…` and are served cache-first by the service worker; the shell (html, loader, `build.js`,
+manifest, icons) is network-first. The page tells the worker its build id and older `pkg/` entries are
+deleted.
+
+## Rules
+
+### R1. Off-map counts as water
+hex-grid.allium: "a hex is near water if any adjacent hex is inactive". The TS port stores water as
+`null` and only looks at in-bounds neighbours, so a map-edge hex is never "near water". Java treats
+off-grid as an inactive "null hex". **Decision:** off-grid neighbours count as water (Java), for palm
+placement and the Light Tent NONE state. No ported TS test depends on the difference.
+
+### R2. The game starts with turn 0's turn-start phases
+campaign.allium LoadMap creates the game but does not mention TurnStart; the TS loader leaves every unit
+not ready. **Decision:** `levels::load_level` matches the TS loader (units not ready); `core::start(state)`
+then runs TurnStart(0) — tree expansion, ready units, graves, income, bankruptcy and starvation — so the
+player's units can move on the first turn and income is uniform across fractions.
+
+### R3. Starting money
+campaign.allium says each province gets starting money "from the level data", but the level JSON has no
+money field (the TS loader stubs it). **Decision:** every province starts with `STARTING_MONEY` (10).
+
+### R4. Merge readiness overrides "moved units are spent"
+units.allium UnitMoves ensures `ready_to_move = false`; UnitsMerge says the merged unit can move only if
+both were ready. Java readies the merged unit unless either was not ready. **Decision:** a merge (by move
+or purchase) yields a unit that is ready iff the unit already on the hex was ready (the mover is always
+ready). This is the kickoff's "a merged unit is ready only if both units were ready".
+
+### R5. Purchases go only on the province's own hexes
+units.allium PurchaseUnit requires `hex.fraction = province.fraction`. Java also lets you buy a unit
+directly onto an adjacent enemy hex as an attack. **Decision:** spec — own hexes only (the province is
+the one containing the hex). Cost `strength × 10` is checked and paid (the spec rule omits it; the
+derived `purchase_cost` and Java both charge it). A purchase on a tree cuts it (+3, economy.allium
+TreeCutReward); on a grave clears it; on the town is allowed (spec).
+
+### R6. Tree-cut reward only for trees still standing on arrival
+economy.allium: +3 when a unit "moves onto or is placed on a tree hex". On an attack, the capture
+destroys everything on the hex first (provinces.allium HexChangesFraction; Java `setHexFraction` cleans
+the hex before the unit arrives), so there is no tree left to cut. **Decision:** reward for moves within
+own territory and purchases; none for captures.
+
+### R7. Capital lost → money lost (spec over Java)
+provinces.allium ProvincesSplit: "If the capital was on the lost hex, money is lost." Java checks the
+lost hex for a town *after* clearing it, so it never loses the money. **Decision:** spec. The split runs
+before the conquered hex is cleared.
+
+### R8. Joining provinces: one capital, orphans picked up, attacks from orphan hexes allowed
+provinces.allium ProvincesJoin merges touching provinces and (guidance) picks up adjacent orphans;
+OneCapitalPerProvince requires exactly one town. **Decisions:** the merged province keeps the capital of
+the largest touching province (Java `checkToUniteProvinces`); other towns on the merged land are
+cleared. If the conquered hex touches no province but does touch an orphan of the attacker's fraction
+(e.g. the attacker stood on an orphan), they form a new province with 0 money and a placed capital.
+Java refuses attacks by units outside a province; the spec does not, so they are allowed.
+
+### R9. Capital placement uses the seeded RNG
+provinces.allium PlaceCapital: "a random hex". The TS port picks the first free hex; Java uses a RNG
+seeded from hex coordinates. **Decision:** pick uniformly with `state.rng` among free hexes, else hexes
+without a unit, else any hex (deterministic for a given seed).
+
+### R10. Orphaned towns become empty land
+provinces.allium OrphanHex destroys buildings on hexes that lose their province. Java additionally
+plants a tree where an orphaned town stood. **Decision:** spec (empty land).
+
+### R11. Tree expansion is simultaneous; pines win ties; everything unblocks after
+trees.allium PalmSpreads/PineSpreads/UnblockTrees. **Decisions (Java `expandTrees`):** candidates for both
+kinds are judged on the field as it was at the start of the phase (palms then pines, field order, the
+RNG rolled only for hexes meeting every other condition); a hex qualifying for both gets a pine (Java
+places pines last, over palms); new trees are flagged `block_from_expanding`, and the UnblockTrees rule
+body clears every blocked tree at the end of the phase. Trees grown from graves are flagged blocked
+(Java `transformGraves`), so they skip the next expansion.
+
+### R12. Graves turn into trees at every turn start ⚠ conflict
+turns.allium/trees.allium GravesToTrees: every grave on the map becomes a tree at each TurnStart (phase 3).
+Java converts only graves on the current fraction's hexes. **Decision:** spec. Effect: a grave left by
+starvation in fraction A's turn start becomes a tree at the *next* fraction's turn start, not A's next
+turn. Raised with Cam.
+
+### R13. Eliminated = no province
+turns.allium: next_turn skips "eliminated factions (those with no provinces)" and also says "skip any
+fraction that has no hexes on the map". **Decision:** no province = eliminated (consistent with the
+win/lose check, which also uses provinces). Neutral is always skipped.
+
+### R14. Rounds
+turns.allium only tracks `current_turn`. **Decision:** `Game::round` counts wraps back to the first
+fraction, for the HUD and the simulation's 200-turn budget.
+
+### R15. One Move command covers move, merge and attack
+The kickoff lists merge as its own command; the spec models all three as `UnitMovesToHex`.
+**Decision:** `Command::Move { from, to }`; the target decides (own empty hex = move, own unit = merge,
+rival/neutral = attack). `units::legal_moves` reports which.
+
+### R16. Move zone (reachable_hexes)
+units.allium defers to the implementation; Java `MoveZoneDetection` is the reference: BFS from the unit
+through own land up to MOVE_LIMIT (4) steps, own hexes traversable even with buildings/units on them;
+rival or neutral hexes adjacent to the zone (≤ 4 from the unit) are included if the unit could take them
+and end the path. The attack check excludes the attacking unit's own defence (combat.allium; Java's
+move-zone check did not, which the spec corrects).
+
+### R17. Undo
+Undo restores whole-state snapshots back to the start of the current fraction's turn; EndTurn clears the
+history (Antiyoy behaviour; undoing into an AI's turn would replay RNG-dependent turn starts).
+
+### R18. A unit dying on its town re-founds the capital (found by the simulation)
+units.allium PurchaseUnit allows buying a unit onto the town; economy.allium KillAllUnits/CheckAloneUnits
+put a grave where a unit dies. Together they can erase a province's only town, breaking
+OneCapitalPerProvince. **Decision:** keep both rules as written and apply the reactive PlaceCapital rule
+(provinces.allium: a province without a capital gets one at a random hex) at the end of turn start.
+The headless simulation caught this on its first run (seed 42, round ~120).
