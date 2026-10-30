@@ -19,7 +19,7 @@ milestone.
 | M5 | Heuristic AI (Java Generic chain: Easy, Normal, Hard, Expert, Balancer) | not started | |
 | M6 | Campaign: level converter, menus, progress | not started | |
 | M7 | Polish and performance | not started | |
-| M8 | Ship on Vercel | not started | |
+| M8 | Ship on sasky.nz (Astro/Netlify) under /antiyoy/ | not started | |
 
 ## Budget (set in M3)
 
@@ -42,4 +42,5 @@ milestone.
 ## After the MVP
 
 Sound; random maps (port `MapGeneratorGeneric`); the tutorial level; iPhone / Safari
-pass; native builds via Tauri 2 or Bevy native; level editor; multiplayer.
+pass; native builds via Tauri 2 or Bevy native; level editor; model-thumbnail icons on
+the recruit cards; remote saves and accounts; multiplayer; a standalone domain.

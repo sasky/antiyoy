@@ -10,7 +10,7 @@ can be overruled at any time. Anything not covered here is left to the builder._
 Finish Antiyoy Grid from "level 1 renders in the browser" to a game someone can
 actually play: a single-player campaign of the original Antiyoy's hand-made levels,
 with a proper HUD and a competent AI, installable as a PWA on Chromium (Android and
-desktop). M0–M2 proved the stack (Rust rules engine, Bevy 0.20 renderer, two WASM
+desktop), served from a page on sasky.nz, entirely client-side. M0–M2 proved the stack (Rust rules engine, Bevy 0.20 renderer, two WASM
 bundles, Blender assets). What is left is the game around the board.
 
 **Why now.** The rules engine is complete and invariant-tested, the board looks right,
@@ -61,8 +61,13 @@ desktop from sheet 08.
 
 **Non-goals for the MVP** (explicitly later, not never): sound; random or skirmish
 maps (porting `MapGeneratorGeneric`); the Java tutorial (campaign index 0); a level
-editor; multiplayer; native or app-store builds; iPhone or Safari specific work; fog of
-war; diplomacy; the Slay ruleset; a real-device test lab.
+editor; multiplayer; any server side (accounts, remote saves, telemetry); native or
+app-store builds; iPhone or Safari specific work; fog of war; the Slay ruleset; a
+real-device test lab; a standalone domain.
+
+**Diplomacy is not implemented**, none of it: no relations, messages, treaties or the
+diplomacy UI. The converter reads the `editor_info` diplomacy flag only to exclude a
+level that has it on; none of the 121 authored levels does, and all are single-player.
 
 **Anti-goals** (a failure even if it technically works):
 - a rule that silently diverges from `specs/*.allium` or an unlogged interpretation;
@@ -101,9 +106,20 @@ through `HudSnapshot` (read) and `UiCommand` (write), it never touches `antiyoy-
 directly, and `board.rs` grows no HUD logic. Pivot check: at the end of M4 the builder
 reports how close the tray, bottom sheet and text got to sheets 07–12 and what it cost;
 Cam decides. Fonts are the spec's Michroma and Saira (both OFL licensed), bundled as
-TTF under `assets/fonts/`. Icons follow the spec's 24-grid, 1.6-stroke style; SVG
-sources live in `assets/icons/svg/` and are rasterised to PNG at 2× and 3× for Bevy
-UI (Bevy does not render SVG).
+TTF under `assets/fonts/`.
+
+Icons [call; Cam: vector would be nice, not a big deal]: the sources are vector. The
+spec's 24-grid, 1.6-stroke line icons (sheet 07) are kept as SVG in
+`assets/icons/svg/`, pulled from the canvas where possible and drawn from the spec
+otherwise. Bevy UI does not render SVG, so a build step rasterises them to PNG at 2×
+and 3× (UI is drawn at full device pixel ratio, so 3× covers DPR-3 phones). If
+crispness is lacking, the upgrade path is runtime rasterisation per DPR with a pure
+Rust SVG renderer (`resvg`; ask before adding) and the sources do not change. The
+Blender route was considered: icons as flat meshes exported to glb and drawn through a
+UI-layer camera or rendered to texture per icon. It works, but mixing 3D meshes into
+Bevy UI layout costs more than it gives for 24 px glyphs, and the spec defines the icons
+as line glyphs. After the MVP, the recruit and build cards may show the real models
+rendered to texture at startup, which is Blender-derived and resolution independent.
 
 **MVP-3. AI: port the Java Generic-rules chain, Balancer included [call, confirmed
 by Cam].** `antiyoy-ai` gets a port of
@@ -153,6 +169,7 @@ Fidelity calls, to be logged as C-series decisions [call]:
   listed in the manifest with the reason: Java 100 and 108 (fog of war forced on in
   `applySpecialParameters`) and the `LevelPack13` level with
   `goal:destroy_target_kingdom`. Core only knows elimination, and fog is a non-goal.
+  A level with the diplomacy flag on would be excluded too; none has it.
 - Numbering: the included levels in Java index order, numbered 1…N in our UI, with the
   Java index in the manifest. Our level 1 is Java 3. The map the renderer was built on,
   `level-1.json`, is Java 71 and lands around campaign level 37. Difficulty comes from
@@ -201,7 +218,15 @@ change `check_buy` and `legal_commands` in core with spec-cited tests, run the
 simulation, and have the UNIT tray item light up attackable hexes with the strength
 picker showing which strengths can take each.
 
-**MVP-9. Where this lives [call].** This document is the design. `docs/roadmap.md` is
+**MVP-11. Client-side only, hosted on sasky.nz [Cam].** The MVP has no server: no
+accounts, no remote saves, nothing leaves the browser. Saves and campaign progress live
+in IndexedDB. It ships as static files on Cam's existing site, sasky.nz (Astro on
+Netlify, repo `/Users/cam/Sasky/astro`, GitHub `sasky/astro`), under the route
+`/antiyoy/`, the way that site already ships `public/pico8`. The game shell stays
+self-contained so moving to a standalone domain later is a copy, and `antiyoy-core`
+stays deterministic and command-based so remote saves and multiplayer can come later.
+
+**MVP-12. Where this lives [call].** This document is the design. `docs/roadmap.md` is
 the short living tracker (milestone status, budget numbers, open decisions) and replaces
 the deleted `TODO.md`. Each milestone gets its own implementation plan under
 `docs/superpowers/plans/` when it starts.
@@ -347,23 +372,33 @@ In scope:
 
 Exit: budget met or Cam has signed off on the overage; QA script passes; screenshots.
 
-### M8 — Ship
+### M8 — Ship on sasky.nz
 
-Goal: a public URL that installs.
+Goal: a public URL on Cam's site that installs.
 
 In scope:
-- Static hosting of `pwa/dist/` on Vercel (Cam's account is connected). Correct
-  `Content-Type` for `.wasm`, immutable caching for `pkg/<build>/`, no double
-  compression (decide whether to serve the prebuilt `.br` files or let the host compress;
-  document it). A `pwa/deploy.sh`.
+- `pwa/build.sh` takes a base path (`/antiyoy/`): asset URLs, `manifest.webmanifest`
+  `start_url` and `scope`, and the service worker registration and scope all live under
+  it. The default stays `/` so the local server and a future standalone host keep
+  working.
+- A `pwa/deploy.sh` that builds and copies `pwa/dist/` into the site repo at
+  `public/antiyoy/`, replacing the previous build; the site's normal Netlify deploy
+  ships it. The script never commits or pushes in the site repo; Cam does that.
+- Netlify configuration in the site repo's `_headers` (and `_redirects` if needed):
+  `Content-Type: application/wasm`, immutable caching for `pkg/<build>/`, no caching
+  for the shell. Decide whether to keep the prebuilt `.br` files or rely on Netlify's
+  on-the-fly compression; document it.
+- An Astro page on the site that introduces the game and links to `/antiyoy/`; the game
+  route itself is full-bleed with no site chrome, so it installs as its own app.
 - Install UX: maskable icons, splash, an install hint on first visit, a version string
   in the menu from the build id.
 - Update path: two builds deployed in sequence; the service worker drops the old
-  `pkg/` and the page picks up the new build without a stale mix.
-- `README.md` for the repo (what it is, how to build, how to deploy).
+  `pkg/` and the page picks up the new build without a stale mix, under the `/antiyoy/`
+  scope.
+- `README.md` for this repo (what it is, how to build, how to deploy).
 
-Exit: the URL installs on Chrome desktop and in Android emulation; Lighthouse reports
-installable; the update path verified; roadmap marked done.
+Exit: `https://sasky.nz/antiyoy/` installs on Chrome desktop and in Android emulation;
+Lighthouse reports installable; the update path verified; roadmap marked done.
 
 ## 8. Cross-cutting rules for the builder
 
@@ -388,5 +423,5 @@ installable; the update path verified; roadmap marked done.
 Bevy UI feature flags and text pipeline for 0.20.1; the safe-area mechanism on the
 web; icon rasterisation tooling; the exact render-to-texture setup for the DPR cap;
 IndexedDB plumbing details; animation timings not in the spec; the AI pacing on rival
-turns; how levels are packaged for the service worker; Vercel configuration details;
+turns; how levels are packaged for the service worker; Netlify header details;
 the shape of the manifest file; test organisation inside each crate.
