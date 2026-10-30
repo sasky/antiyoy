@@ -66,6 +66,8 @@ pub fn setup_present(
     let image = images.add(target_image(physical));
     commands.spawn((
         Camera2d,
+        // Bevy UI renders on this camera (the 3D one draws into the offscreen image).
+        IsDefaultUiCamera,
         Camera {
             order: 1,
             clear_color: ClearColorConfig::Custom(srgb(VOID)),

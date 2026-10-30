@@ -16,6 +16,8 @@ webgpu = ["bevy/webgpu"]
 antiyoy-core.workspace = true
 antiyoy-levels.workspace = true
 antiyoy-ai.workspace = true
+serde.workspace = true
+serde_json.workspace = true
 bevy = { version = "=0.20.1", default-features = false, features = [
     "std",
     "async_executor",
@@ -36,6 +38,13 @@ bevy = { version = "=0.20.1", default-features = false, features = [
     "mouse",
     "touch",
     "keyboard",
+    # HUD (M4): Bevy UI with picking; fonts are bundled, so no `default_font`.
+    "bevy_ui",
+    "bevy_ui_render",
+    "bevy_text",
+    "bevy_picking",
+    "ui_picking",
+    "bevy_ui_widgets",
 ] }
 
 # Native dev builds can save screenshots.
@@ -49,4 +58,13 @@ png = "0.18"
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 bevy = { version = "=0.20.1", default-features = false, features = ["web"] }
 # Already in the tree via winit; used directly for devicePixelRatio and media queries.
-web-sys = { version = "0.3", features = ["Window", "MediaQueryList", "Location"] }
+web-sys = { version = "0.3", features = [
+    "Window",
+    "MediaQueryList",
+    "Location",
+    "Storage",
+    "CssStyleDeclaration",
+    "Document",
+    "Element",
+    "HtmlElement",
+] }

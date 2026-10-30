@@ -15,6 +15,7 @@ mod board;
 mod camera;
 mod floor;
 mod geom;
+mod hud;
 mod materials;
 mod models;
 mod palette;
@@ -100,6 +101,7 @@ fn main() {
                 }),
         )
         .add_plugins(floor::FloorPlugin)
+        .add_plugins(hud::HudPlugin)
         .add_systems(
             Startup,
             (

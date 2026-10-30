@@ -51,6 +51,11 @@ if compgen -G "assets/models/*.glb" >/dev/null; then
   mkdir -p "$PKG/assets/models" && cp assets/models/*.glb "$PKG/assets/models/"
 fi
 
+# HUD fonts and icon PNGs ride along under the same versioned path.
+mkdir -p "$PKG/assets/fonts" "$PKG/assets/icons/png"
+cp assets/fonts/*.ttf "$PKG/assets/fonts/"
+cp assets/icons/png/*.png "$PKG/assets/icons/png/"
+
 cp pwa/index.html pwa/loader.js pwa/sw.js pwa/manifest.webmanifest "$DIST/"
 cp -R pwa/icons "$DIST/icons"
 echo "export const BUILD = \"$BUILD\";" > "$DIST/build.js"

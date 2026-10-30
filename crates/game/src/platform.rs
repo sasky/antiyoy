@@ -14,6 +14,10 @@ pub struct Platform {
     pub phone: bool,
     /// Redraw rate while ready units pulse.
     pub pulse_fps: f32,
+    /// Safe-area insets in CSS px: top, right, bottom, left. Browser: the `--sa-*`
+    /// custom properties `pwa/index.html` sets from `env(safe-area-inset-*)`; else zero.
+    #[allow(dead_code)] // read by the HUD layout (later M4 tasks)
+    pub safe_area: [f32; 4],
 }
 
 /// The spec caps the device pixel ratio at 2. Applied by rendering the board into an
@@ -40,6 +44,7 @@ impl Platform {
                 dpr: w.device_pixel_ratio() as f32,
                 phone: media("(pointer: coarse)"),
                 pulse_fps,
+                safe_area: read_safe_area(),
             }
         }
         #[cfg(not(target_arch = "wasm32"))]
@@ -50,6 +55,7 @@ impl Platform {
                 dpr: dpr_override().unwrap_or(1.0),
                 phone: flag("ANTIYOY_PHONE"),
                 pulse_fps,
+                safe_area: [0.0; 4],
             }
         }
     }
@@ -58,6 +64,26 @@ impl Platform {
     pub fn over_dpr_cap(&self) -> bool {
         self.dpr > MAX_DPR
     }
+}
+
+/// Reads `--sa-t --sa-r --sa-b --sa-l` from the computed style of `document.body`.
+#[cfg(target_arch = "wasm32")]
+fn read_safe_area() -> [f32; 4] {
+    let read = || -> Option<[f32; 4]> {
+        let window = web_sys::window()?;
+        let body = window.document()?.body()?;
+        let style = window.get_computed_style(&body).ok()??;
+        let get = |name: &str| {
+            style
+                .get_property_value(name)
+                .ok()
+                .and_then(|v| v.trim().trim_end_matches("px").parse::<f32>().ok())
+                .filter(|v| v.is_finite() && *v >= 0.0)
+                .unwrap_or(0.0)
+        };
+        Some([get("--sa-t"), get("--sa-r"), get("--sa-b"), get("--sa-l")])
+    };
+    read().unwrap_or([0.0; 4])
 }
 
 /// Native: `ANTIYOY_DPR=<f32>` emulates a device pixel ratio (window scale-factor

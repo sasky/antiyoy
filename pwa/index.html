@@ -12,6 +12,10 @@
   <link rel="apple-touch-icon" href="icons/icon-192.png">
   <style>
     html, body { margin: 0; height: 100%; background: #07090D; overflow: hidden; overscroll-behavior: none; }
+    body {
+      --sa-t: env(safe-area-inset-top, 0px); --sa-r: env(safe-area-inset-right, 0px);
+      --sa-b: env(safe-area-inset-bottom, 0px); --sa-l: env(safe-area-inset-left, 0px);
+    }
     body { touch-action: none; -webkit-user-select: none; user-select: none; }
     #game { display: block; width: 100vw; height: 100vh; height: 100dvh; outline: none; }
     #status {
