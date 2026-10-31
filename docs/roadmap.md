@@ -15,7 +15,7 @@ milestone.
 | — | TypeScript port removed; specs moved to `specs/` | done | `de2f573` |
 | — | Blender assets: all 25 models | done | `d364117` |
 | M3 | Real models, DPR cap, floor grid, size and load numbers | done | `75288e5` |
-| M4 | Playable loop: buy-as-attack rule, Bevy UI HUD, recruit and build, autosave | done | `056eea2` |
+| M4 | Playable loop: buy-as-attack rule, Bevy UI HUD, recruit and build, autosave | done | `e9514a4` |
 | M5 | Heuristic AI (Java Generic chain: Easy, Normal, Hard, Expert, Balancer) | not started | |
 | M6 | Campaign: level converter, menus, progress | not started | |
 | M7 | Polish and performance | not started | |
@@ -147,10 +147,13 @@ icon fixes.
 
 **Open for Cam**
 - The pivot decision itself (MVP-2), with the recommendation above.
-- Budgets: WebGPU first load over by 113 KB, WebGL2 first load on the line; WebGL2 first frame 10.4 s against the 10 s ceiling; whether fonts
+- Budgets: WebGPU first load over by 113 KB, WebGL2 first load on the line (1,455 B over after the final-review fixes);
+  WebGL2 first frame 10.4 s against the 10 s ceiling; whether fonts
   and icons should count in `sizes.sh` (they are not in the confirmed budget's measure).
 - Sheet vs asset-spec differences raised in H2, H8, H9 and H12 (and the overlay's NEXT at 40 %).
 - I4: the selected province stays selected after END TURN.
+- Menu RESTART wipes the autosave with one tap and no confirmation (as the plan's Task 4 specifies); add a
+  confirm step?
 - A hand-played win on desktop and in phone emulation, and a pass on a real notched phone (V15).
 
 ## After the MVP
