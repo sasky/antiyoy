@@ -41,16 +41,16 @@ impl Difficulty {
 }
 
 /// The AI for `fraction` at `difficulty`. `Master` uses the Balancer brain.
-/// Until the brains land every difficulty falls back to [`RandomAi`].
+/// Expert, Balancer and Master fall back to [`RandomAi`] until their brains land.
 pub fn make_ai(difficulty: Difficulty, fraction: u8, seed: u64) -> Box<dyn Ai + Send + Sync> {
-    let _ = fraction;
+    use heuristic::{Easy, Hard, HeuristicAi, Normal};
     match difficulty {
-        Difficulty::Easy
-        | Difficulty::Normal
-        | Difficulty::Hard
-        | Difficulty::Expert
-        | Difficulty::Balancer
-        | Difficulty::Master => Box::new(RandomAi::new(seed)),
+        Difficulty::Easy => Box::new(HeuristicAi::new(Easy, fraction, seed)),
+        Difficulty::Normal => Box::new(HeuristicAi::new(Normal, fraction, seed)),
+        Difficulty::Hard => Box::new(HeuristicAi::new(Hard, fraction, seed)),
+        Difficulty::Expert | Difficulty::Balancer | Difficulty::Master => {
+            Box::new(RandomAi::new(seed))
+        }
     }
 }
 

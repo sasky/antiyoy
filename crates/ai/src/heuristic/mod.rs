@@ -1,21 +1,176 @@
 //! The heuristic AI: plans a whole turn against a scratch copy of the state, then
 //! hands the recorded commands out one per [`Ai::next_command`] call.
 
+pub mod base;
 pub mod cx;
+pub mod easy;
+pub mod hard;
+pub mod normal;
 pub mod query;
 #[cfg(test)]
 mod test_board;
 
 use std::collections::VecDeque;
 
+pub use base::Base;
 pub use cx::{Cx, MAX_STEPS};
+pub use easy::Easy;
+pub use hard::Hard;
+pub use normal::Normal;
 
 use crate::Ai;
-use antiyoy_core::{Command, GameRng, State, check};
+use antiyoy_core::{Command, Coord, GameRng, State, check};
 
 /// A strategy that plays one turn by calling [`Cx::exec`].
+///
+/// The methods mirror the Java `ArtificialIntelligence` chain. Every default body is a
+/// free function in [`base`] taking the brain as its first argument, so calls inside it
+/// dispatch to the brain's overrides (Java virtual calls) and an override can call the
+/// Java `super` body directly (`base::decide_about_unit(self, ..)`). A difficulty
+/// overrides only what its Java class overrides; a brain that extends another
+/// difficulty (Java Balancer extends Expert) reuses that difficulty's free functions.
+///
+/// `pi` is an index into `cx.state.provinces`. A capture can merge, split or remove
+/// provinces, so every body re-checks that `pi` is still one of the AI's provinces and
+/// does nothing (or returns false/`None`) when it is not.
 pub trait Brain: Send + Sync {
-    fn make_move(&mut self, cx: &mut Cx);
+    /// Java `makeMove`: `move_units`, then `spend_money_and_merge_units`.
+    fn make_move(&mut self, cx: &mut Cx) {
+        base::make_move(self, cx)
+    }
+
+    /// Java `moveUnits`: `decide_about_unit` for each ready unit with somewhere to go.
+    fn move_units(&mut self, cx: &mut Cx) {
+        base::move_units(self, cx)
+    }
+
+    /// Java `decideAboutUnit`: palms (strength <= 2), else attack, else trees, else
+    /// step back from the perimeter.
+    fn decide_about_unit(&mut self, cx: &mut Cx, unit: Coord, moves: &[Coord], pi: usize) {
+        base::decide_about_unit(self, cx, unit, moves, pi)
+    }
+
+    /// Java `checkToCleanSomePalms`: move onto the first own palm hex in `moves`.
+    fn clean_some_palms(&mut self, cx: &mut Cx, unit: Coord, moves: &[Coord], pi: usize) -> bool {
+        base::clean_some_palms(self, cx, unit, moves, pi)
+    }
+
+    /// Java `checkToCleanSomeTrees`: move onto the first own tree hex in `moves`.
+    fn clean_some_trees(&mut self, cx: &mut Cx, unit: Coord, moves: &[Coord], pi: usize) -> bool {
+        base::clean_some_trees(self, cx, unit, moves, pi)
+    }
+
+    /// Java `pushUnitToBetterDefense`: step onto the first adjacent own free hex with
+    /// no enemy hex next to it.
+    fn push_unit_to_better_defense(&mut self, cx: &mut Cx, unit: Coord, pi: usize) {
+        base::push_unit_to_better_defense(self, cx, unit, pi)
+    }
+
+    /// Java `spendMoneyAndMergeUnits`: for each of the AI's provinces, `spend_money`
+    /// then `merge_units`.
+    fn spend_money_and_merge_units(&mut self, cx: &mut Cx) {
+        base::spend_money_and_merge_units(self, cx)
+    }
+
+    /// Java `ArtificialIntelligenceGeneric.spendMoney`: towers, farms, units.
+    fn spend_money(&mut self, cx: &mut Cx, pi: usize) {
+        base::spend_money(self, cx, pi)
+    }
+
+    /// Java `tryToBuildTowers`.
+    fn try_to_build_towers(&mut self, cx: &mut Cx, pi: usize) {
+        base::try_to_build_towers(self, cx, pi)
+    }
+
+    /// Java `findHexThatNeedsTower`: the first province hex where `need_tower_on_hex`.
+    fn find_hex_that_needs_tower(&mut self, cx: &mut Cx, pi: usize) -> Option<Coord> {
+        base::find_hex_that_needs_tower(self, cx, pi)
+    }
+
+    /// Java `needTowerOnHex`: active, free, predicted defence gain >= 5.
+    fn need_tower_on_hex(&mut self, cx: &mut Cx, c: Coord) -> bool {
+        base::need_tower_on_hex(self, cx, c)
+    }
+
+    /// Java `ArtificialIntelligenceGeneric.tryToBuildFarms`.
+    fn try_to_build_farms(&mut self, cx: &mut Cx, pi: usize) {
+        base::try_to_build_farms(self, cx, pi)
+    }
+
+    /// Java `isOkToBuildNewFarm`.
+    fn is_ok_to_build_new_farm(&mut self, cx: &mut Cx, pi: usize) -> bool {
+        base::is_ok_to_build_new_farm(self, cx, pi)
+    }
+
+    /// Java `findGoodHexForFarm`: a uniformly random good farm hex.
+    fn find_good_hex_for_farm(&mut self, cx: &mut Cx, pi: usize) -> Option<Coord> {
+        base::find_good_hex_for_farm(self, cx, pi)
+    }
+
+    /// Java `ArtificialIntelligence.tryToBuildUnits`: palms, attack purchases per
+    /// strength, then the kick-start.
+    fn try_to_build_units(&mut self, cx: &mut Cx, pi: usize) {
+        base::try_to_build_units(self, cx, pi)
+    }
+
+    /// Java `tryToBuildUnitsOnPalms`.
+    fn try_to_build_units_on_palms(&mut self, cx: &mut Cx, pi: usize) {
+        base::try_to_build_units_on_palms(self, cx, pi)
+    }
+
+    /// Java `canProvinceBuildUnit`: money covers the price (the build limit only
+    /// applies with diplomacy).
+    fn can_province_build_unit(&mut self, cx: &mut Cx, pi: usize, strength: u8) -> bool {
+        base::can_province_build_unit(self, cx, pi, strength)
+    }
+
+    /// Java `tryToAttackWithStrength`: buy a unit onto the most attractive capturable
+    /// hex next to the province. True if a unit was bought.
+    fn try_to_attack_with_strength(&mut self, cx: &mut Cx, pi: usize, strength: u8) -> bool {
+        base::try_to_attack_with_strength(self, cx, pi, strength)
+    }
+
+    /// Java `tryToBuiltUnitInsideProvince`. True if a unit was bought.
+    fn try_to_build_unit_inside_province(&mut self, cx: &mut Cx, pi: usize, strength: u8) -> bool {
+        base::try_to_build_unit_inside_province(self, cx, pi, strength)
+    }
+
+    /// Java `mergeUnits`.
+    fn merge_units(&mut self, cx: &mut Cx, pi: usize) {
+        base::merge_units(self, cx, pi)
+    }
+
+    /// Java `tryToMergeWithSomeone`.
+    fn try_to_merge_with_someone(&mut self, cx: &mut Cx, unit: Coord, pi: usize) {
+        base::try_to_merge_with_someone(self, cx, unit, pi)
+    }
+
+    /// Java `mergeConditions` for merging the unit on `unit` onto the one on `target`.
+    fn merge_conditions(&mut self, cx: &mut Cx, pi: usize, unit: Coord, target: Coord) -> bool {
+        base::merge_conditions(self, cx, pi, unit, target)
+    }
+
+    /// Java `moveAfkUnits`: `move_afk_unit` for each ready unit in a province of more
+    /// than 20 hexes.
+    fn move_afk_units(&mut self, cx: &mut Cx) {
+        base::move_afk_units(self, cx)
+    }
+
+    /// Java `moveAfkUnit`: a random move.
+    fn move_afk_unit(&mut self, cx: &mut Cx, unit: Coord, pi: usize) {
+        base::move_afk_unit(self, cx, unit, pi)
+    }
+
+    /// Java `findMostAttractiveHex` with `getAttackAllure`.
+    fn most_attractive_hex(
+        &mut self,
+        cx: &mut Cx,
+        attackable: &[Coord],
+        pi: usize,
+        strength: u8,
+    ) -> Option<Coord> {
+        base::most_attractive_hex(self, cx, attackable, pi, strength)
+    }
 }
 
 /// Wraps a [`Brain`] as an [`Ai`]: plan once per `(round, current_turn)`, replay
