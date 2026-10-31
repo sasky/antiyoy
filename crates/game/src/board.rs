@@ -7,7 +7,7 @@ use std::f32::consts::TAU;
 use std::time::Duration;
 
 use antiyoy_ai::{Ai, RandomAi};
-use antiyoy_core::rules::MAX_STRENGTH;
+use antiyoy_core::rules::{MAX_STRENGTH, unit_tax};
 use antiyoy_core::units::MoveKind;
 use antiyoy_core::{Command, Coord, GameStatus, Object, State, UndoStack, legal_moves};
 use bevy::prelude::*;
@@ -88,7 +88,6 @@ pub enum UiCommand {
     #[allow(dead_code)] // sent by the HUD widgets (M4 Tasks 4–6)
     Menu(bool),
     /// The phone bottom sheet opened at this height (css px), or closed.
-    #[allow(dead_code)] // sent by the HUD widgets (M4 Tasks 4–6)
     Sheet(Option<f32>),
 }
 
@@ -110,6 +109,17 @@ pub struct TrayState {
     pub targets: usize,
 }
 
+/// One RECRUIT option (phone sheet card, desktop strength picker): a unit of strength
+/// index + 1 bought by the selected province. Like [`TrayState`], with its upkeep.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct UnitOption {
+    pub cost: i32,
+    /// Upkeep per turn (positive).
+    pub upkeep: i32,
+    pub affordable: bool,
+    pub targets: usize,
+}
+
 /// Read-only view of the game for the HUD.
 #[derive(Resource, Clone, Debug)]
 pub struct HudSnapshot {
@@ -126,6 +136,9 @@ pub struct HudSnapshot {
     pub province: Option<ProvinceInfo>,
     /// UNIT, TOWER, FORTRESS, FARM, TREE in tray order.
     pub tray: [TrayState; 5],
+    /// Strengths 1–4 for the selected province, whatever strength is picked: the
+    /// UNIT button and the RECRUIT cards stay usable while a cheaper unit fits.
+    pub units: [UnitOption; 4],
     /// The unit strength last picked (1–4).
     pub strength: u8,
     /// The tray item being placed, if any.
@@ -158,6 +171,12 @@ impl Default for HudSnapshot {
             tray: TrayItem::ALL.map(|item| TrayState {
                 item,
                 cost: None,
+                affordable: false,
+                targets: 0,
+            }),
+            units: std::array::from_fn(|i| UnitOption {
+                cost: antiyoy_core::rules::unit_price(i as u8 + 1),
+                upkeep: unit_tax(i as u8 + 1),
                 affordable: false,
                 targets: 0,
             }),
@@ -401,6 +420,20 @@ pub fn fill_snapshot(hud: &mut HudSnapshot, game: &GameRes, sel: &Selection, pla
             targets,
         }
     });
+    hud.units = std::array::from_fn(|i| {
+        let strength = i as u8 + 1;
+        let cost = antiyoy_core::rules::unit_price(strength);
+        UnitOption {
+            cost,
+            upkeep: unit_tax(strength),
+            affordable: hud.human_turn && money.is_some_and(|m| m >= cost),
+            targets: if province.is_some() && hud.human_turn {
+                tray_targets(state, at, TrayItem::Unit, strength).len()
+            } else {
+                0
+            },
+        }
+    });
     hud.strength = sel.strength;
     hud.placing = sel.placing.as_ref().map(|p| p.item);
     hud.hint = hint_text(
@@ -410,6 +443,9 @@ pub fn fill_snapshot(hud: &mut HudSnapshot, game: &GameRes, sel: &Selection, pla
         hud.placing,
         sel.placing.as_ref().map_or(0, |p| p.targets.len()),
     );
+    if let Some(why) = idle_tray_hint(hud, sel.unit.is_some()) {
+        hud.hint = why;
+    }
     hud.hex_info = sel
         .info
         .or(sel.hover)
@@ -418,6 +454,24 @@ pub fn fill_snapshot(hud: &mut HudSnapshot, game: &GameRes, sel: &Selection, pla
     hud.sheet = sel.sheet;
     hud.dpr = platform.dpr;
     hud.reduced_motion = platform.reduced_motion;
+}
+
+/// With a province selected on the human's turn, nothing placing and no unit selected,
+/// the tray hint ("Pick from the tray…") is wrong when every item and strength has no
+/// target: say why instead (docs/decisions.md H8).
+fn idle_tray_hint(hud: &HudSnapshot, unit: bool) -> Option<&'static str> {
+    let stuck = hud.human_turn
+        && hud.province.is_some()
+        && hud.placing.is_none()
+        && !unit
+        && hud.tray.iter().all(|t| t.targets == 0)
+        && hud.units.iter().all(|u| u.targets == 0);
+    let broke = hud.tray.iter().all(|t| !t.affordable) && hud.units.iter().all(|u| !u.affordable);
+    stuck.then_some(if broke {
+        "Not enough funds to buy anything"
+    } else {
+        "No free hex for anything"
+    })
 }
 
 /// Rebuilds the HUD snapshot when the game or the selection changed.

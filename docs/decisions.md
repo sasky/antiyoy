@@ -376,3 +376,55 @@ The `png` Bevy feature was native-only (screenshots), so every HUD icon failed t
 ("invalid image extension: png"). It is now enabled for all targets. Cost, with the Task 4 HUD: WebGL2 wasm
 4,824,381 B brotli, first load 5,209,595 B (budget ≤ 5.02 MB); WebGPU 4,359,067 B brotli, first load
 4,750,300 B, over the 4,681,055 B budget by 69,245 B (≈ 45 KB of it PNG). Raised with the controller for Cam.
+
+### H8. Tray states, UNIT across strengths, and the idle hint
+`hud/tray.rs`, M4 Task 5. A tray button is **disabled** (`InteractionDisabled`, 40 %) without a province,
+off-turn or with no target; **selected** (accent tint 10 %, border 60 %) while `placing == Some(item)`;
+**can't afford** (40 %, still tappable) when the snapshot says unaffordable but it has targets; else glass.
+The brief's "targets == 0" is read per strength for UNIT: `HudSnapshot.units` (new, `[UnitOption; 4]`:
+cost, upkeep, affordable, targets for strengths 1–4) feeds it, so UNIT stays usable while a cheaper unit
+fits even if the last-picked strength (say a knight) cannot be paid; otherwise a touch player could not reach
+the picker or the RECRUIT sheet to pick a peasant again. Picker buttons and sheet cards follow the same rule
+(sheet 07 draws the unaffordable knight disabled), so every zero-target choice is disabled; keys 1–4 still
+enter an unaffordable placement (I3, "Nothing affordable there").
+When a province is selected on the human's turn with nothing placing and no unit selected, and every item
+and strength has zero targets, `fill_snapshot` replaces "Pick from the tray, or tap a unit" with "Not enough
+funds to buy anything" (or "No free hex for anything" when something is affordable but has no room), so the
+fully disabled tray says why (review focus).
+Desktop: sheet 08 puts the cost beside the label; the brief puts it under the label, which is built (raised
+with Cam). Below a 1140 px wide window (measured: the labelled tray ends at 788 px, the undo + END TURN row
+takes 307 px) the labels hide and the buttons show icon + cost, so the tray never runs under END TURN (the
+check's rotated 900×1440 desktop). The picker sits 8 px above UNIT (sheet 07: 72×64, radius 14, cost under
+the icon). Phone bars follow sheets 09 and 11 (icon + cost, bare buttons until selected), with the asset-spec
+phone tray radius 22 (sheet 11 draws 18, raised with Cam) and `PHONE_FILL` (sheets draw 0.78, raised).
+Phone TOWER / FORTRESS / FARM / TREE enter placement directly (and close an open sheet); phone UNIT opens
+the sheet. Every button sends what its key sends (picker `n` = key `n`: `Strength(n)`, `Tray(Unit)`).
+
+### H9. The bottom sheet: what Bevy UI matches and what it does not
+`hud/sheet.rs`, sheet 10: grab handle, RECRUIT | BUILD tabs (HUD-local `SheetTab`, never sent to the game),
+2×2 cards and the hint + CANCEL row; radius 28 on top, top border white 14 %, a `BoxShadow` 0 −20 40 black
+50 %. Height is fixed per layout so `Sheet(Some(h))` is exact: 369 px portrait (sheet 10 is 404 with its
+34 px home-indicator padding; 20 here, safe areas are Task 8's), 277 px landscape (centred, 520 wide, 56 px
+cards: sheet 10's 404 px cannot fit a 390 px tall screen; no sheet draws it). Cards: RECRUIT = price ·
+−upkeep/turn as drawn; BUILD = price only (no sheet draws it; the per-turn effect of a building is not in the
+snapshot); short of money "need N more", affordable with no room "no free hex". The selected RECRUIT card is
+the picked strength (sheet 10 highlights the peasant); the selected BUILD card is the active placement. The
+hint beside CANCEL is static per tab ("Pick a unit, then tap a lit hex"); sheet 10's "Tap a lit hex to place
+a peasant" describes a placement already running, but here a card closes the sheet and starts it.
+Differences, **raised with Cam**: fill `PHONE_FILL` (0.86, the brief) instead of sheet 10's 0.94; CANCEL
+radius 16 (button token) instead of 14; selected tint 12 % on the phone sheets and tray, 10 % on desktop (the
+brief), both inside the token's 9–12 %.
+Not matched: **no backdrop blur** in Bevy UI. Without it, and with linear-space blending, the 0.86 fill let
+END TURN and lit tiles show through at about four times the CSS strength (seen in the first phone
+screenshot). The sheet's fill alpha is therefore matched to CSS over white (`theme::sheet_fill()`, ≈ 0.975
+linear, `css_over`), and while the sheet is open the hint chip, the undo + END TURN row and the tray hide
+(sheet 10 does not draw them either), so nothing bright sits under it. Accent tints use `css_tint`, the H4
+correction per colour (averaged over channels): 10 % CSS accent is ≈ 1.6 % linear.
+
+### H10. Keeping the focus above the sheet
+`camera::keep_focus_above_sheet` runs after `apply_ui_commands`. When `Selection.sheet` becomes `Some(h)`, or
+changes to another height (a rotation with the sheet open: the HUD rebuild re-sends `Sheet(Some(new h))`, and
+on desktop `Sheet(None)`), it pans once with `CameraRig::pan_pixels` so the focus hex's near (south) edge is at
+or above `window height − h − 24` css px. Focus = the selected unit, else the selected province's capital (the
+province hex when it has none). Only lifts, never zooms (V9: `follows_default` stays). Any layout (ruling 4):
+in landscape the capital ends just under the top chips. The pan is clamped by the board bounds like a drag.

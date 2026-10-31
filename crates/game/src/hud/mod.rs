@@ -1,10 +1,13 @@
 //! The HUD: a Bevy UI plugin that only reads `HudSnapshot` and writes `UiCommand`
 //! (so an HTML pivot would replace this directory): the root node, layout
 //! detection, theme tokens and fonts, and the widgets on top (`status`: funds, turn,
-//! menu, hint, undo, END TURN).
+//! menu, hint, undo, END TURN; `tray`: the build tray and strength picker; `sheet`:
+//! the phone RECRUIT / BUILD bottom sheet).
 
+pub mod sheet;
 pub mod status;
 pub mod theme;
+pub mod tray;
 pub mod widgets;
 
 use bevy::picking::Pickable;
@@ -61,13 +64,19 @@ pub struct HudPlugin;
 impl Plugin for HudPlugin {
     fn build(&self, app: &mut App) {
         app.insert_resource(CurrentLayout(Layout::Desktop))
+            .init_resource::<sheet::SheetTab>()
             .add_systems(Startup, setup_hud)
             .add_systems(
                 Update,
                 (
                     update_layout,
                     status::build_status,
+                    tray::build_tray,
+                    sheet::build_sheet,
                     status::sync_status,
+                    tray::sync_tray,
+                    tray::sync_unit_icon,
+                    sheet::sync_sheet,
                     status::pulse_end_turn,
                     widgets::style_buttons,
                 )

@@ -177,6 +177,48 @@ pub fn set_disabled(commands: &mut Commands, entity: Entity, has: bool, disabled
     }
 }
 
+/// A text or icon inside a button that fades with it: `base` is its full colour, and
+/// [`fade_children`] sets `base` at a multiple of its alpha (CSS `opacity` on the
+/// button, which Bevy UI does not have).
+#[derive(Component, Clone, Copy, Debug)]
+pub struct Tint(pub Color);
+
+/// Sets every [`Tint`]ed text or icon under `root` to its base colour × `alpha`.
+pub fn fade_children(
+    root: Entity,
+    alpha: f32,
+    children: &Query<&Children>,
+    tinted: &mut Query<(&Tint, Option<&mut TextColor>, Option<&mut ImageNode>)>,
+) {
+    for e in children.iter_descendants(root) {
+        let Ok((tint, text, image)) = tinted.get_mut(e) else {
+            continue;
+        };
+        let c = tint.0.with_alpha(tint.0.alpha() * alpha);
+        if let Some(mut t) = text
+            && t.0 != c
+        {
+            t.0 = c;
+        }
+        if let Some(mut i) = image
+            && i.color != c
+        {
+            i.color = c;
+        }
+    }
+}
+
+/// Replaces a button's look and border when they differ (state changes).
+pub fn set_look(look: &mut ButtonLook, border: &mut BorderColor, want: ButtonLook, edge: Color) {
+    if *look != want {
+        *look = want;
+    }
+    let edge = BorderColor::all(edge);
+    if *border != edge {
+        *border = edge;
+    }
+}
+
 /// Shows or hides a node (`Display::None` also removes it from picking).
 pub fn set_shown(node: &mut Node, shown: bool) {
     let display = if shown { Display::Flex } else { Display::None };

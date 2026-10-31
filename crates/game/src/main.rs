@@ -119,6 +119,7 @@ fn main() {
                 handle_input,
                 follow_window_zoom,
                 apply_ui_commands,
+                keep_focus_above_sheet,
                 sync_board,
                 sync_hud,
                 animate_units,

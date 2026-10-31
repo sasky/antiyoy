@@ -260,6 +260,64 @@ impl CameraRig {
     }
 }
 
+/// Clearance (css px) between the focus hex and the top of an open bottom sheet.
+pub const SHEET_CLEARANCE: f32 = 24.0;
+
+/// The `pan_pixels` delta that lifts a hex centred at `focus` (east, north) so its near
+/// (south) edge projects at or above `window_h − sheet_h − SHEET_CLEARANCE` (logical px
+/// from the top), or `None` when it already does. Only lifts, never zooms (V9).
+pub fn sheet_pan(rig: &CameraRig, focus: Vec2, window_h: f32, sheet_h: f32) -> Option<Vec2> {
+    let limit = window_h - sheet_h - SHEET_CLEARANCE;
+    if limit <= 0.0 {
+        return None;
+    }
+    let near_edge = focus.y - crate::geom::SQRT3 / 2.0;
+    let y = window_h / 2.0 - PX_PER_UNIT * rig.zoom * PITCH_SIN * (near_edge - rig.target.y);
+    (y > limit).then(|| Vec2::new(0.0, limit - y))
+}
+
+/// When the phone sheet opens (`Selection.sheet` becomes `Some(h)`, or changes height on
+/// a rotation) in any layout, pans once so the focus hex — the selected unit, else the
+/// selected province's capital — stays above it (docs/decisions.md H10).
+pub fn keep_focus_above_sheet(
+    selection: Res<Selection>,
+    game: Res<GameRes>,
+    window: Single<&Window, With<PrimaryWindow>>,
+    mut rig: ResMut<CameraRig>,
+    mut last: Local<Option<f32>>,
+    mut redraw: MessageWriter<RequestRedraw>,
+) {
+    if selection.sheet == *last {
+        return;
+    }
+    *last = selection.sheet;
+    let Some(h) = selection.sheet else {
+        return;
+    };
+    let state = &game.state;
+    let focus = selection.unit.or_else(|| {
+        let at = selection.province?;
+        Some(
+            state
+                .province_at(at)
+                .and_then(|p| p.capital(&state.field))
+                .unwrap_or(at),
+        )
+    });
+    let Some(focus) = focus else {
+        return;
+    };
+    let delta = sheet_pan(&rig, Vec2::from(focus.world_position()), window.height(), h);
+    if let Some(d) = delta {
+        info!(
+            "camera: pan {:.0} px to keep {focus:?} above the sheet",
+            d.y
+        );
+        rig.pan_pixels(d);
+        redraw.write(RequestRedraw);
+    }
+}
+
 /// Fractional axial → nearest hex (cube rounding).
 pub fn hex_at(x: f32, north: f32) -> Coord {
     let q = x / 1.5;
@@ -775,6 +833,55 @@ mod tests {
     }
 
     #[test]
+    fn a_broke_province_disables_the_tray_and_the_hint_says_why() {
+        use crate::hud::tray::{TrayLook, strength_look, tray_look};
+        let mut g = game(0);
+        let mut sel = Selection::default();
+        on_tap(c(2, 3), &g, &mut sel, 0.0);
+        let hud = snapshot(&g, &sel);
+        assert!(hud.units.iter().all(|u| !u.affordable && u.targets == 0));
+        assert_eq!(hud.hint, "Not enough funds to buy anything");
+        for item in TrayItem::ALL {
+            assert_eq!(tray_look(&hud, item), TrayLook::Disabled, "{item:?}");
+        }
+        assert!((1..=4).all(|s| strength_look(&hud, s) == TrayLook::Disabled));
+        // A key still enters placement (I3): no lit hex, the placement hint, no panic.
+        send(&mut g, &mut sel, UiCommand::Strength(4));
+        send(&mut g, &mut sel, UiCommand::Tray(TrayItem::Unit));
+        let hud = snapshot(&g, &sel);
+        assert_eq!(hud.hint, "Nothing affordable there");
+        assert_eq!(tray_look(&hud, TrayItem::Unit), TrayLook::Disabled);
+        // With money the tray comes back and the usual hint returns.
+        send(&mut g, &mut sel, UiCommand::Cancel);
+        set_money(&mut g.state, 20);
+        let hud = snapshot(&g, &sel);
+        assert_eq!(hud.hint, "Pick from the tray, or tap a unit");
+        assert_eq!(tray_look(&hud, TrayItem::Tower), TrayLook::Default);
+    }
+
+    #[test]
+    fn units_cover_every_strength_whatever_is_picked() {
+        let mut g = game(25);
+        let mut sel = Selection::default();
+        on_tap(c(2, 2), &g, &mut sel, 0.0);
+        send(&mut g, &mut sel, UiCommand::Strength(4));
+        let hud = snapshot(&g, &sel);
+        let costs: Vec<_> = hud.units.iter().map(|u| (u.cost, u.upkeep)).collect();
+        assert_eq!(costs, [(10, 2), (20, 6), (30, 18), (40, 36)]);
+        let afford: Vec<_> = hud.units.iter().map(|u| u.affordable).collect();
+        assert_eq!(afford, [true, true, false, false]);
+        assert!(hud.units[0].targets > 0 && hud.units[1].targets > 0);
+        assert_eq!((hud.units[2].targets, hud.units[3].targets), (0, 0));
+        // The tray's UNIT (priced at the picked knight) cannot pay, yet stays tappable.
+        assert_eq!(hud.tray[0].targets, 0);
+        assert_eq!(
+            crate::hud::tray::tray_look(&hud, TrayItem::Unit),
+            crate::hud::tray::TrayLook::CantAfford
+        );
+        assert_eq!(hud.hint, "Pick from the tray, or tap a unit");
+    }
+
+    #[test]
     fn strength_refreshes_unit_targets() {
         let mut g = game(20);
         g.state.field.hex_mut(c(2, 5)).object = Object::Tower; // (2,4) defends with 2
@@ -942,6 +1049,51 @@ mod tests {
         assert_eq!(frame(&mut world, PointerId::Mouse, Some(button), true), on);
         assert_eq!(frame(&mut world, PointerId::Mouse, Some(button), false), on);
         assert_eq!(frame(&mut world, PointerId::Mouse, None, true), off);
+    }
+
+    #[test]
+    fn sheet_pan_lifts_the_focus_hex_above_the_sheet_only_when_needed() {
+        let mut rig = CameraRig {
+            target: Vec2::new(0.0, 0.0),
+            zoom: 0.85,
+            bounds: Rect::new(-50.0, -50.0, 50.0, 50.0),
+            follows_default: true,
+        };
+        let (h, sheet) = (844.0, 369.0);
+        let limit = h - sheet - SHEET_CLEARANCE;
+        let s = PX_PER_UNIT * rig.zoom * PITCH_SIN;
+        let near_edge_y = |rig: &CameraRig, focus: Vec2| {
+            h / 2.0 - s * (focus.y - crate::geom::SQRT3 / 2.0 - rig.target.y)
+        };
+        // The hex at the centre of the view: its near edge (y ≈ 442) is above 451.
+        assert_eq!(sheet_pan(&rig, Vec2::ZERO, h, sheet), None);
+        // A capital low on the screen (4 units south of the centre).
+        let focus = Vec2::new(1.5, -4.0);
+        assert!(near_edge_y(&rig, focus) > limit);
+        let zoom = rig.zoom;
+        let d = sheet_pan(&rig, focus, h, sheet).expect("pans");
+        assert_eq!(d.x, 0.0);
+        assert!(d.y < 0.0, "content moves up");
+        rig.pan_pixels(d);
+        assert!((near_edge_y(&rig, focus) - limit).abs() < 1e-3);
+        assert_eq!(rig.zoom, zoom, "never zooms (V9)");
+        assert!(rig.follows_default);
+        // Once lifted, opening again does not move it further.
+        assert_eq!(sheet_pan(&rig, focus, h, sheet), None);
+        // Landscape: a shorter window and sheet use the same rule.
+        let l = 390.0 - 277.0 - SHEET_CLEARANCE;
+        let mut rig = CameraRig {
+            zoom: 0.62,
+            target: Vec2::ZERO,
+            ..rig
+        };
+        let d = sheet_pan(&rig, Vec2::new(0.0, -1.0), 390.0, 277.0).expect("pans");
+        rig.pan_pixels(d);
+        let y = 195.0
+            - PX_PER_UNIT * 0.62 * PITCH_SIN * (-1.0 - crate::geom::SQRT3 / 2.0 - rig.target.y);
+        assert!((y - l).abs() < 1e-3, "{y} vs {l}");
+        // A sheet taller than the window: nothing sensible to do.
+        assert_eq!(sheet_pan(&rig, Vec2::new(0.0, -9.0), 300.0, 290.0), None);
     }
 
     #[test]

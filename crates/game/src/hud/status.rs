@@ -77,7 +77,7 @@ pub struct Metrics {
 const END_FONT: f32 = 12.0;
 const END_TRACK: f32 = 0.2;
 /// Phone portrait: the build tray (Task 5) is 72 px tall and the row sits 12 px above it.
-const PHONE_TRAY: f32 = 72.0;
+pub const PHONE_TRAY: f32 = 72.0;
 const STACK_GAP: f32 = 12.0;
 
 pub fn metrics(layout: Layout) -> Metrics {
@@ -267,6 +267,9 @@ pub struct HintChip;
 pub struct UndoButton;
 #[derive(Component)]
 pub struct EndTurnButton;
+/// The undo + END TURN row: hidden while the bottom sheet is open (decisions H9).
+#[derive(Component)]
+pub struct BottomRow;
 
 /// Text nodes the snapshot drives.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
@@ -673,7 +676,7 @@ pub fn spawn_status(commands: &mut Commands, ctx: &Ctx, root: Entity) {
         row.justify_content = JustifyContent::SpaceBetween;
     }
     let bottom = commands
-        .spawn((StatusWidget, container(row)))
+        .spawn((StatusWidget, BottomRow, container(row)))
         .add_children(&[undo, end])
         .id();
 
@@ -718,8 +721,13 @@ pub fn sync_status(
     hud: Res<HudSnapshot>,
     mut texts: Query<(&mut Text, &StatusText)>,
     mut nodes: Query<
-        (&mut Node, Has<FundsChip>, Has<HintChip>),
-        Or<(With<FundsChip>, With<HintChip>, With<MenuPanel>)>,
+        (&mut Node, Has<FundsChip>, Has<HintChip>, Has<BottomRow>),
+        Or<(
+            With<FundsChip>,
+            With<HintChip>,
+            With<MenuPanel>,
+            With<BottomRow>,
+        )>,
     >,
     mut dot: Query<&mut BackgroundColor, With<TurnDot>>,
     undo: Query<(Entity, Has<InteractionDisabled>), With<UndoButton>>,
@@ -739,11 +747,14 @@ pub fn sync_status(
             text.0 = want;
         }
     }
-    for (mut node, funds, hint) in &mut nodes {
+    for (mut node, funds, hint, row) in &mut nodes {
+        // The sheet replaces the hint and the bottom row while it is open (sheet 10).
         let shown = if funds {
             hud.province.is_some()
         } else if hint {
-            hint_shown(hud.hint, hud.status)
+            hint_shown(hud.hint, hud.status) && hud.sheet.is_none()
+        } else if row {
+            hud.sheet.is_none()
         } else {
             hud.menu_open
         };

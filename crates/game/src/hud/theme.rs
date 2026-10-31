@@ -25,18 +25,14 @@ pub const R_BUTTON: f32 = 16.0;
 pub const R_CHIP: f32 = 18.0;
 #[allow(dead_code)] // used by the tray, sheet and game-over tasks (M4 Tasks 5–6)
 pub const R_PILL: f32 = 24.0;
-#[allow(dead_code)] // used by the strength picker (M4 Task 5)
 pub const R_PICKER: f32 = 14.0;
-#[allow(dead_code)] // used by the tray, sheet and game-over tasks (M4 Tasks 5–6)
 pub const R_TRAY: f32 = 22.0;
-#[allow(dead_code)] // used by the tray, sheet and game-over tasks (M4 Tasks 5–6)
 pub const R_SHEET: f32 = 28.0;
 
 pub const BUTTON: f32 = 64.0;
 pub const BUTTON_PHONE: f32 = 56.0;
 pub const CHIP: f32 = 48.0;
 pub const CHIP_PHONE: f32 = 44.0;
-#[allow(dead_code)] // used by the tray, sheet and game-over tasks (M4 Tasks 5–6)
 pub const TOUCH_MIN: f32 = 44.0;
 pub const MARGIN: f32 = 32.0;
 pub const MARGIN_PHONE: f32 = 16.0;
@@ -48,6 +44,18 @@ pub const TITLE: f32 = 30.0;
 #[allow(dead_code)] // used by the tray, sheet and game-over tasks (M4 Tasks 5–6)
 pub const LABEL: f32 = 12.0;
 pub const BODY: f32 = 14.0;
+
+/// Growth colour (`#E8F0FF`): the tree icon is never faction-tinted.
+pub const GROWTH: Color = Color::srgb(232.0 / 255.0, 240.0 / 255.0, 1.0);
+/// Secondary card text on sheet 10 (`#8693A5`).
+pub const TEXT_DIM: Color = Color::srgb(134.0 / 255.0, 147.0 / 255.0, 165.0 / 255.0);
+/// Tray, picker and card states (asset-spec §HUD): selected = accent tint 9–12 % with
+/// a 60 % accent border (10 % on desktop as the brief says, 12 % on the phone sheets),
+/// can't afford and disabled = 40 % opacity.
+pub const SELECTED_FILL: f32 = 0.10;
+pub const SELECTED_FILL_PHONE: f32 = 0.12;
+pub const SELECTED_BORDER: f32 = 0.60;
+pub const FADED: f32 = 0.40;
 
 /// Fill and border of a glass panel: the desktop glass, or the darker phone fill.
 pub fn glass(layout: Layout) -> (BackgroundColor, BorderColor) {
@@ -72,6 +80,39 @@ pub fn css_white(css_alpha: f32) -> Color {
     let target = lin(css_alpha + (1.0 - css_alpha) * bg);
     let alpha = (target - lin(bg)) / (1.0 - lin(bg));
     Color::srgba(1.0, 1.0, 1.0, alpha.clamp(0.0, 1.0))
+}
+
+/// `color` at a CSS alpha, as the sheets mean it (`rgba(…, a)` composited in sRGB over
+/// the void): [`css_white`] for any colour. One alpha cannot match every channel in
+/// linear blending, so this averages the per-channel alphas (docs/decisions.md H4, H9).
+pub fn css_tint(color: Color, css_alpha: f32) -> Color {
+    css_over(color, css_alpha, crate::palette::srgb(crate::palette::VOID))
+}
+
+/// `color` at a CSS alpha, with the linear-blend alpha that gives the CSS result over
+/// `backdrop` (averaged over the channels).
+pub fn css_over(color: Color, css_alpha: f32, backdrop: Color) -> Color {
+    let c = color.to_srgba();
+    let bg = backdrop.to_srgba();
+    let lin = |v: f32| Srgba::gamma_function(v);
+    let alpha = |fg: f32, bg: f32| {
+        let target = lin(css_alpha * fg + (1.0 - css_alpha) * bg);
+        let (f, b) = (lin(fg), lin(bg));
+        if (f - b).abs() < 1e-4 {
+            css_alpha
+        } else {
+            ((target - b) / (f - b)).clamp(0.0, 1.0)
+        }
+    };
+    let a = (alpha(c.red, bg.red) + alpha(c.green, bg.green) + alpha(c.blue, bg.blue)) / 3.0;
+    c.with_alpha(a).into()
+}
+
+/// The bottom sheet's fill: `PHONE_FILL` matched to CSS over a white backdrop (the
+/// worst case: lit tiles, END TURN). Over the void both are near black; uncompensated
+/// 0.86 let bright content show through at about 4× the CSS strength (decisions H9).
+pub fn sheet_fill() -> Color {
+    css_over(PHONE_FILL.with_alpha(1.0), PHONE_FILL.alpha(), Color::WHITE)
 }
 
 /// Asset path (relative to the asset root) of an icon's PNG: `@3x` above a pixel
@@ -135,6 +176,29 @@ mod tests {
             }
             assert!(a < css);
         }
+    }
+
+    #[test]
+    fn css_tint_matches_srgb_compositing_of_the_accent() {
+        let bg = crate::palette::srgb(crate::palette::VOID).to_srgba();
+        let fg = ACCENT.to_srgba();
+        for css in [0.10, 0.12, 0.60] {
+            let a = css_tint(ACCENT, css).alpha();
+            for (f, b) in [(fg.red, bg.red), (fg.green, bg.green), (fg.blue, bg.blue)] {
+                let lin = a * Srgba::gamma_function(f) + (1.0 - a) * Srgba::gamma_function(b);
+                let got = Srgba::gamma_function_inverse(lin);
+                let want = css * f + (1.0 - css) * b;
+                // Averaged over channels: within a few sRGB steps of CSS.
+                assert!((got - want).abs() < 6.0 / 255.0, "{css}: {got} vs {want}");
+            }
+            assert!(a < css);
+        }
+        // The sheet fill: CSS 0.86 over white needs a far more opaque linear alpha.
+        let a = sheet_fill().alpha();
+        assert!(a > 0.95 && a < 1.0, "{a}");
+        // White matches `css_white`.
+        let w = css_tint(Color::WHITE, 0.045).alpha();
+        assert!((w - css_white(0.045).alpha()).abs() < 0.002);
     }
 
     #[test]
