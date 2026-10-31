@@ -18,7 +18,9 @@ pwa/sizes.sh                     # per-bundle wasm raw/.br, JS glue, first-load 
 PLAYWRIGHT_DIR=<dir with node_modules/playwright> node pwa/check.mjs <outdir>   # headless check, both backends × desktop/phone
 #   env: BACKENDS="webgpu webgl2"  WAIT_MS=12000  THROTTLE=fast4g (CDP Fast 4G)  DPR=3 (--force-device-scale-factor=3; runs only phone-dpr3, which emulates 3 to match)  VIEWPORTS="desktop phone phone-dpr3" (filter)  URL=…
 #   THROTTLE blocks service workers (true first load); also asserts the render buffer cap (scale <= 2)
-#   reports firstFrameMs, transferBytes, models, target, targetAfterRotate; errors on unknown material, models != 25 glb, target != viewport, console errors
+#   reports firstFrameMs, transferBytes, models, target, targetAfterRotate, layout, layoutAfterRotate; errors on unknown material,
+#   models != 25 glb, target != viewport, HUD layout != expected (desktop 1440×900 and rotated, phone-portrait 390×844,
+#   phone-landscape after the rotate; the last `hud: layout …` line), console errors
 cargo clippy --workspace --all-targets
 ```
 
@@ -31,8 +33,11 @@ Native dev env vars (`crates/game/src/main.rs`): `ANTIYOY_SCREENSHOT=out.png` (s
 `ANTIYOY_SHOWCASE=1` (one of each model in the human's province), `ANTIYOY_STATUS=won|lost` (level 1 without
 rival / human land, first END TURN sent: the game-over overlay; RETRY restarts the real level), `ANTIYOY_SAVE_DIR=<dir>` (native autosave folder, default `.antiyoy-save`; the web uses
 `localStorage['antiyoy.save']`; `SHOWCASE` and `STATUS` sessions neither resume nor write a save), and the calibration knobs
-`ANTIYOY_TONEMAP`, `ANTIYOY_AMBIENT`, `ANTIYOY_KEY`, `ANTIYOY_BLOOM`, `ANTIYOY_BLOOM_T`.
-Web: `?backend=webgpu|webgl2`, `?reduced-motion`, `?placeholders`. Headless checks use deviceScaleFactor 1
+`ANTIYOY_TONEMAP`, `ANTIYOY_AMBIENT`, `ANTIYOY_KEY`, `ANTIYOY_BLOOM`, `ANTIYOY_BLOOM_T`; also
+`ANTIYOY_SAFE_AREA=t,r,b,l` (emulated safe-area insets, css px) and `ANTIYOY_PROBE=1` (`probe:` log lines for
+scripted play-throughs: camera projection, board state, selection, HUD button rects; decisions D3).
+Web: `?backend=webgpu|webgl2`, `?reduced-motion`, `?placeholders`, `?probe` (only on a bundle built with
+`ANTIYOY_PROBE=1 pwa/build.sh`; the default bundles drop the probe). Headless checks use deviceScaleFactor 1
 normally; for DPR 3 use `DPR=3`, where the emulated factor must equal
 `--force-device-scale-factor` (an emulated factor that differs from Chrome's desyncs winit's canvas sizing).
 
@@ -48,6 +53,7 @@ Setup (once): `rustup` reads `rust-toolchain.toml` (stable + wasm32-unknown-unkn
 | `crates/levels` (`antiyoy-levels`) | Loader for the level JSON (format inherited from the former TS port) + bundled levels (`data/level-1.json`). |
 | `crates/ai` (`antiyoy-ai`) | AI over core. `RandomAi` (random legal moves) now; heuristic AI later. Holds the headless simulation test. |
 | `crates/game` (`antiyoy-game`) | Bevy app: rendering, camera, input, unit-state animation. Reads core state, sends `Command`s. |
+| `crates/game/src/hud/` | The Bevy UI HUD (M4): reads only `HudSnapshot` (platform facts included: dpr, reduced motion, safe area) and writes only `UiCommand`, so an HTML pivot replaces this directory. Rebuilt whole on a layout or safe-area change (`CurrentLayout`); positions per layout from canvas sheets 08/09/11, sizes from the asset-spec tokens (decisions H1–H12, V11–V16). |
 | `pwa/` | `index.html`, `loader.js` (picks the bundle via `navigator.gpu`), `sw.js`, manifest, icons, `build.sh`, `serve.sh`. Output in `pwa/dist/` (ignored). |
 | `assets/models/` | Blender `.glb` files named as in asset-spec.md; the game loads `<name>.glb` if present, else a procedural placeholder. |
 | `docs/` | Design docs (asset-spec, design-concepts, tech-stack, kickoff-prompt), `decisions.md` (rule + visual interpretations), `blender-agent-prompt.md` (the .glb contract). |

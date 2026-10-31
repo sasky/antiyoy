@@ -15,7 +15,7 @@ milestone.
 | — | TypeScript port removed; specs moved to `specs/` | done | `de2f573` |
 | — | Blender assets: all 25 models | done | `d364117` |
 | M3 | Real models, DPR cap, floor grid, size and load numbers | done | `75288e5` |
-| M4 | Playable loop: buy-as-attack rule, Bevy UI HUD, recruit and build, autosave | in progress | |
+| M4 | Playable loop: buy-as-attack rule, Bevy UI HUD, recruit and build, autosave | done | `056eea2` |
 | M5 | Heuristic AI (Java Generic chain: Easy, Normal, Hard, Expert, Balancer) | not started | |
 | M6 | Campaign: level converter, menus, progress | not started | |
 | M7 | Polish and performance | not started | |
@@ -62,7 +62,92 @@ campaign land.
 Settled 2026-10-31 by Cam, all as recommended: the budget (above); floor grid lines in the tile gaps stay
 (V8); the floating beacon, tip and crown stay as drawn (V10); the neutral tile top's +3 red is inside a new
 ±4 tolerance (V1). The five models no M3 frame showed (`tent_offline`, `tent_offline_fort`, `tent_crystal`,
-`tent_crystal_fort`, `fx_attack_hex`) are verified in play in M4 (plan Task 8 Step 3).
+`tent_crystal_fort`, `fx_attack_hex`) were seen in play on the web in M4 (below; no `ANTIYOY_SHOWCASE` fallback
+was needed).
+
+## M4 HUD report (Bevy UI)
+
+For the MVP-2 decision: keep the Bevy UI HUD or pivot to an HTML overlay (the M7 plan carries both variants).
+Everything below was built and measured on 2026-10-31 (plan Tasks 2–8; decisions H1–H12, I1–I10, V11–V16).
+
+**Acceptance (Task 8).** Level 1 was won against `RandomAi` three times on the WebGPU web build, once per
+layout, by a scripted Playwright driver that only taps the board and the HUD (mouse on desktop 1440×900; CDP
+touches, finger down 60 ms, in phone emulation 390×844 and 844×390). It reads positions from the dev probe
+(decisions D3) and never calls the game. Each game ran 21–22 turns and exercised recruit (one peasant onto own
+land), build a tower, buy-as-attack (49–50 purchases), moves and attacks (162), END TURN every turn, and closing
+the tab mid-turn on turn 3 and reopening: `save: resumed level 1` and an identical board. Every game ended on
+the VICTORY overlay (`pwa/dist-shots/m4/{desktop,phone,landscape}-end.png`; the landscape one is the overlay
+shot Task 6 lacked). On phones every purchase went through the UNIT button and the RECRUIT sheet's cards. A
+hand-played win by a person is still Cam's to do; the scripted one plays like a player but is not one.
+The five models M3 never showed were seen in play in a fourth, shorter desktop game by the same driver that
+saved up for a fortress (zoom 1.6): `fx_attack_hex` on the targets of a
+selected unit, `tent_crystal` / `tent_offline` on the tower the player builds next to rival land, and
+`tent_crystal_fort` / `tent_offline_fort` on a fortress the player builds (`pwa/dist-shots/m4/model-*.png`).
+
+**Matched the sheets**
+- Placement of every widget on sheets 08 (desktop), 09 (phone portrait), 11 (phone landscape), 07 (strength
+  picker) and 10 (bottom sheet): corners, rows, tray, picker, sheet with RECRUIT / BUILD tabs and 2×2 cards.
+- The asset-spec tokens: radii 16/18/24/14/22/28 including top-only corners, sizes 64/56 and 48/44, touch targets
+  ≥ 44, margins 32 and 16 + safe area (V15), accent `#8FF3FF`, END TURN text `#031317`.
+- Type: Michroma and Saira at weights 400 and 600 (variable font), letter tracking (`LetterSpacing`, 0.1–0.22em
+  as drawn), line height 1, U+2212. No text tracking or weight limit was found.
+- END TURN: filled accent, glow (`BoxShadow`), the pulse on the shared 1.6 s clock (V13), the static
+  reduced-motion outline; undo and END TURN disabled states.
+- Tray states (selected, default, can't afford, disabled), the hint chip, hex info on hover and long-press, the
+  win / lose overlay with RETRY, the menu with RESTART.
+- Input: headless buttons (`Button`, `Activate`, `Pressed`, `InteractionDisabled`), layering (`GlobalZIndex`), a
+  dim that blocks the HUD and the board, keyboard parity, and the HUD rebuilt on rotation with the selection, menu
+  and an open sheet kept. `pwa/check.mjs` asserts the layout on both backends.
+
+**Did not match**
+- **No backdrop blur** (V12). Desktop glass is the bare 4.5 % fill, so towers and lit tiles stay sharp behind chips
+  (the funds chip over a rival tent in `phone-play.png`). Text panels (menu, hex info) use the dark phone fill
+  everywhere; the bottom sheet and the game-over dim are compensated to near-opaque (H9, H12).
+- **Alpha blends in linear light**, not sRGB as CSS does: every translucent fill, tint and border needed a
+  correction (H4 `css_white`, `css_tint`, `sheet_fill`, `overlay_dim`), exact over one backdrop only; glass over
+  bright tiles is fainter than CSS would draw it.
+- **No group opacity, inset shadow or image drop-shadow**: 40 % states are set per node (`fade_children`),
+  END TURN lacks its top highlight, the funds icon and selected icons lack their glow.
+- **`Hovered` follows the mouse only** in Bevy 0.20.1, so the HUD's tap gate reads the picking hover map (H1) and
+  touch never shows hover styling. **Taps within one frame** were lost by bevy_picking; fixed locally (V16).
+- **Icons are PNGs** at 1× and 2× (rasterised from the SVGs), not `currentColor` SVG; the `png` decoder costs
+  ≈ 45 KB br (H7).
+- **Layout compromises**: asset-spec tokens over the sheets where they disagree (H2: landscape buttons 56 not 52,
+  funds number 18 not 16, chip radius 18 not 16, END TURN label 12); desktop tray cost under the label and labels
+  dropped below 1140 px wide (H8); a compact landscape sheet that no canvas sheet draws, 520 × 277 (H9); the hint, undo row and
+  tray hidden while the sheet is open (H9); no tablet layout (V11).
+
+**Cost**
+- Tasks: 8 (Task 1 the rule, Tasks 2–6 the HUD, Task 7 autosave, Task 8 this), 4 fix rounds (Tasks 2, 4, 5, 7).
+  Wall clock 11:49 → 16:48 NZDT (`84c27e0` → `056eea2`), about 5 hours. `crates/game/src/hud/` is 4,451 lines
+  with tests.
+- Wasm, Bevy UI foundation alone (Task 2 vs M3): WebGPU +4,857,266 B raw / +933,844 B brotli; WebGL2
+  +4,854,472 / +932,535. An HTML overlay would drop most of this (bevy_ui, bevy_text, the text stack, png) and
+  add a small JS/DOM bridge.
+- First-load bytes now (`pwa/sizes.sh`, two builds of the same code, `20261031033917-1c10649` and
+  `20261031035216-056eea2`; brotli varies by ~1.8 KB between them): WebGPU **4,794,479–4,796,325 B, 113–115 KB
+  over** the 4,681,055 B budget; WebGL2 **5,260,461–5,262,050 B, on the line** of 5,260,946 B (485 B under to
+  1,104 B over). `sizes.sh` does not count the HUD fonts
+  (Saira variable 484 KB + Michroma 64 KB, served uncompressed) or the icons: the measured Fast 4G transfer is
+  5,359,853 B (WebGPU) and 5,825,835 B (WebGL2).
+- Time to first frame, phone emulation, Fast 4G (headless Chrome, service workers blocked, three runs each):
+  WebGPU 9.47–9.51 s (M3: 7.35 s), **WebGL2 10.40–10.43 s, over the 10 s ceiling**.
+- Cheap options, not taken (Cam's call): brotli the fonts in `build.sh` (or subset Saira to Latin caps, digits
+  and the two weights), icons as one pre-decoded atlas to drop the `png` decoder, then trim Bevy features.
+
+**Recommendation:** keep Bevy UI. Every interaction the MVP needs works in all three layouts (won on WebGPU; on
+WebGL2 a 4-turn phone game ran the same steps, resume included, and the headless check and tap probe passed), and nothing is hover-only; the misses are cosmetic (blur, shadows, linear blending), each with a workaround in
+place. The real cost is bytes and seconds, and the cheapest of those (fonts) is a build-script change, not a
+pivot. Pivot to HTML only if frosted glass is a must-have or the size budget cannot be met after the font and
+icon fixes.
+
+**Open for Cam**
+- The pivot decision itself (MVP-2), with the recommendation above.
+- Budgets: WebGPU first load over by 113 KB, WebGL2 first load on the line; WebGL2 first frame 10.4 s against the 10 s ceiling; whether fonts
+  and icons should count in `sizes.sh` (they are not in the confirmed budget's measure).
+- Sheet vs asset-spec differences raised in H2, H8, H9 and H12 (and the overlay's NEXT at 40 %).
+- I4: the selected province stays selected after END TURN.
+- A hand-played win on desktop and in phone emulation, and a pass on a real notched phone (V15).
 
 ## After the MVP
 

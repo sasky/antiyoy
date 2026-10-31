@@ -24,6 +24,16 @@ Each build gets an id (`UTC timestamp-git short hash`). Wasm, JS glue and `.glb`
 manifest, icons) is network-first. The page tells the worker its build id and older `pkg/` entries are
 deleted.
 
+### D3. Dev probe for scripted play-throughs (M4 Task 8)
+A headless driver cannot read the board from pixels, and `ANTIYOY_LOOK` / the camera env vars do not exist on
+the web. With `?probe` (web) or `ANTIYOY_PROBE=1` (native) the game logs `probe: view` (window positions of
+three world points; the camera is orthographic, so any hex projects affinely), `probe: state` (every land hex
+and province, on each game change), `probe: sel` (selection, unit moves, placement targets) and the HUD logs
+`probe: ui` (each shown button's rect). The systems are added only when the flag is set. On the web the
+probe also needs a bundle built with `ANTIYOY_PROBE=1 pwa/build.sh` (a compile-time `option_env!`): in the
+default bundles the branch is dead and the optimiser drops the probe, so it costs the shipped wasm nothing. The M4 play-through driver taps only where these
+lines say the hexes and buttons are; it never calls the game.
+
 ## Rules
 
 ### R1. Off-map counts as water
@@ -250,6 +260,66 @@ zoom (bloom on M_Cap covers it), and the only piece that reads as detached is th
 Light Tent apex by design. **Decision:** keep the spec geometry; `assets/blender/build_assets.py` is not changed.
 Revisit only if a later screenshot shows a unit cap floating at play scale.
 
+### V11. No tablet layout between the phone and desktop layouts (M4)
+The MVP spec names three layouts: phone portrait (< 600 wide), phone landscape (short side < 500) and
+tablet/desktop (≥ 900 wide). A window 600–899 wide with a short side of 500 or more (an iPad in portrait, a
+narrow desktop window) fits none of them. **Decision** (`hud::layout_for`): it gets the desktop layout, which the
+tray already adapts to below 1140 px by dropping its labels (H8); a separate tablet layout waits for a canvas
+sheet. Checked by the rotated desktop in `pwa/check.mjs` (900×1440 → `desktop`).
+
+### V12. Glass without backdrop blur (M4)
+asset-spec's glass is white 4.5 % with a 10 px backdrop blur; Bevy UI 0.20 has no backdrop filter. **Decision:**
+desktop chips, tray and buttons keep the 4.5 % fill and 12 % border (alpha matched to CSS over the void, H4) with
+no blur, which reads correctly over the void but lets bright tents and lit tiles show through more sharply
+than the sheets. Panels that hold text over the board (menu, hex info) use the dark phone fill on every layout
+(H5, H11); the bottom sheet and the game-over dim are compensated to near-opaque (H9, H12). If a later sheet
+needs real frosted glass, it is the main argument for the HTML pivot (see the roadmap's M4 HUD report).
+
+### V13. END TURN pulse mapping (M4)
+asset-spec: "When no unit is ready, the END TURN button pulses on the same 1.6 s clock", without saying how a
+flat button pulses. **Decision:** it borrows the ready ring's curve: an `Outline` around the button whose alpha
+falls `0.8 → 0` and whose width grows `2 → 8` px over the shared phase (`HudSnapshot.pulse_phase`, the same
+clock as `fx_ready_ring`'s alpha 0.8 → 0 and radius 0.34 → 0.60). Reduced motion: a static outline at alpha 0.5,
+width 4 (as the static ready ring is 50 %). The glow (`BoxShadow`) stays constant. `status::pulse_outline`, H6.
+
+### V14. A selected province has no tile tint (M4)
+The canvas sheets show the selected province only through the funds chip; asset-spec has no "selected
+province" tile state (sheet 03's states are owner tint, lit target, and unit states). **Decision:** selecting a
+province changes no tile: the funds chip appears, the tray enables and placement targets light up; the
+selected unit keeps `fx_select_ring`. Revisit if play-testing shows players lose track of which province they
+are buying for (two provinces side by side); a faint border tint would be a V2-style overlay.
+
+### V15. Safe area (M4 Task 8)
+asset-spec: "screen margin 32 (phone 16 + safe-area inset)"; sheet 11: "56 px side margins clear the notch";
+sheet 10 draws 34 px under the sheet's CANCEL row, the iPhone home-indicator inset. **Decision:**
+`Platform.safe_area` (the `--sa-*` properties `pwa/index.html` reads from `env(safe-area-inset-*)`) is re-read on
+every window size change (rotation moves the notch) and reaches the HUD as `HudSnapshot.safe_area` (the HUD
+still imports nothing game-side). Each edge's widgets move in by `safe_shift(margin, inset)` =
+`max(0, inset − max(0, margin − 16))`, so an edge ends at `max(margin, 16 + inset)`: portrait 16 + inset on every
+edge; landscape sides `max(56, 16 + inset)` (a 47 px notch gives 63); the landscape top (14) and bottom (20)
+move by the inset beyond their own 16-or-less allowance; desktop `max(32, 16 + inset)`. Everything anchored to an
+edge moves with it (the undo + END TURN row and the hint above the tray, the docked hex info). The bottom
+sheet's bottom padding is `max(20, bottom inset)` (sheet 10: 34 on an iPhone, so 383 px tall in portrait), and its
+reported height follows, so the pan above it (H10) does too. A new safe area alone rebuilds the HUD, like a
+layout change; `hud: layout …` then carries ` safe-area t/r/b/l`. Native: `ANTIYOY_SAFE_AREA=t,r,b,l` emulates an
+inset (`pwa/dist-shots/m4/safe-area-portrait.png`: 47/0/34/0). Not yet seen on a real notched phone (iPhone pass
+after the MVP).
+
+### V16. Taps that start and end in one frame (M4 Task 8)
+bevy_picking 0.20.1 sends a press to what the pointer hovers now but the release and the click to what it
+hovered on the *previous* frame (`events.rs`: `Press` reads `hover_map`, `Release` reads `previous_hover_map`). A
+touch pointer is spawned on touchstart, so a touch that starts and ends inside one update has no previous hover:
+the HUD button got `Pressed` and never `Activate`, and kept its pressed look until the next tap on it. Measured on
+the web build before the fix: Playwright's `touchscreen.tap` (touchstart and touchend sent together) opened the
+menu 0 times out of 4; CDP touches with a frame between them worked every time. A real finger does this whenever
+one update outlasts the tap (a slow phone frame, an AI turn), so it is not only a Playwright artefact. **Fix**
+(`hud::widgets::finish_fast_taps`, `PreUpdate` after picking): for a pointer pressed and released in the same
+frame, every enabled `Button` it hovers that is still `Pressed` is released and activated, as the click would
+have done; a button the normal click already handled has no `Pressed` left and is not activated twice. After
+the fix: all 12 taps (4 of each kind) on both backends. Pinned by `a_same_frame_tap_activates_the_pressed_button`
+and `other_taps_are_left_to_the_click`. Board taps already handled this case (`handle_input` judges a quick tap
+by distance travelled).
+
 ## Interaction
 
 The board-side interaction model behind the HUD seam (`crates/game/src/intent.rs`, `board.rs` `handle_ui`,
@@ -346,7 +416,7 @@ Positions follow the sheets; sizes follow the asset-spec §HUD tokens wherever a
 (the brief said "chips top-left"; the sheet puts the turn chip beside the menu, kept); undo + END TURN
 bottom-right; 32 px margins. The sheets do not draw the desktop hint: it is centred 16 px above the bottom row
 (64 px buttons), clear of the tray. Phone portrait (sheet 09): chips top, a full-width `undo … END TURN` row
-12 px above the 72 px tray, the hint 12 px above that row; 16 px margins (safe area added in Task 8). Phone
+12 px above the 72 px tray, the hint 12 px above that row; 16 px margins (plus the safe area, V15). Phone
 landscape (sheet 11): corners with 56 px side margins, 14 px top and 20 px bottom, the hint top-centre.
 Sheet differences, **raised with Cam** (the tokens are what is built):
 - sheet 11 draws undo and END TURN at 52 px with radius 14; built at the phone token 56 px, radius 16;
@@ -421,7 +491,7 @@ the sheet. Every button sends what its key sends (picker `n` = key `n`: `Strengt
 `hud/sheet.rs`, sheet 10: grab handle, RECRUIT | BUILD tabs (HUD-local `SheetTab`, never sent to the game),
 2×2 cards and the hint + CANCEL row; radius 28 on top, top border white 14 %, a `BoxShadow` 0 −20 40 black
 50 %. Height is fixed per layout so `Sheet(Some(h))` is exact: 369 px portrait (sheet 10 is 404 with its
-34 px home-indicator padding; 20 here, safe areas are Task 8's), 277 px landscape (centred, 520 wide, 56 px
+34 px home-indicator padding; here `max(20, bottom inset)`, V15), 277 px landscape (centred, 520 wide, 56 px
 cards: sheet 10's 404 px cannot fit a 390 px tall screen; no sheet draws it). Cards: RECRUIT = price ·
 −upkeep/turn as drawn; BUILD = price only (no sheet draws it; the per-turn effect of a building is not in the
 snapshot); short of money "need N more", affordable with no room "no free hex". The selected RECRUIT card is
