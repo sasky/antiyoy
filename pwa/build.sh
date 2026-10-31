@@ -70,6 +70,9 @@ fi
 mkdir -p "$PKG/assets/fonts" "$PKG/assets/icons/png"
 cp assets/fonts/*.ttf "$PKG/assets/fonts/"
 cp assets/icons/png/*.png "$PKG/assets/icons/png/"
+# Brotli sidecars for the assets that shrink (fonts, models). serve.py and the headless check
+# negotiate them; deploy.sh (M8) drops them, Netlify compresses on the fly.
+find "$PKG/assets" -type f \( -name '*.glb' -o -name '*.ttf' \) -exec brotli -f -q 11 -k {} \;
 
 cp pwa/index.html pwa/loader.js pwa/sw.js pwa/manifest.webmanifest "$DIST/"
 cp -R pwa/icons "$DIST/icons"
