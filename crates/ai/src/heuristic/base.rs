@@ -51,11 +51,13 @@ pub fn anchor(cx: &Cx, pi: usize) -> Coord {
     q::capital_or_first(&cx.state, pi)
 }
 
-fn province_hexes(cx: &Cx, pi: usize) -> Vec<Coord> {
+/// A snapshot of province `pi`'s hexes (callers mutate the state while walking it).
+pub fn province_hexes(cx: &Cx, pi: usize) -> Vec<Coord> {
     cx.state.provinces[pi].hexes.clone()
 }
 
-fn ready_unit_at(cx: &Cx, c: Coord) -> Option<u8> {
+/// The strength of the ready unit on `c`, if any.
+pub fn ready_unit_at(cx: &Cx, c: Coord) -> Option<u8> {
     cx.state
         .field
         .hex(c)

@@ -1,9 +1,11 @@
 //! The heuristic AI: plans a whole turn against a scratch copy of the state, then
 //! hands the recorded commands out one per [`Ai::next_command`] call.
 
+pub mod balancer;
 pub mod base;
 pub mod cx;
 pub mod easy;
+pub mod expert;
 pub mod hard;
 pub mod normal;
 pub mod query;
@@ -12,9 +14,11 @@ mod test_board;
 
 use std::collections::VecDeque;
 
+pub use balancer::Balancer;
 pub use base::Base;
 pub use cx::{Cx, MAX_STEPS};
 pub use easy::Easy;
+pub use expert::Expert;
 pub use hard::Hard;
 pub use normal::Normal;
 
