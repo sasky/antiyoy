@@ -73,16 +73,16 @@ pub fn attackable(state: &State, moves: &[Coord], fraction: u8) -> Vec<Coord> {
         .collect()
 }
 
-fn purchase_targets(state: &State, pi: usize, strength: u8, include_neutral: bool) -> Vec<Coord> {
+/// Hexes a unit bought with `strength` could capture next to province `pi`: Java
+/// `findAttackableHexes` over `detectMoveZone(capital, strength)`, so rival and neutral
+/// hexes both count. Legality, including the price, comes from `check`.
+pub fn purchase_attack_targets(state: &State, pi: usize, strength: u8) -> Vec<Coord> {
     let p = &state.provinces[pi];
     let from = capital_or_first(state, pi);
     let mut cands: Vec<Coord> = Vec::new();
     for &c in &p.hexes {
         for n in state.field.adjacent(c) {
-            if n.active
-                && n.fraction != p.fraction
-                && (include_neutral || n.fraction != NEUTRAL_FRACTION)
-            {
+            if n.active && n.fraction != p.fraction {
                 cands.push(n.coord);
             }
         }
@@ -91,18 +91,6 @@ fn purchase_targets(state: &State, pi: usize, strength: u8, include_neutral: boo
     cands.dedup();
     cands.retain(|&at| check(state, Command::BuyUnitAttack { from, at, strength }).is_ok());
     cands
-}
-
-/// Hexes a unit bought with `strength` could capture next to province `pi`, enemy
-/// (non-neutral) hexes only. Legality, including the price, comes from `check`.
-pub fn purchase_attack_targets(state: &State, pi: usize, strength: u8) -> Vec<Coord> {
-    purchase_targets(state, pi, strength, false)
-}
-
-/// Like [`purchase_attack_targets`] but neutral hexes count too (Java's move zone
-/// from the capital includes them).
-pub fn purchase_attack_targets_incl_neutral(state: &State, pi: usize, strength: u8) -> Vec<Coord> {
-    purchase_targets(state, pi, strength, true)
 }
 
 // ---- single-hex predicates
@@ -117,16 +105,15 @@ pub fn is_free(hex: &Hex) -> bool {
     hex.object == Object::None && hex.unit.is_none()
 }
 
-/// A hex belongs to a province iff it is owned land with a land neighbour of the same
-/// fraction (provinces are connected groups of 2+ hexes), which is what core keeps.
+/// Java `Hex.isInProvince`, literally: an active hex with an adjacent active hex of its
+/// own fraction (neutral land included, so neutral hexes can be "in a province").
 fn in_province(field: &Field, c: Coord) -> bool {
     let Some(h) = field.land(c) else {
         return false;
     };
-    h.fraction != NEUTRAL_FRACTION
-        && field
-            .adjacent(c)
-            .any(|n| n.active && n.fraction == h.fraction)
+    field
+        .adjacent(c)
+        .any(|n| n.active && n.fraction == h.fraction)
 }
 
 fn perimeter_with(field: &Field, c: Coord, in_prov: impl Fn(Coord) -> bool) -> bool {
@@ -136,9 +123,11 @@ fn perimeter_with(field: &Field, c: Coord, in_prov: impl Fn(Coord) -> bool) -> b
         .any(|n| n.active && n.fraction != f && in_prov(n.coord))
 }
 
-/// Java `isInPerimeter`: an adjacent active hex of another fraction that is in a province.
+/// Java `isInPerimeter`: an adjacent active hex of another fraction that is "in a
+/// province" in Java's sense (see `in_province`: neutral land with a neutral neighbour
+/// counts, so land beside open neutral country is perimeter).
 pub fn in_perimeter(state: &State, c: Coord) -> bool {
-    perimeter_with(&state.field, c, |n| state.province_index_at(n).is_some())
+    perimeter_with(&state.field, c, |n| in_province(&state.field, n))
 }
 
 /// Java `isDefendedByTower`: an adjacent same-fraction land hex holds a tower.
@@ -453,7 +442,7 @@ pub fn is_hex_defended_by_something_else_balancer(
 }
 
 /// Java `unitCanMoveSafely`: at most 3 adjacent own perimeter hexes would be left
-/// without other defence. Province membership is read off the field (see `in_province`).
+/// without other defence. Province membership follows Java `isInProvince` (see `in_province`).
 pub fn unit_can_move_safely(
     field: &Field,
     unit_from: Coord,
@@ -549,16 +538,33 @@ mod tests {
     }
 
     #[test]
-    fn in_perimeter_next_to_a_rival_province_not_next_to_neutral() {
+    fn in_perimeter_follows_java_is_in_province() {
         let s = Board::new(6, 6)
             .own(0, &[(1, 1), (1, 2)])
             .obj((1, 1), Object::Town)
             .own(1, &[(1, 3), (1, 4)])
             .obj((1, 3), Object::Town)
             .state();
-        assert!(in_perimeter(&s, c(1, 2)));
-        assert!(!in_perimeter(&s, c(1, 1)), "only neutral land beside (1,1)");
-        assert_eq!(perimeter_hexes(&s, 0), vec![c(1, 2)]);
+        assert!(in_perimeter(&s, c(1, 2)), "rival province hex beside it");
+        // (1,1) touches neutral hexes that have neutral neighbours: "in a province" in
+        // Java's sense, so it is perimeter too (decisions A-series: R10).
+        assert!(in_perimeter(&s, c(1, 1)));
+        assert_eq!(perimeter_hexes(&s, 0), vec![c(1, 1), c(1, 2)]);
+
+        // Water everywhere except own (2,2),(2,3) and one isolated neutral hex (3,2).
+        let mut b = Board::new(5, 5)
+            .own(0, &[(2, 2), (2, 3)])
+            .obj((2, 2), Object::Town);
+        for h in b.field.iter_mut() {
+            let keep = [c(2, 2), c(2, 3), c(3, 2)].contains(&h.coord);
+            h.active = keep;
+        }
+        let s = b.state();
+        assert!(
+            !in_perimeter(&s, c(2, 2)),
+            "only water and an isolated neutral hex"
+        );
+        assert!(!in_perimeter(&s, c(2, 3)));
     }
 
     fn two_provinces(rival: &[(i32, i32)]) -> State {
@@ -626,13 +632,26 @@ mod tests {
     fn purchase_attack_targets_on_the_attack_board() {
         let mut s = attack_board();
         set_money(&mut s, c(2, 2), 40);
-        assert_eq!(purchase_attack_targets(&s, 0, 1), vec![c(2, 4)]);
+        // Hand-derived: non-own land touching (2,2)/(2,3) is 7 neutral hexes plus the
+        // rival's (2,4), all undefended at strength 1.
+        let all = vec![
+            c(1, 2),
+            c(1, 3),
+            c(1, 4),
+            c(2, 1),
+            c(2, 4),
+            c(3, 1),
+            c(3, 2),
+            c(3, 3),
+        ];
+        assert_eq!(purchase_attack_targets(&s, 0, 1), all);
         s.field.hex_mut(c(2, 5)).object = Object::Tower; // defends (2,4) with 2
-        assert_eq!(purchase_attack_targets(&s, 0, 1), Vec::<Coord>::new());
-        assert_eq!(purchase_attack_targets(&s, 0, 3), vec![c(2, 4)]);
-        // neutral land next to the province only shows in the inclusive variant
-        let all = purchase_attack_targets_incl_neutral(&s, 0, 1);
-        assert!(all.contains(&c(3, 2)) && !all.contains(&c(2, 4)));
+        let without: Vec<Coord> = all.iter().copied().filter(|&x| x != c(2, 4)).collect();
+        assert_eq!(purchase_attack_targets(&s, 0, 1), without);
+        assert_eq!(purchase_attack_targets(&s, 0, 3), all);
+        // a province that cannot pay has no targets
+        set_money(&mut s, c(2, 2), 5);
+        assert!(purchase_attack_targets(&s, 0, 1).is_empty());
     }
 
     #[test]
@@ -673,14 +692,22 @@ mod tests {
             .own(0, &[(2, 1), (2, 2), (3, 1), (3, 2)])
             .obj((2, 1), Object::Town)
             .state();
-        // (2,3) touches (2,2) and (3,2); (1,2) touches (2,2) only... compare two targets
-        let a = c(1, 1); // adjacent own: (2,1) only (N) and (1,2)? (1,2) neutral
-        let b = c(2, 3); // adjacent own: (2,2) SW, (3,2) NW
+        let a = c(1, 1); // one own neighbour: (2,1)
+        let b = c(2, 3); // two own neighbours: (2,2), (3,2)
         assert!(attack_allure(&s.field, b, 0) > attack_allure(&s.field, a, 0));
         let pick = most_attractive_hex(&s, &[a, b], 0, 1, attack_allure);
         assert_eq!(pick, Some(b));
-        let tie = most_attractive_hex(&s, &[b, b], 0, 1, attack_allure);
-        assert_eq!(tie, Some(b));
+        // equal allure, different hexes: the first wins (both listed orders)
+        let d = c(2, 0); // one own neighbour: (2,1)
+        assert_eq!(attack_allure(&s.field, a, 0), attack_allure(&s.field, d, 0));
+        assert_eq!(
+            most_attractive_hex(&s, &[a, d], 0, 1, attack_allure),
+            Some(a)
+        );
+        assert_eq!(
+            most_attractive_hex(&s, &[d, a], 0, 1, attack_allure),
+            Some(d)
+        );
         assert_eq!(most_attractive_hex(&s, &[], 0, 1, attack_allure), None);
     }
 
@@ -827,15 +854,41 @@ mod tests {
             c(2, 3),
             is_hex_defended_by_something_else_expert
         ));
-        // gain: unit strength 2 onto (2,4): -defense(2,4)=-2 (the unit defends it) + 2, then each
-        // own neighbour of (2,3): (2,2) -2... literal Java sum
-        let g = predict_defense_gain_with_unit(f, c(2, 4), c(2, 3), 2);
-        let expect = -(defense_number(f, c(2, 4), None) as i32)
-            + 2
-            + [c(2, 2), c(2, 4)]
-                .iter()
-                .map(|&n| 2 - defense_number(f, n, None) as i32)
-                .sum::<i32>();
-        assert_eq!(g, expect);
+        // Hand-derived: unit (2,3) str 2 stepping to (2,4): -defense(2,4) = -2 (the unit
+        // itself defends it) + 2 = 0; own neighbours (2,2) (defence 2 via the unit) and
+        // (2,4) (2): each -2 + 2 = 0. Total 0.
+        assert_eq!(predict_defense_gain_with_unit(f, c(2, 4), c(2, 3), 2), 0);
+        // A weak unit beside strong defence loses: strength 1 at (2,3): -2 + 1, then
+        // (2,2) -2 + 1 and (2,4) -2 + 1 = -3 (defences here are from the str-2 unit).
+        assert_eq!(predict_defense_gain_with_unit(f, c(2, 4), c(2, 3), 1), -3);
+    }
+
+    #[test]
+    fn unit_can_move_safely_false_when_too_many_perimeter_hexes_are_left() {
+        // Unit on the centre (4,4) of a 7-hex own cluster, town on N (5,4). Every ring hex
+        // touches open neutral land (Java isInProvince), so is perimeter. The town defends
+        // the centre, NE and NW; N, SE, S, SW are left undefended: 4 > 3.
+        let s = cluster()
+            .obj((4, 4), Object::None)
+            .obj((5, 4), Object::Town)
+            .unit((4, 4), 2, true)
+            .state();
+        assert!(!unit_can_move_safely(
+            &s.field,
+            c(4, 4),
+            is_hex_defended_by_something_else_expert
+        ));
+        // With a tower on S as well only 3 remain undefended: safe.
+        let s2 = cluster()
+            .obj((4, 4), Object::None)
+            .obj((5, 4), Object::Town)
+            .obj((3, 4), Object::Tower)
+            .unit((4, 4), 2, true)
+            .state();
+        assert!(unit_can_move_safely(
+            &s2.field,
+            c(4, 4),
+            is_hex_defended_by_something_else_expert
+        ));
     }
 }
