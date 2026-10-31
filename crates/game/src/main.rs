@@ -41,6 +41,7 @@ mod models;
 mod palette;
 mod platform;
 mod present;
+mod progress;
 mod screens;
 mod storage;
 mod tent;
@@ -152,6 +153,7 @@ fn main() {
         saved: game.version,
         note,
         info,
+        progress: progress::load_progress(&*storage),
     };
 
     let mut app = App::new();

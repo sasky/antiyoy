@@ -59,7 +59,16 @@ pub fn check(state: &State) -> Result<(), Vec<String>> {
         if p.fraction == NEUTRAL_FRACTION {
             v.push(format!("model: neutral province {i}"));
         }
+        // model: every province hex lies on the board (a corrupt save may not); the
+        // connectivity and town checks below index the field, so they skip a province
+        // with one off it
+        let mut on_board = true;
         for &c in &p.hexes {
+            if !f.in_bounds(c) {
+                v.push(format!("model: {c:?} is off the board"));
+                on_board = false;
+                continue;
+            }
             match f.land(c) {
                 Some(h) if h.fraction == p.fraction => {}
                 _ => v.push(format!(
@@ -70,7 +79,11 @@ pub fn check(state: &State) -> Result<(), Vec<String>> {
                 v.push(format!("model: {c:?} in two provinces"));
             }
         }
-        if p.hexes.is_empty() {
+        // model: money never stays negative after a command (bankruptcy resets it)
+        if p.money < 0 {
+            v.push(format!("model: province {i} has money {}", p.money));
+        }
+        if p.hexes.is_empty() || !on_board {
             continue;
         }
         // provinces: ProvinceConnected
@@ -102,10 +115,6 @@ pub fn check(state: &State) -> Result<(), Vec<String>> {
                 "OneCapitalPerProvince: province {i} has {towns} towns"
             ));
         }
-        // model: money never stays negative after a command (bankruptcy resets it)
-        if p.money < 0 {
-            v.push(format!("model: province {i} has money {}", p.money));
-        }
     }
     // model: every owned group of 2+ hexes is a province (detection is complete)
     let mut visited = HashSet::new();
@@ -131,4 +140,38 @@ pub fn check(state: &State) -> Result<(), Vec<String>> {
     }
 
     if v.is_empty() { Ok(()) } else { Err(v) }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::hex::Field;
+    use crate::{new_state, start};
+
+    /// A started two-fraction state: fraction 0 holds the left half of a 6 × 4 field,
+    /// fraction 1 the right (each province gets a capital from `detect_provinces`).
+    fn started() -> State {
+        let mut field = Field::filled(6, 4, true, NEUTRAL_FRACTION);
+        for h in field.iter_mut() {
+            h.fraction = if h.coord.i1 < 3 { 0 } else { 1 };
+        }
+        let mut s = new_state(field, 2, 1);
+        start(&mut s);
+        check(&s).expect("the test state is valid");
+        s
+    }
+
+    /// A corrupt save can hold a province hex off the board (M4 final review): `check`
+    /// names it ("model: … is off the board") and skips that province's town and
+    /// connectivity checks, which index the field, instead of panicking.
+    #[test]
+    fn check_rejects_out_of_range_coordinates() {
+        let mut s = started();
+        let off = Coord::new(s.field.width + 3, -2);
+        // The province's first hex: the flood-fill seed of `ProvinceConnected`.
+        s.provinces[0].hexes[0] = off;
+        let errors = check(&s).expect_err("an off-board hex is invalid");
+        let want = format!("model: {off:?} is off the board");
+        assert!(errors.contains(&want), "{errors:?}");
+    }
 }

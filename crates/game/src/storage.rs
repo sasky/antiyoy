@@ -7,9 +7,11 @@ use antiyoy_core::State;
 use bevy::prelude::*;
 use serde::{Deserialize, Serialize};
 
-/// `tests/fixtures/save-v1.json` must keep decoding (`the_checked_in_save_still_decodes`):
+/// `tests/fixtures/save-v2.json` must keep decoding (`the_checked_in_save_still_decodes`):
 /// a serde change to `SaveGame` or core's `State` fails it, so bump this with a migration.
-pub const SAVE_VERSION: u32 = 1;
+/// 2 since M6: campaign numbers (a version-1 save's `level` 1 was Java 71, now 37), so a
+/// version-1 save is unreadable and the game starts fresh (docs/decisions.md I10).
+pub const SAVE_VERSION: u32 = 2;
 pub const SAVE_KEY: &str = "antiyoy.save";
 
 pub trait Storage {
@@ -200,10 +202,10 @@ mod tests {
     /// any serde drift in `State` must be a deliberate `SAVE_VERSION` bump or migration.
     #[test]
     fn the_checked_in_save_still_decodes() {
-        let json = include_str!("../tests/fixtures/save-v1.json");
+        let json = include_str!("../tests/fixtures/save-v2.json");
         let save =
-            decode(json).expect("save-v1.json no longer decodes: bump SAVE_VERSION or migrate");
-        assert_eq!((save.version, save.level, save.human), (SAVE_VERSION, 1, 0));
+            decode(json).expect("save-v2.json no longer decodes: bump SAVE_VERSION or migrate");
+        assert_eq!((save.version, save.level, save.human), (2, 37, 0));
         assert_eq!(save.state.game.round, 2);
         assert!(save.state.field.iter().any(|h| h.unit.is_some()));
     }
@@ -215,9 +217,12 @@ mod tests {
         assert!(decode("{}").is_none());
     }
 
+    /// Version 1 (before M6's campaign numbering) included.
     #[test]
     fn other_version_is_none() {
         let mut save = sample();
+        save.version = 1;
+        assert!(decode(&encode(&save).unwrap()).is_none());
         save.version = 0;
         assert!(decode(&encode(&save).unwrap()).is_none());
         save.version = SAVE_VERSION + 1;
@@ -259,6 +264,26 @@ mod tests {
             .hexes[0];
         save.state.provinces[p].hexes.push(other);
         assert!(antiyoy_core::invariants::check(&save.state).is_err());
+        assert!(decode(&encode(&save).unwrap()).is_none());
+    }
+
+    /// A province hex off the board (a corrupt save) is refused by core's
+    /// `invariants::check`, which reports it instead of panicking (I10, I12).
+    #[test]
+    fn off_board_province_hex_is_none() {
+        let level = antiyoy_levels::bundled(37).expect("level 37");
+        let mut state = antiyoy_levels::load_level(&level, 37);
+        antiyoy_core::start(&mut state);
+        let off = antiyoy_core::Coord::new(state.field.width + 3, -2);
+        state.provinces[0].hexes[0] = off;
+        let errors = antiyoy_core::invariants::check(&state).expect_err("off the board");
+        assert!(errors.contains(&format!("model: {off:?} is off the board")));
+        let save = SaveGame {
+            version: SAVE_VERSION,
+            level: 37,
+            human: 0,
+            state,
+        };
         assert!(decode(&encode(&save).unwrap()).is_none());
     }
 

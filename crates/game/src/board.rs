@@ -21,7 +21,8 @@ use crate::models::*;
 use crate::palette::{emission, fraction_color};
 use crate::platform::Platform;
 use crate::present::BoardTarget;
-use crate::screens::{LevelCell, SaveInfo, Screen};
+use crate::progress::{Progress, mark_complete, save_progress};
+use crate::screens::{LevelCell, SaveInfo, Screen, TierRange};
 use crate::storage::{GameStorage, SAVE_KEY, SAVE_VERSION, SaveGame, Storage, encode};
 use crate::tent::{FaceState, face_angle, face_states, faces_at_corner};
 
@@ -312,6 +313,8 @@ pub struct HudSnapshot {
     pub save: Option<SaveInfo>,
     /// Every campaign level, built on entering the level select.
     pub levels: Vec<LevelCell>,
+    /// Each tier's Java index range (the level select's tier headers).
+    pub tier_ranges: Vec<TierRange>,
     /// Completed campaign levels and all of them (level select counter).
     pub completed: u32,
     pub total: u32,
@@ -357,6 +360,7 @@ impl Default for HudSnapshot {
             next_level: None,
             save: None,
             levels: Vec::new(),
+            tier_ranges: Vec::new(),
             completed: 0,
             total: 0,
             confirm_abandon: None,
@@ -445,6 +449,9 @@ pub struct SaveSync {
     /// What the stored save holds (`None`: no save), kept in step with every write and
     /// removal; the title's CONTINUE and the level select read it.
     pub info: Option<SaveInfo>,
+    /// The campaign progress as stored (`antiyoy.progress`, loaded at launch even in a
+    /// dev session; only an enabled sync writes it).
+    pub progress: Progress,
 }
 
 /// Logs who the rivals are and how they move (`ai: …`, first frame).
@@ -476,12 +483,21 @@ pub fn log_save_note(sync: Res<SaveSync>) {
 }
 
 /// Write the save when the game changed since the last write; `restarted` removes it
-/// instead (a fresh level has nothing worth resuming until the first command).
+/// instead (a fresh level has nothing worth resuming until the first command). A
+/// finished game removes it too, so CONTINUE never reopens a won or lost game, and a
+/// win first marks the level complete in the stored progress (docs/decisions.md I12).
+/// Runs before the snapshot, so both are written before the game-over overlay shows.
 pub fn autosave(storage: &dyn Storage, g: &GameRes, sync: &mut SaveSync, restarted: bool) {
     if !sync.enabled {
         return;
     }
-    if restarted {
+    let status = g.state.game.status;
+    if status == GameStatus::Won && !sync.progress.completed.contains(&g.level) {
+        mark_complete(&mut sync.progress, g.level);
+        save_progress(storage, &sync.progress);
+        info!("progress: level {} complete", g.level);
+    }
+    if restarted || status != GameStatus::Playing {
         storage.remove(SAVE_KEY);
         sync.saved = g.version;
         sync.info = None;
@@ -1644,11 +1660,12 @@ mod save_tests {
             saved: g.version,
             note: None,
             info: None,
+            progress: Progress::default(),
         };
         (g, Selection::default(), sync, MemStorage::default())
     }
 
-    /// Rewrites `crates/game/tests/fixtures/save-v1.json` (level 1 after two END TURNs,
+    /// Rewrites `crates/game/tests/fixtures/save-v2.json` (level 37 after two END TURNs,
     /// as `encode` writes it). Run deliberately, only alongside a `SAVE_VERSION` decision:
     /// `cargo test -p antiyoy-game write_save_fixture -- --ignored`.
     #[test]
@@ -1660,7 +1677,7 @@ mod save_tests {
             step_rival(&mut g, &mut sel, 0.0, true);
         }
         let json = encode(&g.save()).unwrap();
-        let path = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/save-v1.json");
+        let path = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/save-v2.json");
         std::fs::create_dir_all(std::path::Path::new(path).parent().unwrap()).unwrap();
         std::fs::write(path, json + "\n").unwrap();
     }

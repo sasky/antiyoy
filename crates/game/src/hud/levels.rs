@@ -8,10 +8,11 @@
 //! locked sends `StartLevel(n)`.
 //!
 //! The abandon panel shows over it under the game-over dim while
-//! `HudSnapshot.confirm_abandon` names a level (M6 Task 4 sets it): `ABANDON` sends
-//! `Abandon(n)`, `KEEP PLAYING` sends `KeepPlaying`.
+//! `HudSnapshot.confirm_abandon` names a level (a tap on another level while a game is
+//! saved; docs/decisions.md I12): `ABANDON` sends `Abandon(n)`, `KEEP PLAYING` sends
+//! `KeepPlaying`.
 
-use antiyoy_levels::{Difficulty, Tier, campaign};
+use antiyoy_levels::{Difficulty, Tier};
 use bevy::input::mouse::MouseScrollUnit;
 use bevy::picking::events::{PointerDrag, PointerScroll};
 use bevy::picking::hover::Hovered;
@@ -27,7 +28,7 @@ use super::widgets::{
 use super::{CurrentLayout, HudRoot, Layout, safe_shift};
 use crate::board::{HudSnapshot, UiCommand};
 use crate::palette::{self, SLOTS};
-use crate::screens::{CellState, LevelCell, Screen};
+use crate::screens::{CellState, LevelCell, Screen, TierRange};
 
 /// Every size of the level select for one layout (CSS px, from the mockup; phone
 /// landscape is not in it: the phone sizes, ten cells across).
@@ -192,16 +193,10 @@ pub fn tier_label(tier: Tier) -> &'static str {
     }
 }
 
-/// `JAVA 3–8`: the Java index range of a tier's included levels.
-pub fn java_range(tier: Tier) -> Option<String> {
-    let idx = campaign()
-        .iter()
-        .filter(|l| l.tier == tier)
-        .map(|l| l.java_index);
-    let (lo, hi) = idx.fold(None, |r: Option<(u32, u32)>, i| {
-        Some(r.map_or((i, i), |(lo, hi)| (lo.min(i), hi.max(i))))
-    })?;
-    Some(format!("JAVA {lo}\u{2013}{hi}"))
+/// `JAVA 3–8`: the Java index range of a tier's included levels, from the snapshot.
+pub fn java_range(tier: Tier, ranges: &[TierRange]) -> Option<String> {
+    let r = ranges.iter().find(|r| r.tier == tier)?;
+    Some(format!("JAVA {}\u{2013}{}", r.java_min, r.java_max))
 }
 
 /// The dot: the level's header difficulty, easy slot 05, normal 04, hard 02, expert 07,
@@ -321,7 +316,13 @@ fn spawn_cell(c: &mut ChildSpawnerCommands, ctx: &Ctx, m: &Metrics, cell: &Level
     });
 }
 
-fn spawn_tier_header(c: &mut ChildSpawnerCommands, ctx: &Ctx, m: &Metrics, tier: Tier) {
+fn spawn_tier_header(
+    c: &mut ChildSpawnerCommands,
+    ctx: &Ctx,
+    m: &Metrics,
+    tier: Tier,
+    ranges: &[TierRange],
+) {
     c.spawn(container(Node {
         align_items: AlignItems::Center,
         column_gap: px(12),
@@ -338,7 +339,7 @@ fn spawn_tier_header(c: &mut ChildSpawnerCommands, ctx: &Ctx, m: &Metrics, tier:
             tier_label(tier),
         ));
         if m.java_range
-            && let Some(range) = java_range(tier)
+            && let Some(range) = java_range(tier, ranges)
         {
             c.spawn(label(
                 ctx,
@@ -440,6 +441,7 @@ fn spawn_column(
     ctx: &Ctx,
     m: &Metrics,
     cells: &[LevelCell],
+    ranges: &[TierRange],
 ) -> [Entity; 2] {
     let [t, r, b, l] = ctx.safe;
     let side = if m.column_width.is_some() {
@@ -485,7 +487,7 @@ fn spawn_column(
                     if in_tier.is_empty() {
                         continue;
                     }
-                    spawn_tier_header(c, ctx, m, tier);
+                    spawn_tier_header(c, ctx, m, tier, ranges);
                     c.spawn(container(Node {
                         flex_wrap: FlexWrap::Wrap,
                         column_gap: px(m.gap),
@@ -697,7 +699,7 @@ pub fn abandon_body(hud: &HudSnapshot) -> String {
 /// Spawns the level select for `ctx.layout` under `root`.
 pub fn spawn_levels(commands: &mut Commands, ctx: &Ctx, root: Entity, hud: &HudSnapshot) {
     let m = metrics(ctx.layout);
-    let [scroll, fade] = spawn_column(commands, ctx, &m, &hud.levels);
+    let [scroll, fade] = spawn_column(commands, ctx, &m, &hud.levels, &hud.tier_ranges);
     let header = spawn_header(commands, ctx, &m, hud);
     let abandon = spawn_abandon(commands, ctx);
     commands
@@ -760,8 +762,9 @@ pub fn sync_levels(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::screens::{SaveInfo, level_cells};
-    use antiyoy_levels::tier_firsts;
+    use crate::progress::Progress;
+    use crate::screens::{SaveInfo, level_cells, tier_ranges};
+    use antiyoy_levels::{campaign, tier_firsts};
     use bevy::window::PrimaryWindow;
 
     #[test]
@@ -780,13 +783,24 @@ mod tests {
         assert!(l.column_width.unwrap() <= 844.0 - 2.0 * l.side);
     }
 
+    /// The header reads the range from the snapshot (`screens::tier_ranges` builds it).
     #[test]
-    fn tier_ranges_come_from_the_campaign() {
-        for tier in [Tier::Easy, Tier::Normal, Tier::Hard, Tier::Expert] {
-            let range = java_range(tier).expect("every tier has levels");
-            let first = campaign().iter().find(|l| l.tier == tier).unwrap();
-            assert!(range.starts_with(&format!("JAVA {}\u{2013}", first.java_index)));
-        }
+    fn java_ranges_come_from_the_snapshot() {
+        let ranges = [TierRange {
+            tier: Tier::Normal,
+            java_min: 11,
+            java_max: 22,
+        }];
+        assert_eq!(
+            java_range(Tier::Normal, &ranges).as_deref(),
+            Some("JAVA 11\u{2013}22")
+        );
+        assert_eq!(java_range(Tier::Easy, &ranges), None);
+        let all = tier_ranges();
+        assert_eq!(
+            java_range(Tier::Easy, &all).as_deref(),
+            Some("JAVA 3\u{2013}8")
+        );
     }
 
     #[test]
@@ -904,7 +918,8 @@ mod tests {
             .add_message::<UiCommand>()
             .insert_resource(HudSnapshot {
                 screen: Screen::Levels,
-                levels: level_cells(save),
+                levels: level_cells(save, &Progress::default()),
+                tier_ranges: tier_ranges(),
                 save,
                 total: campaign().len() as u32,
                 ..default()

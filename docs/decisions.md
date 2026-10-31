@@ -600,7 +600,7 @@ sidecars) rather than a pivot. Cam's condition: if M4b leaves either backend out
 reconsidered with those numbers before M5. The HTML-overlay variants in the M7 plan no longer apply.
 
 ### I10. Autosave and resume (M4 Task 7, controller decisions)
-The whole core `State` plus level and human is saved (`SaveGame`, version 1) under `antiyoy.save` after any `UiCommand` that
+The whole core `State` plus level and human is saved (`SaveGame`, version 2 since M6) under `antiyoy.save` after any `UiCommand` that
 changed `GameRes::version` (END TURN included), and once more when the rivals are done (the human's turn starts or the game
 ends); the paced AI steps themselves never save (M5, A9). Any `UiCommand` handled during the rivals' turn, even a refused E
 press, Cancel or Menu, does write a save mid-turn, because the paced steps moved `version` past `sync.saved`; that is harmless.
@@ -613,8 +613,13 @@ Dev sessions neither resume nor write nor remove a save, so they can never clobb
 level state (`ANTIYOY_SHOWCASE`, `ANTIYOY_STATUS`) and, since the M4 final review, those that script a screenshot, selection,
 placement or camera (`ANTIYOY_SCREENSHOT`, `ANTIYOY_SELECT`, `ANTIYOY_PLACE`, `ANTIYOY_LOOK`; set at all counts). They start from
 the bundled level. Platform emulation (`ANTIYOY_SIZE`, `_PHONE`, `_DPR`, `_SAFE_AREA`, `_REDUCED_MOTION`, `_PROBE`) does not count.
-`crates/game/tests/fixtures/save-v1.json` (level 1 after two END TURNs, written by `encode`) must keep decoding, so a serde
+`crates/game/tests/fixtures/save-v2.json` (level 37 after two END TURNs, written by `encode`) must keep decoding, so a serde
 change to `State` fails CI until `SAVE_VERSION` is bumped with a migration (or the break is deliberate).
+**Version 2** (M6 Task 4, design decision 5): `level` is now a campaign number (C1), and a version-1 save's level 1 was the
+TS port's board, which is campaign 37 (C4), so version-1 saves are refused like any other version (`save: ignoring unreadable
+save`, a fresh start) rather than migrated; `save-v1.json` is replaced by `save-v2.json`. A finished game is no longer saved
+(I12). Since M6 `decode`'s `invariants::check` is also safe on a state with province hexes off the board: core reports them
+(`model: … is off the board`) instead of panicking, a second line behind the decoder.
 
 ### I11. Esc and keys under the menu (M4 final review)
 Esc with the menu open sends `Menu(false)` and nothing else: it closes the menu and leaves a placement, the sheet and the
@@ -622,6 +627,29 @@ selection as they were; the next Esc cancels as in I3. While the menu is open ev
 so nothing plays under the panel (`camera::key_commands`). The review asked for `Cancel` itself to close the menu first; it is
 done at the key instead because the phone sheet's CANCEL button also sends `Cancel`, and with the menu open that tap must
 still close the sheet. Board taps and HUD buttons beside the dropdown keep working (the menu is not modal, H5).
+
+### I12. Campaign progress, unlocks and the abandon panel (M6 Task 4, ruling R6)
+**Progress** is stored apart from the game save, under `antiyoy.progress` (`{ "version": 1, "completed": [n, …] }`, sorted,
+each once; `crates/game/src/progress.rs`). Missing, unreadable or another version reads as nothing completed. It is loaded
+at launch in every session; only an enabled `SaveSync` writes it, so dev sessions (I10) never record a win.
+**Unlocks** follow Java's `CampaignProgressManager.isLevelLocked`: a level is open when it is its tier's first (1, 5, 11, 32;
+C1), is completed, or the level before it in campaign order is completed. Locked cells cannot be tapped; a deep link
+(`?level=`, `ANTIYOY_LEVEL`) ignores locks. Cells read completed (progress has it, even if a replay of it is saved), in
+progress (the save's level), unlocked or locked, in that order.
+**The end of a game**: when the status turns Won, `board::autosave` marks the level complete and writes the progress, and
+for Won or Lost it removes the game save; this runs in the same frame, before the snapshot, so both are on disk before the
+overlay shows. CONTINUE therefore never reopens a finished game, QUIT TO LEVELS after one leaves no save, and NEXT (enabled
+only after a win) starts the next level with nothing to ask about.
+**Starting a level** from the level select (`screens::screen_command`):
+- no save: the level starts fresh at once;
+- the save is that level's: it resumes (ruling R6, overruling the brief's "start fresh without asking": the in-progress cell
+  reads as "continue", a fresh start there would throw a game away on a mis-tap, and RESTART in the menu starts over);
+- the save is another level's: nothing starts and the abandon panel asks (`ConfirmAbandon` → `HudSnapshot.confirm_abandon`,
+  shown on the level select only). ABANDON (`Abandon(n)`) removes the save and starts `n` fresh; KEEP PLAYING resumes the
+  saved level. Every other screen command (BACK included) closes the question; it is not remembered.
+Pinned by `the_saved_levels_cell_resumes_it`, `another_levels_cell_asks_before_abandoning_the_save`,
+`the_abandon_panel_shows_until_answered`, `a_win_completes_the_level_and_drops_the_save`, `a_finished_game_leaves_no_save`
+and the `progress` tests.
 
 ## AI
 
