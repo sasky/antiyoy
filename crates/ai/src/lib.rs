@@ -1,13 +1,61 @@
 //! AI players over `antiyoy-core`. Every AI only reads the state and issues
 //! `Command`s through `antiyoy_core::apply`, like a human player.
 //!
-//! For now there is only [`RandomAi`] (random legal moves), used by the headless
-//! simulation; the heuristic AI comes later.
+//! [`RandomAi`] plays random legal moves (the headless simulation's opponent);
+//! [`heuristic`] plans a whole turn on a scratch state and hands the commands out
+//! one at a time. [`make_ai`] picks an AI for a [`Difficulty`].
+
+pub mod heuristic;
 
 use antiyoy_core::{Command, GameRng, State, legal_commands};
 
+/// AI strength, numbered like the Java `Difficulty` constants. Mirrors
+/// `antiyoy_levels::Difficulty` (this crate does not depend on `antiyoy-levels`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Difficulty {
+    Easy,
+    Normal,
+    Hard,
+    Expert,
+    Balancer,
+    Master,
+}
+
+impl Difficulty {
+    /// The Java code 0-5, or `None` outside it.
+    pub fn from_code(code: u8) -> Option<Difficulty> {
+        Some(match code {
+            0 => Difficulty::Easy,
+            1 => Difficulty::Normal,
+            2 => Difficulty::Hard,
+            3 => Difficulty::Expert,
+            4 => Difficulty::Balancer,
+            5 => Difficulty::Master,
+            _ => return None,
+        })
+    }
+
+    pub fn code(self) -> u8 {
+        self as u8
+    }
+}
+
+/// The AI for `fraction` at `difficulty`. `Master` uses the Balancer brain.
+/// Until the brains land every difficulty falls back to [`RandomAi`].
+pub fn make_ai(difficulty: Difficulty, fraction: u8, seed: u64) -> Box<dyn Ai + Send + Sync> {
+    let _ = fraction;
+    match difficulty {
+        Difficulty::Easy
+        | Difficulty::Normal
+        | Difficulty::Hard
+        | Difficulty::Expert
+        | Difficulty::Balancer
+        | Difficulty::Master => Box::new(RandomAi::new(seed)),
+    }
+}
+
 /// Something that decides the next command for the fraction whose turn it is.
-pub trait Ai {
+pub trait Ai: Send + Sync {
     fn next_command(&mut self, state: &State) -> Command;
 }
 
@@ -59,4 +107,26 @@ impl Ai for RandomAi {
 /// A stand-in for the heuristic AI: currently delegates to [`RandomAi`].
 pub fn stub_ai(seed: u64) -> impl Ai {
     RandomAi::new(seed)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn difficulty_codes() {
+        assert_eq!(Difficulty::from_code(4), Some(Difficulty::Balancer));
+        assert_eq!(Difficulty::from_code(6), None);
+        assert_eq!(Difficulty::Master.code(), 5);
+        for c in 0..=5 {
+            assert_eq!(Difficulty::from_code(c).unwrap().code(), c);
+        }
+    }
+
+    #[test]
+    fn make_ai_builds_every_difficulty() {
+        for c in 0..=5 {
+            let _ = make_ai(Difficulty::from_code(c).unwrap(), 1, 7);
+        }
+    }
 }

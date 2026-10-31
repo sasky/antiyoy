@@ -31,6 +31,22 @@ pub enum Difficulty {
     Normal,
     Hard,
     Expert,
+    Balancer,
+    Master,
+}
+
+impl Difficulty {
+    /// The Java `Difficulty` constant's number (Easy 0 .. Master 5).
+    pub fn code(self) -> u8 {
+        match self {
+            Difficulty::Easy => 0,
+            Difficulty::Normal => 1,
+            Difficulty::Hard => 2,
+            Difficulty::Expert => 3,
+            Difficulty::Balancer => 4,
+            Difficulty::Master => 5,
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -244,5 +260,15 @@ mod tests {
         let d = bundled(1).unwrap();
         let back = LevelData::from_json(&serde_json::to_string(&d).unwrap()).unwrap();
         assert_eq!(d, back);
+    }
+
+    #[test]
+    fn difficulty_codes_and_serde() {
+        assert_eq!(Difficulty::Balancer.code(), 4);
+        assert_eq!(Difficulty::Easy.code(), 0);
+        assert_eq!(
+            serde_json::from_str::<Difficulty>("\"master\"").unwrap(),
+            Difficulty::Master
+        );
     }
 }
