@@ -257,22 +257,24 @@ command per 0.12 s, the rest of a rival turn at once after 60 commands (decision
 overridden to Normal and to Balancer:
 
 - Headless, through the real seam at a 60 fps frame clock (`cargo test -p antiyoy-game --release pacing_report --
-  --ignored --nocapture`, up to 40 rounds). At 60 fps a step lands on the 8th frame, so one command takes 0.133 s.
+  --ignored --nocapture`, up to 40 rounds). The step clock advances by exactly 0.12 s per command, so frames do not stretch
+  it (before fix round 1 each step landed on the 8th frame, 0.133 s).
 
   | Rivals | Human | Commands per rival turn (median / max) | Wait for the human's turn (mean / max) |
   |---|---|---|---|
-  | Normal | passive (END TURN only; lost in round 22) | 5 / 8 | 1.28 s / 1.73 s |
-  | Normal | Normal AI (still playing at 40) | 5 / 9 | 1.25 s / 2.00 s |
-  | Balancer | passive (lost in round 17) | 9 / 21 | 2.78 s / 4.80 s |
-  | Balancer | Balancer AI (still playing at 40) | 9 / 18 | 1.81 s / 3.73 s |
+  | Normal | passive (END TURN only; lost in round 24) | 5 / 11 | 1.25 s / 2.17 s |
+  | Normal | Normal AI (lost in round 28) | 5 / 9 | 1.25 s / 1.93 s |
+  | Balancer | passive (lost in round 17) | 9 / 23 | 2.42 s / 4.45 s |
+  | Balancer | Balancer AI (still playing at 40) | 8 / 18 | 1.56 s / 3.48 s |
 
-  No rival turn on level 1 reached the 60-command collapse. Round 0 is 6 + 6 commands, 1.60 s, for both difficulties.
-- In the browser (WebGPU, default bundle, key E, the game's `ai:` log lines): the first four rounds took 1.60, 1.33, 1.47,
-  1.33 s against Normal and 1.60, 1.60, 1.73, 1.73 s against Balancer, the same as the headless figures; an E pressed
-  while the rivals moved was refused (`… ignored: the rivals are moving`).
+  No rival turn on level 1 reached the 60-command collapse. Round 0 is 11 commands, 1.33 s, against Normal and 12 commands,
+  1.45 s, against Balancer.
+- In the browser (WebGPU, probe bundle, key E, the game's `ai:` log lines): the first four rounds took 1.33, 1.08, 1.08,
+  1.08 s against Normal and 1.45, 1.45, 1.57, 1.57 s against Balancer, the same as the headless figures; an E pressed
+  while the rivals moved was refused every round (`… ignored: the rivals are moving`).
 - `pwa/tools/play.mjs` (desktop, WebGPU, probe bundle, paced rivals, autosave resume at round 2): against `?ai=normal`
-  the scripted player **won** after 23 END TURNs (final round 22, 169 attacks by move, 44 purchase attacks); against
-  `?ai=balancer` it **lost** in round 36 (fraction 2 took all 223 hexes; the player held 38 hexes in round 32). `errors: []`
+  the scripted player **won** after 22 END TURNs (final round 21, 166 attacks by move, 51 purchase attacks); against
+  `?ai=balancer` it **lost** in round 29 (fraction 2 took all 223 hexes; the player held 35 hexes in round 25). `errors: []`
   in both runs.
 - Not judged: how the pacing feels in a hand-played game. That play-through (Normal to a win, Balancer as a real fight) is
   left for Cam.

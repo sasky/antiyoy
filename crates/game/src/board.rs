@@ -125,7 +125,7 @@ fn level_difficulty(level: u32) -> Difficulty {
         .unwrap_or(Difficulty::Easy)
 }
 
-/// One AI per fraction, `make_ai(difficulty, fraction, seed ^ fraction)`; the human's
+/// One AI per fraction, `make_ai(difficulty, fraction, seed ^ (fraction << 16))`; the human's
 /// slot holds a `RandomAi` that is never asked.
 fn build_ais(
     state: &State,
@@ -138,7 +138,10 @@ fn build_ais(
             if f == human {
                 Box::new(RandomAi::new(seed))
             } else {
-                make_ai(difficulty, f, seed ^ f as u64)
+                // `plan_turn` mixes in the round and the fraction itself; a plain
+                // `seed ^ f` would cancel its `^ fraction` and give every rival the
+                // same stream (the simulation's shape, crates/ai/tests).
+                make_ai(difficulty, f, seed ^ ((f as u64) << 16))
             }
         })
         .collect()
@@ -541,9 +544,11 @@ const AI_GUARD: u32 = 500;
 
 /// One frame of rival play; true when it applied anything. Plain function so the
 /// pacing is unit-tested (docs/decisions.md A9). `instant` plays every rival turn out
-/// now. Otherwise one command once `AI_STEP` has passed since the last step or turn
-/// start, except that a rival with `AI_PACED_COMMANDS` commands behind it this turn
-/// plays the rest of that turn at once.
+/// now. Otherwise one command each time the step clock falls `AI_STEP` behind `now`,
+/// except that a rival with `AI_PACED_COMMANDS` commands behind it this turn plays the
+/// rest of that turn at once. The clock starts at END TURN and advances by exactly
+/// `AI_STEP` per command (so frames do not stretch the cadence), but never lags more
+/// than one step behind `now`: after a stall at most one extra command follows.
 pub fn step_rival(g: &mut GameRes, sel: &mut Selection, now: f32, instant: bool) -> bool {
     let mut stepped = false;
     // Bounded: every rival turn ends by `AI_GUARD` commands.
@@ -553,12 +558,14 @@ pub fn step_rival(g: &mut GameRes, sel: &mut Selection, now: f32, instant: bool)
         }
         if instant || g.rival_commands >= AI_PACED_COMMANDS {
             rival_command(g, sel, now);
+            // The next rival's first command comes one step after this burst.
+            g.rival_clock = now;
             stepped = true;
             continue;
         }
         if now - g.rival_clock >= AI_STEP {
             rival_command(g, sel, now);
-            g.rival_clock = now;
+            g.rival_clock = (g.rival_clock + AI_STEP).max(now - AI_STEP);
             stepped = true;
         }
         break;
@@ -585,13 +592,18 @@ fn rival_command(g: &mut GameRes, sel: &mut Selection, now: f32) {
     turn_events(g, sel, &events, now);
 }
 
-/// Turn bookkeeping after any applied command: a rival's turn start resets its
-/// command count and the step clock; the human's turn start drops the selection
-/// (docs/decisions.md I4: Java `turnStartActions()` → `deselectAll()`), menu aside.
+/// Turn bookkeeping after any applied command: the human's END TURN starts the step
+/// clock; a rival's turn start resets its command count; the human's turn start drops
+/// the unit, province, placement and sheet (docs/decisions.md I4: Java
+/// `turnStartActions()` → `deselectAll()`), keeping the picked strength, the hover,
+/// the long-press info and the menu.
 fn turn_events(g: &mut GameRes, sel: &mut Selection, events: &[Event], now: f32) {
     for e in events {
         match *e {
-            Event::TurnEnded { fraction } if fraction == g.human => g.rivals_since = now,
+            Event::TurnEnded { fraction } if fraction == g.human => {
+                g.rivals_since = now;
+                g.rival_clock = now;
+            }
             Event::TurnEnded { fraction } => {
                 info!(
                     "ai: fraction {fraction} played {} commands",
@@ -600,13 +612,10 @@ fn turn_events(g: &mut GameRes, sel: &mut Selection, events: &[Event], now: f32)
             }
             Event::TurnStarted { fraction, .. } => {
                 g.rival_commands = 0;
-                g.rival_clock = now;
                 if fraction == g.human {
                     info!("ai: rivals moved for {:.2} s", now - g.rivals_since);
-                    *sel = Selection {
-                        menu_open: sel.menu_open,
-                        ..Selection::default()
-                    };
+                    sel.clear();
+                    sel.sheet = None;
                     g.version += 1;
                 }
             }
@@ -1757,8 +1766,10 @@ mod ai_tests {
     }
 
     /// docs/decisions.md I4 (decided by Cam 2026-10-31, Java `turnStartActions()` →
-    /// `deselectAll()`): when the human's turn starts the selection is dropped, the
-    /// menu's open state kept.
+    /// `deselectAll()`): when the human's turn starts the unit, province, placement and
+    /// sheet are dropped; the picked strength, hover, long-press info and menu stay.
+    /// END TURN itself already clears most of it (`revalidate`, `close_stale_sheet`), so
+    /// the selection is put back after it: only the turn-start reset can clear it.
     #[test]
     fn selection_clears_when_the_human_turn_starts() {
         let (mut g, mut sel) = level_game();
@@ -1769,13 +1780,21 @@ mod ai_tests {
             .find(|p| p.fraction == g.human)
             .and_then(|p| p.capital(&g.state.field))
             .expect("a human province");
-        select_province(&mut sel, own);
-        handle_ui(&mut g, &mut sel, UiCommand::Sheet(Some(369.0)), 0.0);
-        handle_ui(&mut g, &mut sel, UiCommand::Tray(TrayItem::Tower), 0.0);
-        sel.strength = 3;
-        sel.menu_open = true;
-        assert!(sel.placing.is_some() && sel.sheet.is_some());
         handle_ui(&mut g, &mut sel, UiCommand::Command(Command::EndTurn), 0.0);
+        assert!(g.rivals_moving());
+        sel.unit = Some(own);
+        sel.moves = vec![(own, MoveKind::Move)];
+        sel.province = Some(own);
+        sel.placing = Some(Placing {
+            item: TrayItem::Tower,
+            strength: 1,
+            targets: Vec::new(),
+        });
+        sel.sheet = Some(369.0);
+        sel.strength = 3;
+        sel.hover = Some(own);
+        sel.info = Some(own);
+        sel.menu_open = true;
         let version = g.version;
         run_paced(&mut g, &mut sel, 0.0);
         assert!(g.is_human_turn());
@@ -1785,7 +1804,8 @@ mod ai_tests {
         assert_eq!(sel.province, None);
         assert!(sel.placing.is_none());
         assert_eq!(sel.sheet, None);
-        assert_eq!(sel.strength, 1);
+        assert_eq!(sel.strength, 3, "the picked strength stays");
+        assert_eq!((sel.hover, sel.info), (Some(own), Some(own)));
         assert!(sel.menu_open, "the menu stays as it was");
     }
 
@@ -1846,6 +1866,46 @@ mod ai_tests {
             );
             assert_eq!(g.version, version);
         }
+    }
+
+    /// The step clock advances by exactly `AI_STEP` per command, so at a 60 fps frame
+    /// clock the rivals take `commands × AI_STEP` (plus under a frame), not a frame
+    /// more per step; after a stall at most one extra command catches up.
+    #[test]
+    fn the_cadence_averages_ai_step_and_never_bursts() {
+        const FRAME: f32 = 1.0 / 60.0;
+        let (mut g, mut sel) = level_game();
+        handle_ui(&mut g, &mut sel, UiCommand::Command(Command::EndTurn), 0.0);
+        let (mut t, mut commands) = (0.0f32, 0u64);
+        while g.rivals_moving() {
+            t += FRAME;
+            let v = g.version;
+            step_rival(&mut g, &mut sel, t, false);
+            // One bump per command, one more for the I4 reset at the human's turn.
+            commands += (g.version - v) - u64::from(g.is_human_turn() && g.version != v);
+            assert!(t < 120.0);
+        }
+        assert!(commands >= 2);
+        let paced = commands as f32 * AI_STEP;
+        assert!(
+            t >= paced - 0.001 && t < paced + FRAME + 0.001,
+            "{commands} commands took {t} s, expected {paced} s"
+        );
+
+        // A stall: three seconds without a frame, then frames again.
+        let mut g = GameRes::new(level_state(), SEED).with_ai(Some(Difficulty::Balancer));
+        let mut sel = Selection::default();
+        handle_ui(&mut g, &mut sel, UiCommand::Command(Command::EndTurn), 0.0);
+        let v = g.version;
+        let mut t = 3.0;
+        for _ in 0..3 {
+            step_rival(&mut g, &mut sel, t, false);
+            t += FRAME;
+        }
+        assert!(
+            g.version - v <= 2,
+            "at most one catch-up command after a stall"
+        );
     }
 
     /// `Platform.ai_instant` (`?ai=instant`, check.mjs): one call plays every rival turn.

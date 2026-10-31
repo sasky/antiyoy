@@ -371,8 +371,10 @@ Placement always ends. The selected unit stays selected (moves recomputed) while
 unit, else it is dropped; the province stays while its hex is still the human's (a coordinate, not an index,
 so a merge or split keeps pointing at the right province).
 **Decided** (2026-10-31, Cam): follow the Java original, whose `GameController.turnStartActions()` calls
-`selectionManager.deselectAll()` at the start of every turn: when the human's turn starts, the unit, province and
-placement are all dropped. Built in M5 Task 6 with the paced rival turns.
+`selectionManager.deselectAll()` at the start of every turn: when the human's turn starts, the unit, province,
+placement and the phone sheet are dropped. Built in M5 Task 6 with the paced rival turns. The picked unit strength, the
+hover, a held long-press panel and the menu stay (Java's `deselectAll` has no strength picker; dropping `info` would close
+a panel under a finger that is still down).
 
 ### I5. Tray costs without a province
 `TrayState.cost` shows the prices that do not depend on a province (UNIT at the picked strength, TOWER,
@@ -630,9 +632,11 @@ rules differ from Java, core wins and the difference is listed here.
 (`Cx`, every command applied there through core), and the commands it applied become the plan, capped at 400 plus
 END TURN (`MAX_STEPS`; `exec` refuses past the cap, so every brain loop ends). `next_command` replays the plan and re-checks
 each command with core's `check` against the real state; a command that is no longer legal is dropped (`skipped`) and the
-turn ends instead. Randomness comes from the AI's own `GameRng`, seeded from the game seed, the round and the fraction, so a
-seed replays the same game. In the game, `GameRes.ais` holds one AI per fraction, `make_ai(difficulty, fraction, SEED ^
-fraction)` (the human's slot is never asked); `Restart` and a resume rebuild them (a resume re-seeds, as I10 says).
+turn ends instead. Randomness comes from the AI's own `GameRng`: each turn's plan is seeded with `seed ^ (round << 8) ^
+fraction`, where `seed` is what the AI was built with, so a seed replays the same game. In the game, `GameRes.ais` holds one
+AI per fraction, built with `make_ai(difficulty, fraction, SEED ^ (fraction << 16))` (the simulation's shape; a plain
+`SEED ^ fraction` would cancel the plan's own `^ fraction` and give every rival the same stream). The human's slot is never
+asked; `Restart` and a resume rebuild them (a resume re-seeds, as I10 says).
 
 ### A2. Legality comes from core, not from Java
 The AI never re-implements a rule: targets, moves and purchases come from core (`legal_moves`, `check`, `apply` on the
@@ -694,12 +698,14 @@ with no perimeter hex it does nothing (Java). In every brain's `moveAfkUnits` a 
 
 ### A9. Rival pacing (M5 Task 6)
 END TURN no longer plays the rivals inside `handle_ui`. `board::step_rivals` (Update, after `apply_ui_commands`) plays the
-current rival's next command once `AI_STEP` = 0.12 s has passed since the last step or turn start, bumps `version` (the
-board redraws each step) and keeps frames coming while the rivals move. After `AI_PACED_COMMANDS` = 60 commands in one rival
+current rival's next command each time its step clock falls `AI_STEP` = 0.12 s behind the frame time, bumps `version` (the
+board redraws each step) and keeps frames coming while the rivals move. The clock starts at END TURN and advances by exactly
+0.12 s per command, so frame timing does not stretch the cadence (at 60 fps each step would otherwise land on the 8th
+frame, 0.133 s), but it never lags more than one step behind: after a stall at most one extra command follows. After `AI_PACED_COMMANDS` = 60 commands in one rival
 turn the rest of that turn plays at once; 500 commands per rival turn is the hard stop. `Platform.ai_instant`
 (`ANTIYOY_AI_INSTANT=1`, `?ai=instant`, always in `check.mjs`) plays every rival turn at once. While the rivals move,
 `Command`, `Undo`, `Tray` and `Strength` are refused (E would otherwise end the rival's turn). When the human's turn starts
-(core's `TurnStarted` for the human, on either path) the selection resets except the menu (I4). The difficulty is the
-level's (level 1: easy) unless `ANTIYOY_AI=<name>` / `?ai=<name>` overrides it. At 60 fps a step lands on the 8th frame,
-so the effective cadence is 0.133 s; on level 1 a rival turn is 5–21 commands, so the 60-command collapse rarely triggers
-there and the human waits 0.7–4.8 s per round (measurements in `docs/roadmap.md`, M5 notes).
+(core's `TurnStarted` for the human, on either path) the unit, province, placement and sheet are dropped (I4). The
+difficulty is the level's (level 1: easy) unless `ANTIYOY_AI=<name>` / `?ai=<name>` overrides it. On level 1 against Normal
+and Balancer a rival turn is a median of 5–9 commands (max 23), so the 60-command collapse never triggered there, and the
+human waits a mean of 1.25–2.42 s per round (max 4.45 s); `docs/roadmap.md`, M5 notes.
