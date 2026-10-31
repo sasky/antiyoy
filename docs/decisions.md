@@ -489,3 +489,13 @@ and a fresh round 0 (`TURN 01`) of the real level 1.
 rival (won) or human (lost) hex turned neutral and stripped of buildings and units before the loader detects
 provinces, then the first END TURN goes through `UiCommand` and core's end-of-turn check decides the result.
 RETRY rebuilds the unmodified level.
+
+### I10. Autosave and resume (M4 Task 7, controller decisions)
+The whole core `State` plus level and human is saved (`SaveGame`, version 1) under `antiyoy.save` after any `UiCommand` that
+changed `GameRes::version`, rival turns included (one write per command, not per AI step). `Restart` removes the key. Stores
+that fail (quota, private mode, disk) log once and never panic; an unreadable or other-version save logs
+`save: ignoring unreadable save` once and starts fresh (it is overwritten by the first command).
+A resume starts with a fresh `UndoStack` (R17 already clears undo at end turn; mid-turn undo is lost on reload), a fresh
+`Selection`, and the AI re-seeded from `SEED`, so rival moves after a reload differ from an uninterrupted game.
+Dev sessions that replace the level state (`ANTIYOY_SHOWCASE`, `ANTIYOY_STATUS`) neither resume nor write nor remove a save,
+so they can never clobber or load a real one. `ANTIYOY_SELECT`/`ANTIYOY_PLACE` act on whatever state was loaded and do not count.

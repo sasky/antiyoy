@@ -21,6 +21,7 @@ use crate::models::*;
 use crate::palette::{emission, fraction_color};
 use crate::platform::Platform;
 use crate::present::BoardTarget;
+use crate::storage::{GameStorage, SAVE_KEY, SAVE_VERSION, SaveGame, Storage, encode};
 use crate::tent::{FaceState, face_angle, face_states, faces_at_corner};
 
 /// One global clock for every ready-unit pulse (and the END TURN pulse).
@@ -38,6 +39,8 @@ pub struct GameRes {
     pub version: u64,
     /// The fraction the local human plays (always 0 in the campaign).
     pub human: u8,
+    /// The bundled level this game was started from (saved with it).
+    pub level: u32,
     ai: RandomAi,
 }
 
@@ -49,7 +52,30 @@ impl GameRes {
             undo: UndoStack::new(),
             version: 1,
             human: 0,
+            level: LEVEL,
             ai: RandomAi::new(seed ^ 0xA1),
+        }
+    }
+
+    /// Continue a saved game: the state is already started, undo history is empty and
+    /// the AI is re-seeded (docs/decisions.md I10).
+    pub fn resume(save: SaveGame, seed: u64) -> Self {
+        Self {
+            state: save.state,
+            undo: UndoStack::new(),
+            version: 1,
+            human: save.human,
+            level: save.level,
+            ai: RandomAi::new(seed ^ 0xA1),
+        }
+    }
+
+    pub fn save(&self) -> SaveGame {
+        SaveGame {
+            version: SAVE_VERSION,
+            level: self.level,
+            human: self.human,
+            state: self.state.clone(),
         }
     }
 
@@ -263,16 +289,69 @@ impl Selection {
     }
 }
 
+/// Autosave bookkeeping. `enabled` is off in dev sessions that replace the level state
+/// (`ANTIYOY_SHOWCASE`, `ANTIYOY_STATUS`): they neither load, write nor remove a save.
+#[derive(Resource)]
+pub struct SaveSync {
+    pub enabled: bool,
+    /// `GameRes::version` at the last write (or at launch).
+    pub saved: u64,
+    /// One-off message for the first frame (the logger is not up before the app runs).
+    pub note: Option<&'static str>,
+}
+
+pub fn log_save_note(sync: Res<SaveSync>) {
+    if let Some(note) = sync.note {
+        if note.contains("ignoring") {
+            warn!("{note}");
+        } else {
+            info!("{note}");
+        }
+    }
+}
+
+/// Write the save when the game changed since the last write; `restarted` removes it
+/// instead (a fresh level has nothing worth resuming until the first command).
+pub fn autosave(storage: &dyn Storage, g: &GameRes, sync: &mut SaveSync, restarted: bool) {
+    if !sync.enabled {
+        return;
+    }
+    if restarted {
+        storage.remove(SAVE_KEY);
+        sync.saved = g.version;
+    } else if g.version != sync.saved {
+        storage.store(SAVE_KEY, &encode(&g.save()));
+        sync.saved = g.version;
+    }
+}
+
 pub fn apply_ui_commands(
     mut msgs: MessageReader<UiCommand>,
     mut game: ResMut<GameRes>,
     mut selection: ResMut<Selection>,
+    storage: Res<GameStorage>,
+    mut sync: ResMut<SaveSync>,
     time: Res<Time>,
 ) {
+    let now = time.elapsed_secs();
     for &msg in msgs.read() {
         info!("ui: {msg:?}");
-        handle_ui(&mut game, &mut selection, msg, time.elapsed_secs());
+        handle_and_save(&mut game, &mut selection, msg, now, &*storage.0, &mut sync);
     }
+}
+
+/// `handle_ui`, then the save: a `Restart` removes it, anything that changed the game
+/// writes it (rival turns play out inside `handle_ui`, so they are covered too).
+pub fn handle_and_save(
+    g: &mut GameRes,
+    sel: &mut Selection,
+    msg: UiCommand,
+    now: f32,
+    storage: &dyn Storage,
+    sync: &mut SaveSync,
+) {
+    handle_ui(g, sel, msg, now);
+    autosave(storage, g, sync, matches!(msg, UiCommand::Restart));
 }
 
 /// One `UiCommand` against the game and the selection; rivals then play out their
@@ -1100,4 +1179,81 @@ pub fn board_bounds(state: &State) -> Rect {
         r = r.union_point(Vec2::new(x, n));
     }
     r
+}
+
+#[cfg(test)]
+mod save_tests {
+    use super::*;
+    use crate::storage::{MemStorage, decode};
+    use std::sync::atomic::Ordering;
+
+    fn setup() -> (GameRes, Selection, SaveSync, MemStorage) {
+        let g = GameRes::new(level_state(), SEED);
+        let sync = SaveSync {
+            enabled: true,
+            saved: g.version,
+            note: None,
+        };
+        (g, Selection::default(), sync, MemStorage::default())
+    }
+
+    #[test]
+    fn a_version_change_stores_exactly_once() {
+        let (mut g, mut sel, mut sync, mem) = setup();
+        // Nothing changed yet: no write.
+        autosave(&mem, &g, &mut sync, false);
+        assert_eq!(mem.stores.load(Ordering::Relaxed), 0);
+        // Selection-only commands do not change the game.
+        handle_and_save(&mut g, &mut sel, UiCommand::Cancel, 0.0, &mem, &mut sync);
+        assert_eq!(mem.stores.load(Ordering::Relaxed), 0);
+        // End turn changes it (and the rivals play): one write, however many bumps.
+        handle_and_save(
+            &mut g,
+            &mut sel,
+            UiCommand::Command(Command::EndTurn),
+            0.0,
+            &mem,
+            &mut sync,
+        );
+        assert_eq!(mem.stores.load(Ordering::Relaxed), 1);
+        assert_eq!(sync.saved, g.version);
+        autosave(&mem, &g, &mut sync, false);
+        assert_eq!(mem.stores.load(Ordering::Relaxed), 1);
+        // The stored game resumes to the same state.
+        let save = decode(&mem.load(SAVE_KEY).unwrap()).unwrap();
+        let back = GameRes::resume(save, SEED);
+        assert_eq!(back.state, g.state);
+        assert_eq!(back.level, LEVEL);
+        assert!(!back.undo.can_undo());
+    }
+
+    #[test]
+    fn restart_removes_the_save() {
+        let (mut g, mut sel, mut sync, mem) = setup();
+        handle_and_save(
+            &mut g,
+            &mut sel,
+            UiCommand::Command(Command::EndTurn),
+            0.0,
+            &mem,
+            &mut sync,
+        );
+        assert!(mem.load(SAVE_KEY).is_some());
+        handle_and_save(&mut g, &mut sel, UiCommand::Restart, 0.0, &mem, &mut sync);
+        assert!(mem.load(SAVE_KEY).is_none());
+        assert_eq!(sync.saved, g.version);
+    }
+
+    #[test]
+    fn a_disabled_sync_never_touches_storage() {
+        let (mut g, mut sel, mut sync, mem) = setup();
+        sync.enabled = false;
+        mem.store(SAVE_KEY, "real save");
+        let before = mem.stores.load(Ordering::Relaxed);
+        for msg in [UiCommand::Command(Command::EndTurn), UiCommand::Restart] {
+            handle_and_save(&mut g, &mut sel, msg, 0.0, &mem, &mut sync);
+        }
+        assert_eq!(mem.stores.load(Ordering::Relaxed), before);
+        assert_eq!(mem.load(SAVE_KEY).as_deref(), Some("real save"));
+    }
 }

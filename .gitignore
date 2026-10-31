@@ -8,3 +8,4 @@ coverage/
 # Rust
 /target
 pwa/dist-shots/
+.antiyoy-save/

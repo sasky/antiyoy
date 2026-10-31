@@ -28,6 +28,7 @@ mod models;
 mod palette;
 mod platform;
 mod present;
+mod storage;
 mod tent;
 
 use bevy::prelude::*;
@@ -69,20 +70,48 @@ fn main() {
     }
     #[allow(unused_mut)]
     let mut state = level_state();
+    // Dev sessions that replace the level state neither resume nor write a save.
+    #[allow(unused_mut)]
+    let mut dev_state = false;
     #[cfg(not(target_arch = "wasm32"))]
     if std::env::var("ANTIYOY_SHOWCASE").is_ok_and(|v| v != "0") {
         showcase(&mut state);
+        dev_state = true;
     }
     #[cfg(not(target_arch = "wasm32"))]
     if let Some(lost) = forced_end() {
         state = level_without(lost);
+        dev_state = true;
     }
+    let storage = storage::platform_storage();
+    let mut note = None;
+    let mut game = None;
+    if !dev_state && let Some(json) = storage.load(storage::SAVE_KEY) {
+        match storage::decode(&json) {
+            Some(save) => {
+                note = Some(match save.level {
+                    1 => "save: resumed level 1",
+                    _ => "save: resumed",
+                });
+                game = Some(GameRes::resume(save, SEED));
+            }
+            None => note = Some("save: ignoring unreadable save"),
+        }
+    }
+    let game = game.unwrap_or_else(|| GameRes::new(state, SEED));
+    let sync = SaveSync {
+        enabled: !dev_state,
+        saved: game.version,
+        note,
+    };
 
     let mut app = App::new();
     app.insert_resource(ClearColor(palette::srgb(palette::VOID)))
         .insert_resource(WinitSettings::desktop_app())
         .insert_resource(platform)
-        .insert_resource(GameRes::new(state, SEED))
+        .insert_resource(game)
+        .insert_resource(sync)
+        .insert_resource(storage::GameStorage(storage))
         .init_resource::<Selection>()
         .init_resource::<HudSnapshot>()
         .init_resource::<PointerOverUi>()
@@ -113,6 +142,7 @@ fn main() {
         .add_systems(
             Startup,
             (
+                log_save_note,
                 models::setup_models,
                 (present::setup_present, setup_camera, floor::spawn_floor).chain(),
             ),
