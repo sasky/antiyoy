@@ -162,3 +162,24 @@ fn load_level_applies_province_money() {
         assert_eq!(at.money, p.money);
     }
 }
+
+/// C2: a legacy province whose hex tokens disagree starts with what Java plays, the
+/// token of `detectProvinces`' seed hex (the province's last token), not the town's.
+/// Java 90's province at (15,10): town 100, seed 80. Java 98's at (0,18) (town 250,
+/// seed 10) is then set to 500 by `setProvinceMoney(7, 21, 500)`, in Java and here.
+#[test]
+fn mismatched_province_money_follows_java() {
+    for (java_index, at, money) in [(90, Coord::new(15, 10), 80), (98, Coord::new(0, 18), 500)] {
+        let info = campaign()
+            .iter()
+            .find(|l| l.java_index == java_index)
+            .unwrap();
+        let data = bundled(info.number).unwrap();
+        let state = load_level(&data, info.number as u64);
+        assert_eq!(
+            state.province_at(at).unwrap().money,
+            money,
+            "Java {java_index}"
+        );
+    }
+}

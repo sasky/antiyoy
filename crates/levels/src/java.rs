@@ -85,6 +85,8 @@ struct Cell {
     object: Object,
     strength: Option<u8>,
     money: i32,
+    /// Position of the token that last wrote this cell (legacy; 0 for level codes).
+    token: usize,
 }
 
 /// Insert a cell; a later token for the same coordinates replaces the earlier one in place.
@@ -179,7 +181,8 @@ fn parse_legacy(text: &str, java_index: u32) -> Result<Parsed, ParseError> {
         u8::try_from(int(h[3], "fractions")?).map_err(|_| err("fractions out of range"))?;
 
     let mut cells: Vec<Cell> = Vec::new();
-    for tok in body.split('#').map(str::trim).filter(|t| !t.is_empty()) {
+    let tokens = body.split('#').map(str::trim).filter(|t| !t.is_empty());
+    for (token, tok) in tokens.enumerate() {
         let f = fields(tok, 7, "legacy hex")?;
         let unit = int(f[4], "unit")?;
         put(
@@ -195,6 +198,7 @@ fn parse_legacy(text: &str, java_index: u32) -> Result<Parsed, ParseError> {
                     None
                 },
                 money: int(f[6], "money")?,
+                token,
             },
         );
     }
@@ -208,39 +212,42 @@ fn parse_legacy(text: &str, java_index: u32) -> Result<Parsed, ParseError> {
     let mut starts: Vec<ProvinceStart> = Vec::new();
     let mut members: Vec<Vec<usize>> = Vec::new();
     for g in groups {
+        // Located at the town (else the first hex); any member identifies the province.
         let rep = g
             .iter()
             .copied()
             .find(|&i| cells[i].object == Object::Town)
             .unwrap_or(g[0]);
-        let money = cells[rep].money;
+        // The money is Java's (docs/decisions.md C2): `GameSaver.activateHexByString`
+        // prepends every hex to `activeHexes`, `detectProvinces` seeds each province's
+        // flood fill from its first hex in that list, and `recreateMap` gives the
+        // province that seed's token: the hex written by the province's last token.
+        let seed = *g
+            .iter()
+            .max_by_key(|&&i| cells[i].token)
+            .expect("group of 2+");
+        let money = cells[seed].money;
         let start = ProvinceStart {
             i1: cells[rep].i1 - min1,
             i2: cells[rep].i2 - min2,
             money,
         };
         if g.iter().any(|&i| cells[i].money != money) {
-            // Java's `GameSaver.recreateMap` prepends every hex to `activeHexes`, and each
-            // province takes the token of its first hex in that list: its last token.
-            let java = cells[*g.iter().max().expect("group of 2+")].money;
-            let mut others: Vec<i32> = g
+            let mut values: Vec<i32> = g.iter().map(|&i| cells[i].money).collect();
+            values.sort();
+            values.dedup();
+            let values: Vec<String> = values.iter().map(i32::to_string).collect();
+            let town = g
                 .iter()
-                .map(|&i| cells[i].money)
-                .filter(|&m| m != money)
-                .collect();
-            others.sort();
-            others.dedup();
-            let others: Vec<String> = others.iter().map(i32::to_string).collect();
-            let basis = if cells[rep].object == Object::Town {
-                "town"
-            } else {
-                "first"
-            };
+                .find(|&&i| cells[i].object == Object::Town)
+                .map_or("none".to_string(), |&i| cells[i].money.to_string());
             notes_mut(&mut data).push(format!(
-                "money_mismatch at ({},{}): {basis} {money}, others {}, java {java}",
+                "money_mismatch at ({},{}): {money} from Java's seed hex ({},{}), the last token; town {town}; tokens {}",
                 start.i1,
                 start.i2,
-                others.join("/")
+                cells[seed].i1 - min1,
+                cells[seed].i2 - min2,
+                values.join("/")
             ));
         }
         starts.push(start);
@@ -346,6 +353,7 @@ fn parse_level_code(text: &str, java_index: u32) -> Result<Parsed, ParseError> {
                 object: object_from_code(int(f[3], "object")?)?,
                 strength: None,
                 money: 0,
+                token: 0,
             },
         );
     }
@@ -522,16 +530,36 @@ mod tests {
 
     #[test]
     fn legacy_money_mismatch() {
-        let s = "1 4 1 3/5 5 1 3 0 0 10#5 6 1 0 0 0 25#9 9 2 3 0 0 10";
+        // Fraction 1: first token 30, the town 10 in the middle, last token 25. Java's
+        // `recreateMap` seeds the province from its last token, so 25 (not the town's 10,
+        // not the first token's 30).
+        let s = "1 4 1 3/5 5 1 0 0 0 30#5 6 1 3 0 0 10#5 7 1 0 0 0 25#9 9 2 3 0 0 10";
         let p = parse_level(s, 1).unwrap();
         let notes = &p.data.source.as_ref().unwrap().notes;
-        // the town's token wins; Java would read the province's last token (25)
         assert_eq!(
             notes,
-            &["money_mismatch at (0,0): town 10, others 25, java 25".to_string()]
+            &[
+                "money_mismatch at (0,1): 25 from Java's seed hex (0,2), the last token; town 10; tokens 10/25/30"
+                    .to_string()
+            ]
         );
-        assert!(p.data.provinces.iter().any(|q| q.money == 10));
+        assert_eq!(
+            p.data.provinces,
+            vec![ProvinceStart {
+                i1: 0,
+                i2: 1,
+                money: 25
+            }]
+        );
         assert_eq!(p.data.difficulty, Difficulty::Normal);
+    }
+
+    #[test]
+    fn legacy_money_follows_the_latest_token_of_a_rewritten_hex() {
+        // (5,5) is written again by the last token: Java prepends it again, so it seeds.
+        let s = "1 4 1 3/5 5 1 0 0 0 30#5 6 1 3 0 0 10#5 7 1 0 0 0 25#5 5 1 0 0 0 40";
+        let p = parse_level(s, 1).unwrap();
+        assert_eq!(p.data.provinces[0].money, 40);
     }
 
     #[test]

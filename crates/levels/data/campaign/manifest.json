@@ -726,7 +726,7 @@
     "height": 21,
     "encoding": "legacy",
     "notes": [
-      "money_mismatch at (15,10): town 100, others 10/80, java 80"
+      "money_mismatch at (15,10): 80 from Java's seed hex (14,10), the last token; town 100; tokens 10/80/100"
     ]
   },
   {
@@ -832,7 +832,7 @@
     "height": 21,
     "encoding": "legacy",
     "notes": [
-      "money_mismatch at (0,18): town 250, others 10, java 10"
+      "money_mismatch at (0,18): 10 from Java's seed hex (1,17), the last token; town 250; tokens 10/250"
     ]
   },
   {

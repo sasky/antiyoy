@@ -1674,7 +1674,7 @@
     "javaIndex": 98,
     "encoding": "legacy",
     "notes": [
-      "money_mismatch at (0,18): town 250, others 10, java 10"
+      "money_mismatch at (0,18): 10 from Java's seed hex (1,17), the last token; town 250; tokens 10/250"
     ]
   }
 }

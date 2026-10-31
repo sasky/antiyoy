@@ -2181,7 +2181,7 @@
     {
       "i1": 15,
       "i2": 10,
-      "money": 100
+      "money": 80
     },
     {
       "i1": 13,
@@ -2248,7 +2248,7 @@
     "javaIndex": 90,
     "encoding": "legacy",
     "notes": [
-      "money_mismatch at (15,10): town 100, others 10/80, java 80"
+      "money_mismatch at (15,10): 80 from Java's seed hex (14,10), the last token; town 100; tokens 10/80/100"
     ]
   }
 }

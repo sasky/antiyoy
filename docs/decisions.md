@@ -740,13 +740,21 @@ the bundles.
 `load_level` gives each `ProvinceStart { i1, i2, money }` to the province holding that hex after `new_state` (no province
 there: ignored, e.g. the `ANTIYOY_STATUS` dev setup). A same-fraction group of one hex gets no `ProvinceStart`: core forms no
 province from one hex (as Java's `detectProvinces`, which needs two).
-- **Legacy**: every hex token carries a money value; Java's `GameSaver.recreateMap` gives each province the token of its
-  `hexList.get(0)`, the first of its hexes `detectProvinces` meets in `activeHexes`, a list `activateHexByString` builds by
-  prepending, so the province's *last* token, not its town. Where a province's tokens agree (all but two) this changes
-  nothing. Where they disagree the converter uses the town's token and records `money_mismatch at (i1,i2): town T, others
-  O, java J`: **Java 90 (level 56)**, the province at (15,10): town 100, other hexes 10 and 80, Java plays **80**, we start it
-  at **100**; **Java 98 (level 64)**, at (0,18): town 250, others 10, Java reads 10, but `setProvinceMoney(7, 21, 500)` sets
-  that very province to 500 in Java and here, so it plays the same. Listed for Cam (Java 90 is the one that differs).
+- **Legacy**: every hex token carries a money value, and the province starts with what Java plays (fix round 1; this
+  replaces the plan's "town's token" rule, the planning session's call for fidelity under the global constraint).
+  Java's legacy campaign path (`LoadingManager.startGame` → `createLegacyCustomCampaignLevel` →
+  `GameSaver.beginRecreation` → `recreateMap`) adds each hex through a fresh `activeHexes.listIterator().add(hex)`
+  (`GameSaver.java` 161, 178), so at the head: `activeHexes` is in reverse token order. `detectProvinces`
+  (`FieldManager.java` 366–386) walks that list and seeds each province's flood fill from its first unflagged hex, which
+  `propagateHex` puts at `hexList.get(0)`; `recreateMap` (`GameSaver.java` 194–203) then sets `province.money` from that
+  hex. So a province gets the token of its hex written by the *latest* token (a hex written twice counts at its later
+  token). Nothing later in the load re-detects provinces or sets money before `onLevelLoaded`'s `setProvinceMoney`
+  (`createLegacyCustomCampaignLevel` only adds `detectRules`; `endCreation` and `GameController.onEndCreation` touch no
+  money; the other `detectProvinces` callers are other load types). Where a province's tokens agree (all but two) the rule
+  makes no difference; where they disagree the converter records `money_mismatch at (i1,i2): M from Java's seed hex (s1,s2),
+  the last token; town T; tokens …`: **Java 90 (level 56)**, the province at (15,10): town 100, tokens 10/80/100, it
+  starts at **80** as in Java; **Java 98 (level 64)**, at (0,18): town 250, seed 10, then `setProvinceMoney(7, 21, 500)`
+  sets that very province to 500, in Java and here.
 - **Level code**: Java's campaign path (`AbstractLevelPack.createLevel`) applies neither `real_money` nor the `provinces`
   section, so every province starts at `STARTING_MONEY`; the 544 authored province entries (names and money) are dropped.
 - **Code overrides**: the nine `setProvinceMoney` calls in `LevelPack4/5/6.onLevelLoaded` (`java::code_overrides`, Java field
