@@ -71,10 +71,14 @@ fetches the @2x set (10,696 B against 14,722 B), so against @2x the difference i
 
 - Fonts: subsets of Michroma and Saira, 150 KB raw served as 75,338 B brotli; the full fonts were 206,581 B brotli, so
   −131,243 B (raw 548,044 → 149,912 B, −398,132 B; served uncompressed before M4b).
-- Tonemapping LUTs behind the opt-in `luts` feature (decisions D4): WebGPU wasm brotli 4,288,669 → 3,848,734 B,
-  −439,935 B (Task 2's A/B build). The `first_load` drop of the whole M4b build against `20261031042551` is larger
-  (WebGPU −552,277 B, WebGL2 −556,824 B, M3 definition) because the JS glue and shell also differ between the two
-  builds; not investigated further.
+- Tonemapping LUTs behind the opt-in `luts` feature (decisions D4): measured at HEAD, WebGPU, same wasm-bindgen,
+  wasm-opt and brotli -q 11 steps as `build.sh`, built with and without `luts`: wasm brotli 4,403,794 → 3,847,582 B,
+  **−556,212 B** (raw 20,765,138 → 19,995,056 B, −770,082 B). That accounts for the whole `first_load` drop against
+  build `20261031042551` (WebGPU −552,277 B, M3 definition). The 3,847,582 B differs from the table's 3,849,762 B
+  only by the build id string baked into the wasm (the A/B used `ab`). D4's 4,288,669 → 3,848,734 B (−439,935 B)
+  quotes a baseline from an earlier build (the plan's "M4 WebGPU figure"); it is about 115 KB below this build's
+  with-LUTs size, a gap not explained here, so the measured −556 KB supersedes it. WebGL2 was not A/B-ed; its
+  `first_load` fell 556,824 B.
 - Model sidecars: 25 glb 272,356 B raw → 47,572 B brotli, −224,784 B (fonts and models both carry `.br` sidecars
   written by `build.sh`, served by `serve.py` and any host that honours the sidecars).
 
