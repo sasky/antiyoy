@@ -67,6 +67,8 @@ mod tests {
             )),
             "{t:?}"
         );
+        // The money goes to units instead (fails if Easy does nothing at all).
+        assert!(has(&t, |m| matches!(m, Command::BuyUnit { .. })), "{t:?}");
     }
 
     /// Java `AiEasy.tryToBuildUnits` buys inside the province while affordable, so

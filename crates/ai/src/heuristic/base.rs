@@ -9,6 +9,8 @@
 //! [`Cx::exec`] fails (it refuses once the 400-step cap is reached) and is also bounded
 //! by [`LOOP_BOUND`].
 
+use std::collections::BTreeSet;
+
 use antiyoy_core::rules::unit_price;
 use antiyoy_core::{Command, Coord, Object};
 
@@ -112,7 +114,7 @@ pub fn decide_about_unit<B: Brain + ?Sized>(
     if strength <= 2 && b.clean_some_palms(cx, unit, moves, pi) {
         return;
     }
-    let attackable = q::attackable(&cx.state, moves, cx.fraction);
+    let attackable = b.find_attackable_hexes(cx, moves);
     if !attackable.is_empty() {
         if let Some(to) = b.most_attractive_hex(cx, &attackable, pi, strength) {
             cx.exec(Command::Move { from: unit, to });
@@ -177,19 +179,31 @@ pub fn push_unit_to_better_defense<B: Brain + ?Sized>(
 
 // ---- spending
 
-/// Java `spendMoneyAndMergeUnits`: `for (i = 0; i < provinces.size(); i++)`, so a
-/// province list that shrinks or grows mid-loop is re-read every iteration.
+/// Java `spendMoneyAndMergeUnits`: `spend_money` then `merge_units` once for each of
+/// the AI's provinces. Core's capture moves the capturing province to the end of
+/// `state.provinces` (Java adds the hex in place), so an index loop would revisit it
+/// and skip the next one (ruling R12). Instead one anchor hex per own province is
+/// snapshotted at the start and each is visited through the province now holding
+/// it; a province already processed this pass (it absorbed a later anchor's
+/// province) is skipped.
 pub fn spend_money_and_merge_units<B: Brain + ?Sized>(b: &mut B, cx: &mut Cx) {
-    let mut i = 0;
-    while i < cx.state.provinces.len() {
-        if own(cx, i) {
-            let a = anchor(cx, i);
-            b.spend_money(cx, i);
-            if let Some(pi) = own_at(cx, a) {
-                b.merge_units(cx, pi);
-            }
+    let anchors: Vec<Coord> = q::provinces_of(&cx.state, cx.fraction)
+        .into_iter()
+        .map(|pi| anchor(cx, pi))
+        .collect();
+    let mut done: BTreeSet<Coord> = BTreeSet::new();
+    for a in anchors {
+        if done.contains(&a) {
+            continue;
         }
-        i += 1;
+        let Some(pi) = own_at(cx, a) else { continue };
+        b.spend_money(cx, pi);
+        if let Some(pi) = own_at(cx, a) {
+            b.merge_units(cx, pi);
+        }
+        if let Some(pi) = own_at(cx, a) {
+            done.extend(cx.state.provinces[pi].hexes.iter().copied());
+        }
     }
 }
 
@@ -400,7 +414,10 @@ pub fn try_to_attack_with_strength<B: Brain + ?Sized>(
     if !own(cx, pi) {
         return false;
     }
-    let targets = q::purchase_attack_targets(&cx.state, pi, strength);
+    // Java `findAttackableHexes(fraction, detectMoveZone(capital, strength))`: core
+    // supplies the legal capture targets, the brain filters and orders them.
+    let candidates = q::purchase_attack_targets(&cx.state, pi, strength);
+    let targets = b.find_attackable_hexes(cx, &candidates);
     if targets.is_empty() {
         return false;
     }
@@ -512,20 +529,46 @@ pub fn move_afk_unit<B: Brain + ?Sized>(_b: &mut B, cx: &mut Cx, unit: Coord, _p
 
 // ---- attack choice
 
-pub fn most_attractive_hex<B: Brain + ?Sized>(
+/// Java `findAttackableHexes`: the hexes of `candidates` not of the AI's fraction, in
+/// the given order.
+pub fn find_attackable_hexes<B: Brain + ?Sized>(
     _b: &mut B,
+    cx: &mut Cx,
+    candidates: &[Coord],
+) -> Vec<Coord> {
+    q::attackable(&cx.state, candidates, cx.fraction)
+}
+
+/// Java `getAttackAllure`: adjacent active hexes of the AI's fraction.
+pub fn attack_allure<B: Brain + ?Sized>(_b: &mut B, cx: &mut Cx, c: Coord) -> i32 {
+    q::attack_allure(&cx.state.field, c, cx.fraction)
+}
+
+/// Java `findMostAttractiveHex`: the baron rule for strength 3 and 4, then the highest
+/// `attack_allure` through the brain (first wins ties), so an allure override reaches
+/// both unit attacks and purchases.
+pub fn most_attractive_hex<B: Brain + ?Sized>(
+    b: &mut B,
     cx: &mut Cx,
     attackable: &[Coord],
     _pi: usize,
     strength: u8,
 ) -> Option<Coord> {
-    q::most_attractive_hex(
-        &cx.state,
-        attackable,
-        cx.fraction,
-        strength,
-        q::attack_allure,
-    )
+    if (strength == 3 || strength == 4)
+        && let Some(c) = q::hex_attractive_to_baron(&cx.state, attackable, strength)
+    {
+        return Some(c);
+    }
+    let mut best = None;
+    let mut max = -1;
+    for &c in attackable {
+        let a = b.attack_allure(cx, c);
+        if a > max {
+            max = a;
+            best = Some(c);
+        }
+    }
+    best
 }
 
 #[cfg(test)]
@@ -650,6 +693,72 @@ mod tests {
             1
         );
         assert_eq!(t.last(), Some(&Command::EndTurn));
+    }
+
+    /// Java `spendMoneyAndMergeUnits` visits every own province once. Core's capture
+    /// moves the capturing province to the end of `state.provinces`, so an index loop
+    /// would revisit it and skip the next one: both separate provinces must buy.
+    #[test]
+    fn every_own_province_spends_after_a_capture_reorders_the_list() {
+        let mut s = Board::new(7, 7)
+            .own(0, &[(1, 1), (1, 2)])
+            .obj((1, 1), Object::Town)
+            .own(0, &[(5, 4), (5, 5)])
+            .obj((5, 5), Object::Town)
+            .state();
+        set_money(&mut s, c(1, 1), 10);
+        set_money(&mut s, c(5, 5), 10);
+        assert_eq!(s.provinces.len(), 2);
+        let t = turn(Base, &s);
+        for town in [c(1, 1), c(5, 5)] {
+            assert!(
+                has(
+                    &t,
+                    |&m| matches!(m, Command::BuyUnitAttack { from, .. } if from == town)
+                ),
+                "province with town {town:?} did not buy: {t:?}"
+            );
+        }
+    }
+
+    /// R13: Balancer overrides Java `findAttackableHexes` and `getAttackAllure`, which
+    /// base `tryToAttackWithStrength` reaches virtually. Overriding either hook alone
+    /// redirects the purchase by attack.
+    #[test]
+    fn attack_hooks_reach_the_purchase_path() {
+        struct LastOnly;
+        impl Brain for LastOnly {
+            fn find_attackable_hexes(&mut self, cx: &mut Cx, cands: &[Coord]) -> Vec<Coord> {
+                find_attackable_hexes(self, cx, cands)
+                    .last()
+                    .copied()
+                    .into_iter()
+                    .collect()
+            }
+        }
+        struct Prefers(Coord);
+        impl Brain for Prefers {
+            fn attack_allure(&mut self, _cx: &mut Cx, c: Coord) -> i32 {
+                i32::from(c == self.0)
+            }
+        }
+        let mut s = flower().unit((3, 3), 1, false).state();
+        set_money(&mut s, c(3, 3), 10);
+        let targets = q::purchase_attack_targets(&s, 0, 1);
+        let last = *targets.last().unwrap();
+        let bought_at = |t: &[Command]| {
+            t.iter().find_map(|&m| match m {
+                Command::BuyUnitAttack { at, .. } => Some(at),
+                _ => None,
+            })
+        };
+        assert_ne!(
+            bought_at(&turn(Base, &s)),
+            Some(last),
+            "base must pick another hex"
+        );
+        assert_eq!(bought_at(&turn(LastOnly, &s)), Some(last));
+        assert_eq!(bought_at(&turn(Prefers(last), &s)), Some(last));
     }
 
     /// Java `moveAfkUnits` is Hard only: the base leaves an idle unit in a big

@@ -161,7 +161,20 @@ pub trait Brain: Send + Sync {
         base::move_afk_unit(self, cx, unit, pi)
     }
 
-    /// Java `findMostAttractiveHex` with `getAttackAllure`.
+    /// Java `findAttackableHexes`: the hexes of `candidates` (a unit's moves, or the
+    /// legal purchase-by-attack targets) worth attacking, in preference order. Base:
+    /// those not of the AI's fraction; Balancer sorts them.
+    fn find_attackable_hexes(&mut self, cx: &mut Cx, candidates: &[Coord]) -> Vec<Coord> {
+        base::find_attackable_hexes(self, cx, candidates)
+    }
+
+    /// Java `getAttackAllure` for the AI's fraction: how much the hex `c` is worth
+    /// taking. Used by the default `most_attractive_hex`.
+    fn attack_allure(&mut self, cx: &mut Cx, c: Coord) -> i32 {
+        base::attack_allure(self, cx, c)
+    }
+
+    /// Java `findMostAttractiveHex`, scoring with `attack_allure`.
     fn most_attractive_hex(
         &mut self,
         cx: &mut Cx,
