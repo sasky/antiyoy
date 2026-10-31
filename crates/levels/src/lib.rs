@@ -9,6 +9,8 @@
 use antiyoy_core::{Coord, Field, Object, State, Unit, new_state};
 use serde::{Deserialize, Serialize};
 
+pub mod java;
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct LevelUnit {
     pub strength: u8,
@@ -49,6 +51,25 @@ impl Difficulty {
     }
 }
 
+/// Starting money for the province that contains this hex (applied by `load_level`
+/// after `new_state`; provinces not listed keep `STARTING_MONEY`).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ProvinceStart {
+    pub i1: i32,
+    pub i2: i32,
+    pub money: i32,
+}
+
+/// Where a converted campaign level came from.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LevelSource {
+    pub java_index: u32,
+    /// `"legacy"` or `"level_code"`.
+    pub encoding: String,
+    pub notes: Vec<String>,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct LevelData {
@@ -61,6 +82,10 @@ pub struct LevelData {
     pub difficulty: Difficulty,
     pub fog_of_war: bool,
     pub hexes: Vec<LevelHex>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub provinces: Vec<ProvinceStart>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source: Option<LevelSource>,
 }
 
 impl LevelData {
@@ -132,6 +157,8 @@ mod tests {
                 hex(2, 2, NEUTRAL_FRACTION, Object::None, None),
                 hex(2, 1, 0, Object::None, Some(2)),
             ],
+            provinces: Vec::new(),
+            source: None,
         }
     }
 
