@@ -104,6 +104,14 @@ and icons, everything the first frame waits for and is what the 10 s ceiling jud
 - `rust-bevy` was pushed through `f915ddd` on 2026-10-31 (after M4b). Push after each milestone (`git push` from
   Cam's prompt; the planning session cannot push).
 - AI turn time (< 100 ms, Budget table): measured in M5 Task 5, see M5 notes.
+- Cam: the M5 exit play-through by hand: a Normal win, and a real fight on Balancer.
+- Cam: apply the M5 `CLAUDE.md` lines (the planning session, not the builders): `ANTIYOY_AI=<difficulty>`,
+  `ANTIYOY_AI_INSTANT=1`, `?ai=<name>|instant`, the ladder and `pacing_report` commands, `check.mjs` passing `?ai=instant`,
+  the debug-reduced simulation note, and replacing the stale "`RandomAi` (random legal moves) now; heuristic AI later" line.
+- Cam's decision: the rival pacing cap for Easy (ruling R24 keeps `AI_PACED_COMMANDS` = 60 and `AI_STEP` = 0.12 s for now).
+  Easy rival turns run a median 22–26 / max 44–51 commands, a mean wait of 5.7–6.1 s per round (max 9.73 s). Recommend
+  `AI_PACED_COMMANDS` ≈ 20 (a turn longer than that finishes at once, capping the wait near 2.4 s per rival), or a per-rival-turn
+  time budget (for example 1.5 s, then the rest at once).
 
 Settled 2026-10-31 by Cam, all as recommended: the budget (above); floor grid lines in the tile gaps stay
 (V8); the floating beacon, tip and crown stay as drawn (V10); the neutral tile top's +3 red is inside a new
@@ -266,6 +274,12 @@ overridden to Normal and to Balancer:
   | Normal | Normal AI (lost in round 28) | 5 / 9 | 1.25 s / 1.93 s |
   | Balancer | passive (lost in round 17) | 9 / 23 | 2.42 s / 4.45 s |
   | Balancer | Balancer AI (still playing at 40) | 8 / 18 | 1.56 s / 3.48 s |
+  | Easy (the default) | passive (still playing at 40) | 26 / 44 | 6.07 s / 9.73 s |
+  | Easy (the default) | Easy AI (still playing at 40) | 22 / 51 | 5.72 s / 8.88 s |
+
+  Easy was measured after the final whole-branch review (same method, level 1, the game's seeding). Its rival turns are the
+  longest (a rival buys many cheap units), so the 60-command collapse never triggered there either (max 51), but the human
+  waits about 6 s a round by default.
 
   No rival turn on level 1 reached the 60-command collapse. Round 0 is 11 commands, 1.33 s, against Normal and 12 commands,
   1.45 s, against Balancer.

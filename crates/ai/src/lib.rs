@@ -104,11 +104,6 @@ impl Ai for RandomAi {
     }
 }
 
-/// A stand-in for the heuristic AI: currently delegates to [`RandomAi`].
-pub fn stub_ai(seed: u64) -> impl Ai {
-    RandomAi::new(seed)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

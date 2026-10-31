@@ -602,7 +602,9 @@ reconsidered with those numbers before M5. The HTML-overlay variants in the M7 p
 ### I10. Autosave and resume (M4 Task 7, controller decisions)
 The whole core `State` plus level and human is saved (`SaveGame`, version 1) under `antiyoy.save` after any `UiCommand` that
 changed `GameRes::version` (END TURN included), and once more when the rivals are done (the human's turn starts or the game
-ends), never per paced AI step (M5, A9). A save taken during the rivals' turns resumes with the rivals moving. `Restart` removes the key. Stores
+ends); the paced AI steps themselves never save (M5, A9). Any `UiCommand` handled during the rivals' turn, even a refused E
+press, Cancel or Menu, does write a save mid-turn, because the paced steps moved `version` past `sync.saved`; that is harmless.
+A save taken during the rivals' turns resumes with the rivals moving and re-plans that turn deterministically from the saved state. `Restart` removes the key. Stores
 that fail (quota, private mode, disk) log once and never panic; an unreadable or other-version save logs
 `save: ignoring unreadable save` once and starts fresh (it is overwritten by the first command).
 A resume starts with a fresh `UndoStack` (R17 already clears undo at end turn; mid-turn undo is lost on reload), a fresh
@@ -657,8 +659,9 @@ scratch state). Where that differs from Java:
 ### A3. Iteration order
 Provinces are visited in `state.provinces` order through a snapshot of one anchor hex each, taken when the pass
 starts: core's capture moves the capturing province to the end of the list (Java keeps it in place), and walking indices
-would skip provinces. Each live own province spends once; one absorbed by a province already visited is not visited again
-(Java can visit a newly united province twice). Hexes are walked sorted (`Coord` order): ready units, merge targets, palms
+would skip provinces. Each live own province is visited once; one absorbed by a province already visited is not visited again.
+Not a once-only guarantee for spending: if province B captures into the already-processed A, the merged province gets a
+second spend/merge pass (Java can do the same). Hexes are walked sorted (`Coord` order): ready units, merge targets, palms
 and ties in `most_attractive_hex` take the first in that order, where Java walks a province's `hexList` in reverse
 insertion order or the move zone in BFS order. Neighbours go in core's `Dir` order (N, NE, SE, S, SW, NW), not checked
 against Java's `getAdjacentHex(i)`. `findGoodHexForFarm` makes one draw over the good hexes instead of Java's rejection
@@ -706,6 +709,8 @@ turn the rest of that turn plays at once; 500 commands per rival turn is the har
 (`ANTIYOY_AI_INSTANT=1`, `?ai=instant`, always in `check.mjs`) plays every rival turn at once. While the rivals move,
 `Command`, `Undo`, `Tray` and `Strength` are refused (E would otherwise end the rival's turn). When the human's turn starts
 (core's `TurnStarted` for the human, on either path) the unit, province, placement and sheet are dropped (I4). The
-difficulty is the level's (level 1: easy) unless `ANTIYOY_AI=<name>` / `?ai=<name>` overrides it. On level 1 against Normal
-and Balancer a rival turn is a median of 5–9 commands (max 23), so the 60-command collapse never triggered there, and the
-human waits a mean of 1.25–2.42 s per round (max 4.45 s); `docs/roadmap.md`, M5 notes.
+difficulty is the level's (level 1: easy) unless `ANTIYOY_AI=<name>` / `?ai=<name>` overrides it. On level 1 the default rivals (Easy)
+play a median of 22–26 commands per rival turn (max 44–51) and the human waits a mean of 5.7–6.1 s per round (max 9.73 s). The
+median 5–9 / max 23 figures (mean wait 1.25–2.42 s, max 4.45 s) are for Normal and Balancer. The 60-command collapse never
+triggered on level 1 for any of the three. Reduced motion does not change pacing: the steps are discrete board updates with
+no motion tween. `docs/roadmap.md`, M5 notes.

@@ -656,7 +656,10 @@ pub fn step_rivals(
 }
 
 /// `step_rival`, then the save once the rivals are done (the human's turn started or
-/// the game ended); never per paced step (one write per END TURN and one per return).
+/// the game ended); never per paced step. Any `UiCommand` handled during the rivals'
+/// turn (a refused E press, Cancel, Menu) still saves mid-turn through the handler,
+/// because the paced steps moved `version` past `sync.saved`; that is harmless, since
+/// resuming re-plans the rival turn deterministically from the saved state.
 pub fn step_and_save(
     g: &mut GameRes,
     sel: &mut Selection,
@@ -1966,7 +1969,7 @@ mod pacing_report {
     #[ignore]
     fn pacing_report() {
         const FRAME: f32 = 1.0 / 60.0;
-        for difficulty in [Difficulty::Normal, Difficulty::Balancer] {
+        for difficulty in [Difficulty::Easy, Difficulty::Normal, Difficulty::Balancer] {
             for human_plays in [false, true] {
                 let mut g = GameRes::new(level_state(), SEED).with_ai(Some(difficulty));
                 let mut sel = Selection::default();

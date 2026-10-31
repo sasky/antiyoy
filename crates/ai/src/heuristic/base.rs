@@ -800,4 +800,28 @@ mod tests {
         assert_eq!((e.skipped, n.skipped, h.skipped), (0, 0, 0));
         assert!(commands > 40, "the brains act ({commands} commands)");
     }
+
+    /// Java `findMostAttractiveHex`: highest allure wins, first wins ties.
+    #[test]
+    fn most_attractive_hex_picks_more_own_neighbours() {
+        let s = Board::new(6, 6)
+            .own(0, &[(2, 1), (2, 2), (3, 1), (3, 2)])
+            .obj((2, 1), Object::Town)
+            .state();
+        let mut cx = Cx::new(s.clone(), 0, antiyoy_core::GameRng::seeded(1));
+        let a = c(1, 1); // one own neighbour: (2,1)
+        let b = c(2, 3); // two own neighbours: (2,2), (3,2)
+        assert!(q::attack_allure(&s.field, b, 0) > q::attack_allure(&s.field, a, 0));
+        let mut pick = |hexes: &[Coord]| most_attractive_hex(&mut Base, &mut cx, hexes, 0, 1);
+        assert_eq!(pick(&[a, b]), Some(b));
+        // equal allure, different hexes: the first wins (both listed orders)
+        let d = c(2, 0); // one own neighbour: (2,1)
+        assert_eq!(
+            q::attack_allure(&s.field, a, 0),
+            q::attack_allure(&s.field, d, 0)
+        );
+        assert_eq!(pick(&[a, d]), Some(a));
+        assert_eq!(pick(&[d, a]), Some(d));
+        assert_eq!(pick(&[]), None);
+    }
 }

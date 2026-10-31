@@ -345,32 +345,6 @@ pub fn hex_attractive_to_baron(state: &State, attackable: &[Coord], strength: u8
         .find(|&c| defended_by_tower(f, c))
 }
 
-/// Java `findMostAttractiveHex`: the baron rule for strength 3 and 4, then the highest
-/// `allure` (first wins ties).
-pub fn most_attractive_hex(
-    state: &State,
-    attackable: &[Coord],
-    fraction: u8,
-    strength: u8,
-    allure: fn(&Field, Coord, u8) -> i32,
-) -> Option<Coord> {
-    if (strength == 3 || strength == 4)
-        && let Some(c) = hex_attractive_to_baron(state, attackable, strength)
-    {
-        return Some(c);
-    }
-    let mut best = None;
-    let mut max = -1;
-    for &c in attackable {
-        let a = allure(&state.field, c, fraction);
-        if a > max {
-            max = a;
-            best = Some(c);
-        }
-    }
-    best
-}
-
 /// Java `getPlayerHexCount`: hexes inside provinces per fraction, neutral excluded.
 pub fn player_hex_count(state: &State) -> [usize; MAX_FRACTIONS as usize] {
     let mut out = [0; MAX_FRACTIONS as usize];
@@ -684,31 +658,6 @@ mod tests {
             hex_attractive_to_baron(&s2, &[c(5, 5), c(5, 6)], 3),
             Some(c(5, 5))
         );
-    }
-
-    #[test]
-    fn most_attractive_hex_picks_more_own_neighbours() {
-        let s = Board::new(6, 6)
-            .own(0, &[(2, 1), (2, 2), (3, 1), (3, 2)])
-            .obj((2, 1), Object::Town)
-            .state();
-        let a = c(1, 1); // one own neighbour: (2,1)
-        let b = c(2, 3); // two own neighbours: (2,2), (3,2)
-        assert!(attack_allure(&s.field, b, 0) > attack_allure(&s.field, a, 0));
-        let pick = most_attractive_hex(&s, &[a, b], 0, 1, attack_allure);
-        assert_eq!(pick, Some(b));
-        // equal allure, different hexes: the first wins (both listed orders)
-        let d = c(2, 0); // one own neighbour: (2,1)
-        assert_eq!(attack_allure(&s.field, a, 0), attack_allure(&s.field, d, 0));
-        assert_eq!(
-            most_attractive_hex(&s, &[a, d], 0, 1, attack_allure),
-            Some(a)
-        );
-        assert_eq!(
-            most_attractive_hex(&s, &[d, a], 0, 1, attack_allure),
-            Some(d)
-        );
-        assert_eq!(most_attractive_hex(&s, &[], 0, 1, attack_allure), None);
     }
 
     #[test]
