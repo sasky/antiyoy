@@ -16,7 +16,7 @@ milestone.
 | — | Blender assets: all 25 models | done | `d364117` |
 | M3 | Real models, DPR cap, floor grid, size and load numbers | done | `75288e5` |
 | M4 | Playable loop: buy-as-attack rule, Bevy UI HUD, recruit and build, autosave | done | `e9514a4` |
-| M4b | Budget trims: font subsets, bundles without tonemapping LUTs, asset sidecars, `all_in` size line | not started | |
+| M4b | Budget trims: font subsets, bundles without tonemapping LUTs, asset sidecars, `all_in` size line | done | `9ac2f6a` |
 | M5 | Heuristic AI (Java Generic chain: Easy, Normal, Hard, Expert, Balancer) | not started | |
 | M6 | Campaign: level converter, menus, progress | not started | |
 | M7 | Polish and performance | not started | |
@@ -50,6 +50,33 @@ wasm-opt; MB = MiB. First-load = shell + JS glue + wasm.br + 25 .glb (272,356 B)
 transfer was 3,749,847 B. ¹ Headless Chrome on the Mac may use a software GPU path, so the frame time
 is indicative; at Fast 4G it is dominated by the 3.35 MB wasm download (≈ 6.7 s). ² WebGL2: a single run
 (WebGPU: two runs, 7,345 and 7,328 ms). The numbers come from build `20261030215614-c60962b` (the build id in `pwa/dist/build.js` at measurement), re-measured after the fix round with < 0.04 % size change.
+
+### M4b (2026-10-31)
+
+| Measure | WebGPU | WebGL2 | Budget |
+|---|---|---|---|
+| wasm raw / brotli | 19,995,078 / 3,849,762 B (19.07 / 3.67 MB) | 21,574,142 / 4,319,172 B (20.57 / 4.12 MB) | in first-load |
+| first_load (a model counts its `.br`) | 4,017,402 B (3.83 MB) | 4,480,793 B (4.27 MB) | ≤ 4,681,055 B / ≤ 5,260,946 B: **met** |
+| first_load, M3 definition (raw `.glb`, +224,784 B) | 4,242,186 B (4.05 MB) | 4,705,577 B (4.49 MB) | **met**, 438,869 B / 555,369 B under |
+| all_in (first_load + fonts br + @3x icons) | 4,107,462 B (3.91 MB) | 4,570,853 B (4.35 MB) | — |
+| transferBytes, phone, Fast 4G | 4,110,028 B | 4,573,419 B | within 0.2 % of all_in (see below) |
+| time to first frame, phone, Fast 4G, three runs | 8.39 s (8,385–8,392 ms) | 9.27–9.29 s (9,271–9,288 ms) | ≤ 10 s: **met** |
+
+Build `20261031052541-9ac2f6a` (`pwa/sizes.sh`; `THROTTLE=fast4g node pwa/check.mjs`, service workers blocked,
+`errors: []` on every run, 25 glb loaded). Before M4b (build `20261031042551`, M3 definition): WebGPU 4,794,463 B and
+9.5 s, WebGL2 5,262,401 B and 10.4 s. Both ceilings pass under both definitions of `first_load`; Cam's ceilings
+were set on the M3 definition (raw models), the new definition is smaller by the 224,784 B the sidecars save.
+`all_in` is 0.06 % from `transferBytes` against the @3x set the report counts; the phone viewport (devicePixelRatio 1)
+fetches the @2x set (10,696 B against 14,722 B), so against @2x the difference is 0.16 % (WebGPU) and 0.14 % (WebGL2).
+
+- Fonts: subsets of Michroma and Saira, 150 KB raw served as 75,338 B brotli; the full fonts were 206,581 B brotli, so
+  −131,243 B (raw 548,044 → 149,912 B, −398,132 B; served uncompressed before M4b).
+- Tonemapping LUTs behind the opt-in `luts` feature (decisions D4): WebGPU wasm brotli 4,288,669 → 3,848,734 B,
+  −439,935 B (Task 2's A/B build). The `first_load` drop of the whole M4b build against `20261031042551` is larger
+  (WebGPU −552,277 B, WebGL2 −556,824 B, M3 definition) because the JS glue and shell also differ between the two
+  builds; not investigated further.
+- Model sidecars: 25 glb 272,356 B raw → 47,572 B brotli, −224,784 B (fonts and models both carry `.br` sidecars
+  written by `build.sh`, served by `serve.py` and any host that honours the sidecars).
 
 **Budget** (confirmed by Cam 2026-10-31): first-load bytes ≤ 1.25 × measured (WebGPU 4,681,055 B,
 WebGL2 5,260,946 B); time to first frame ≤ 10 s on either backend in phone emulation at Fast 4G, one
@@ -171,6 +198,8 @@ icon fixes.
 - Budgets: WebGPU first load over by 113 KB, WebGL2 first load on the line (1,455 B over after the final-review fixes);
   WebGL2 first frame 10.4 s against the 10 s ceiling; whether fonts
   and icons should count in `sizes.sh` (they are not in the confirmed budget's measure).
+  **Resolved in M4b:** first_load WebGPU 4,017,402 B and WebGL2 4,480,793 B (both under the ceilings, M3 definition
+  4,242,186 / 4,705,577 B); first frame WebGPU 8.4 s, WebGL2 9.3 s; `sizes.sh` now reports `all_in` (fonts and icons).
 - Sheet vs asset-spec differences raised in H2, H8, H9 and H12 (and the overlay's NEXT at 40 %).
 - I4: the selected province stays selected after END TURN.
 - Menu RESTART wipes the autosave with one tap and no confirmation (as the plan's Task 4 specifies); add a
