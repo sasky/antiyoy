@@ -307,29 +307,38 @@ the province).
 
 ## HUD
 
-The Bevy UI HUD (`crates/game/src/hud/`), M4 Task 4 onwards. Sizes come from the canvas sheets 08 (desktop),
-09 (phone portrait) and 11 (phone landscape); the plan's tokens fill the gaps.
+The Bevy UI HUD (`crates/game/src/hud/`), M4 Task 4 onwards. Positions come from the canvas sheets 08
+(desktop), 09 (phone portrait) and 11 (phone landscape); sizes follow the asset-spec tokens, and the sheets
+fill in what the tokens do not cover (H2).
 
 ### H1. The HUD gate reads the picking hover map, for every pointer
-`camera::pointer_over_ui` sets `PointerOverUi` when any pointer's entry in the picking `HoverMap` is a UI node
-carrying `Hovered`, or a descendant of one. The plan said to read the `Hovered` values, but Bevy 0.20.1's
-`update_is_hovered` only follows `PointerId::Mouse`, so a touch on END TURN never set it and the tap also hit
-the board (seen with injected touches: the selected province was cleared). The gate is held one frame after
-it turns false. `handle_input` uses it per gesture: a press that begins on the HUD stays the HUD's until
-release (no pan, pinch, long-press or tap); a drag that began on the board keeps panning across the HUD but its
-release is not a tap; the wheel is ignored over the HUD; desktop hover info clears over the HUD. Chips (funds,
-turn, hint, menu panel) carry `Hovered` too, so a tap on a chip does not select the hex under it. Layout
-containers and widget children are `Pickable::IGNORE`, so the board still gets taps in the gaps.
+`camera::pointer_over_ui` sets `PointerOverUi { now, held }`. `now`: some pointer's entry in the picking
+`HoverMap` is a UI node carrying `Hovered`, or a descendant of one. The plan said to read the `Hovered`
+values, but Bevy 0.20.1's `update_is_hovered` only follows `PointerId::Mouse`, so a touch on END TURN never
+set it and the tap also hit the board (seen with injected touches: the selected province was cleared).
+`held`: `now`, or it was on the previous frame and no new press (mouse button or touch down) has begun since.
+`handle_input` gives a press that starts while `now` to the HUD until release (no pan, pinch, long-press or
+tap); a release while `held` is never a board tap; the wheel and desktop hover info are off while `now`. A
+drag that began on the board keeps panning across the HUD. The new-press reset matters in render-on-demand
+mode: after a HUD tap the next frame can be the next touchstart, and a plain one-frame hold swallowed that
+whole board gesture (reproduced with reduced motion: UNDO, then a unit on the very next frame, was dropped).
+Chips (funds, turn, hint, menu panel) carry `Hovered` too, so a tap on a chip does not select the hex under it.
+Layout containers and widget children are `Pickable::IGNORE`, so the board still gets taps in the gaps.
 
-### H2. Placement per layout
-Desktop (sheet 08): funds chip top-left; turn chip and menu top-right (the brief said "chips top-left"; the
-sheet puts the turn chip beside the menu); undo + END TURN bottom-right; 32 px margins. The sheets do not draw
-the desktop hint: it is centred 16 px above the bottom row (64 px buttons), clear of the tray. Phone portrait
-(sheet 09): chips top, a full-width `undo … END TURN` row 12 px above the 72 px tray, the hint 12 px above
-that row; 16 px margins (safe area added in Task 8). Phone landscape (sheet 11): corners with 56 px side
-margins, 14 px top and 20 px bottom, the hint top-centre. Sheet 11 values are kept where they differ from the
-tokens: buttons 52 px with radius 14 (token: phone 56), funds number 16 px (token: phone 18). Phone funds chips
-use radius 16 as on sheets 09 and 11.
+### H2. Placement per layout; asset-spec tokens over the sheets
+Positions follow the sheets; sizes follow the asset-spec §HUD tokens wherever a sheet disagrees with them
+(CLAUDE.md: asset-spec wins for visuals). Desktop (sheet 08): funds chip top-left; turn chip and menu top-right
+(the brief said "chips top-left"; the sheet puts the turn chip beside the menu, kept); undo + END TURN
+bottom-right; 32 px margins. The sheets do not draw the desktop hint: it is centred 16 px above the bottom row
+(64 px buttons), clear of the tray. Phone portrait (sheet 09): chips top, a full-width `undo … END TURN` row
+12 px above the 72 px tray, the hint 12 px above that row; 16 px margins (safe area added in Task 8). Phone
+landscape (sheet 11): corners with 56 px side margins, 14 px top and 20 px bottom, the hint top-centre.
+Sheet differences, **raised with Cam** (the tokens are what is built):
+- sheet 11 draws undo and END TURN at 52 px with radius 14; built at the phone token 56 px, radius 16;
+- sheet 11 draws the funds number at 16 px; built at the phone token 18 px;
+- sheets 09 and 11 draw the phone funds chip with radius 16; built at the chip token 18;
+- sheets 08, 09 and 11 draw the END TURN label at 13, 12 and 11 px; built at 12 px everywhere (the plan's
+  "Michroma 12", inside the token range 10–13).
 
 ### H3. Text
 Profit reads `+8 / TURN` as on the sheets (U+2212 for a loss; both fonts have the glyph); the turn chip reads
@@ -345,7 +354,7 @@ CSS would draw it. Backdrop blur does not exist in Bevy UI.
 ### H5. What shows and when
 The funds chip is `Display::None` while no province is selected (also removes it from picking). The hint chip
 hides when the hint is empty or the game is Won/Lost. The menu panel is a dropdown under the menu button
-(RESTART, CLOSE), `GlobalZIndex(10)`, with the dark phone fill on every layout: without blur the 4.5 % glass
+(RESTART, CLOSE; button radius 16), `GlobalZIndex(10)`, with the dark phone fill on every layout: without blur the 4.5 % glass
 left towers legible through its labels. The menu button toggles (`Menu(!menu_open)`). Buttons log
 `ui: button <NAME>`; `apply_ui_commands` then logs the command.
 
@@ -354,13 +363,16 @@ Undo is `InteractionDisabled` while `!can_undo` (icon at 35 %). END TURN is `Int
 human's turn (fill accent at 35 %, glow off, label and icon at 35 %). The glow is a `BoxShadow` (accent 50 %,
 blur 30/26/24 px by layout); the sheets' inset top highlight is not reproduced (`BoxShadow` has no inset), nor the
 drop-shadow glow on the funds icon. Pulse: `Outline` alpha `0.8 × (1 − phase)`, width `2 + 6 × phase` px on the
-shared clock while `HudSnapshot::end_turn_pulses()` (human turn, no ready unit); reduced motion (the board's
-source, `Platform.reduced_motion`) gives a static alpha 0.5, width 4. `redraw_policy` keeps the ~30 fps redraw
+shared clock while `HudSnapshot::end_turn_pulses()` (human turn, no ready unit); reduced motion gives a static
+alpha 0.5, width 4. The HUD reads it from `HudSnapshot.reduced_motion`, which `fill_snapshot` copies from
+`Platform` (the board's source), so nothing under `hud/` reads a game resource: it imports only
+`HudSnapshot`, `UiCommand` and the asset-spec palette (`palette.rs`, constants and `fraction_color`), and its
+systems run in `hud::HudSystems`, which `main.rs` orders after `animate_units`. `redraw_policy` keeps the ~30 fps redraw
 while END TURN pulses (there are no ready rings then, so it would otherwise freeze). Hover brightens glass to
 8 % and END TURN by 20 % white; pressed is 14 % and 15 % darker; nothing depends on hover.
 
 ### H7. PNG decoding on the web
 The `png` Bevy feature was native-only (screenshots), so every HUD icon failed to load in the browser
 ("invalid image extension: png"). It is now enabled for all targets. Cost, with the Task 4 HUD: WebGL2 wasm
-4,826,819 B brotli, first load 5,212,033 B (budget ≤ 5.02 MB); WebGPU 4,359,866 B brotli, first load
-4,751,099 B, over the 4,681,055 B budget by 70,044 B (≈ 45 KB of it PNG). Raised with the controller for Cam.
+4,824,381 B brotli, first load 5,209,595 B (budget ≤ 5.02 MB); WebGPU 4,359,067 B brotli, first load
+4,750,300 B, over the 4,681,055 B budget by 69,245 B (≈ 45 KB of it PNG). Raised with the controller for Cam.

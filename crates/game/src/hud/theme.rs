@@ -25,6 +25,7 @@ pub const R_BUTTON: f32 = 16.0;
 pub const R_CHIP: f32 = 18.0;
 #[allow(dead_code)] // used by the tray, sheet and game-over tasks (M4 Tasks 5–6)
 pub const R_PILL: f32 = 24.0;
+#[allow(dead_code)] // used by the strength picker (M4 Task 5)
 pub const R_PICKER: f32 = 14.0;
 #[allow(dead_code)] // used by the tray, sheet and game-over tasks (M4 Tasks 5–6)
 pub const R_TRAY: f32 = 22.0;

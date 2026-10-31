@@ -15,7 +15,6 @@ use super::widgets::{
 use super::{CurrentLayout, HudRoot, Layout};
 use crate::board::{HudSnapshot, UiCommand};
 use crate::palette::fraction_color;
-use crate::platform::Platform;
 
 // ------------------------------------------------------------------ metrics
 
@@ -74,7 +73,8 @@ pub struct Metrics {
     pub row_full_width: bool,
 }
 
-/// END TURN label tracking (+0.2em on every sheet).
+/// END TURN label: Michroma 12 (the brief) with +0.2em tracking (every sheet).
+const END_FONT: f32 = 12.0;
 const END_TRACK: f32 = 0.2;
 /// Phone portrait: the build tray (Task 5) is 72 px tall and the row sits 12 px above it.
 const PHONE_TRAY: f32 = 72.0;
@@ -111,7 +111,7 @@ pub fn metrics(layout: Layout) -> Metrics {
                 button,
                 button_radius: theme::R_BUTTON,
                 undo_icon: 24.0,
-                end_font: 13.0,
+                end_font: END_FONT,
                 end_pad_l: 32.0,
                 end_pad_r: 28.0,
                 end_gap: 14.0,
@@ -122,7 +122,8 @@ pub fn metrics(layout: Layout) -> Metrics {
                 row_full_width: false,
             }
         }
-        // Sheet 09 (its 56 px top and 34 px tray bottom include the safe area).
+        // Sheet 09 (its 56 px top and 34 px tray bottom include the safe area), sizes
+        // from the asset-spec phone tokens (decisions H2).
         Layout::PhonePortrait => {
             let (margin, button) = (theme::MARGIN_PHONE, theme::BUTTON_PHONE);
             let row_bottom = margin + PHONE_TRAY + STACK_GAP;
@@ -133,7 +134,7 @@ pub fn metrics(layout: Layout) -> Metrics {
                 chip: theme::CHIP_PHONE,
                 corner_gap: 8.0,
                 funds_pad: [10.0, 16.0, 10.0, 12.0],
-                funds_radius: 16.0,
+                funds_radius: theme::R_CHIP,
                 funds_gap: 10.0,
                 funds_icon: 22.0,
                 funds_num: theme::NUM_PHONE,
@@ -151,7 +152,7 @@ pub fn metrics(layout: Layout) -> Metrics {
                 button,
                 button_radius: theme::R_BUTTON,
                 undo_icon: 22.0,
-                end_font: 12.0,
+                end_font: END_FONT,
                 end_pad_l: 26.0,
                 end_pad_r: 22.0,
                 end_gap: 12.0,
@@ -162,7 +163,8 @@ pub fn metrics(layout: Layout) -> Metrics {
                 row_full_width: true,
             }
         }
-        // Sheet 11: compact corners, 56 px side margins clear the notch.
+        // Sheet 11 positions (compact corners, 56 px side margins clear the notch) with
+        // the asset-spec phone tokens for sizes (decisions H2).
         Layout::PhoneLandscape => Metrics {
             side: 56.0,
             top: 14.0,
@@ -170,10 +172,10 @@ pub fn metrics(layout: Layout) -> Metrics {
             chip: theme::CHIP_PHONE,
             corner_gap: 8.0,
             funds_pad: [8.0, 14.0, 8.0, 10.0],
-            funds_radius: 16.0,
+            funds_radius: theme::R_CHIP,
             funds_gap: 10.0,
             funds_icon: 20.0,
-            funds_num: 16.0,
+            funds_num: theme::NUM_PHONE,
             funds_profit: 11.0,
             funds_track: 0.1,
             funds_line_gap: 4.0,
@@ -185,10 +187,10 @@ pub fn metrics(layout: Layout) -> Metrics {
             hint_pad: 14.0,
             hint_font: 13.0,
             hint_at: HintAt::Top(18.0),
-            button: 52.0,
-            button_radius: theme::R_PICKER,
+            button: theme::BUTTON_PHONE,
+            button_radius: theme::R_BUTTON,
             undo_icon: 20.0,
-            end_font: 11.0,
+            end_font: END_FONT,
             end_pad_l: 22.0,
             end_pad_r: 20.0,
             end_gap: 10.0,
@@ -435,7 +437,7 @@ pub fn spawn_menu_panel(commands: &mut Commands, ctx: &Ctx) -> Entity {
                         justify_content: JustifyContent::Center,
                         padding: UiRect::horizontal(px(20)),
                         border: UiRect::all(px(1)),
-                        border_radius: BorderRadius::all(px(theme::R_PICKER)),
+                        border_radius: BorderRadius::all(px(theme::R_BUTTON)),
                         ..default()
                     },
                     ButtonLook::glass(ctx.layout),
@@ -789,17 +791,13 @@ pub fn sync_status(
 /// Drives the END TURN outline from the shared pulse clock each frame.
 pub fn pulse_end_turn(
     hud: Res<HudSnapshot>,
-    platform: Res<Platform>,
     mut outline: Query<&mut Outline, With<EndTurnButton>>,
 ) {
-    let (width, color) = match pulse_outline(
-        hud.end_turn_pulses(),
-        platform.reduced_motion,
-        hud.pulse_phase,
-    ) {
-        Some((w, a)) => (px(w), ACCENT.with_alpha(a)),
-        None => (px(0), Color::NONE),
-    };
+    let (width, color) =
+        match pulse_outline(hud.end_turn_pulses(), hud.reduced_motion, hud.pulse_phase) {
+            Some((w, a)) => (px(w), ACCENT.with_alpha(a)),
+            None => (px(0), Color::NONE),
+        };
     for mut o in &mut outline {
         if o.width != width || o.color != color {
             o.width = width;
@@ -877,6 +875,12 @@ mod tests {
         assert_eq!(p.hint_at, HintAt::Bottom(p.row_bottom + 56.0 + 12.0));
         let l = metrics(Layout::PhoneLandscape);
         assert_eq!(l.side, 56.0);
+        // Asset-spec tokens win over sheet 11's 52 px buttons / 16 px number and the
+        // phone sheets' radius-16 funds chip (raised with Cam).
+        assert_eq!((l.button, l.button_radius, l.funds_num), (56.0, 16.0, 18.0));
+        assert_eq!((p.funds_radius, l.funds_radius), (18.0, 18.0));
+        // END TURN label: Michroma 12 everywhere.
+        assert!([d, p, l].iter().all(|m| m.end_font == 12.0));
         assert_eq!(l.hint_at, HintAt::Top(18.0));
         for m in [d, p, l] {
             assert!(m.button >= theme::TOUCH_MIN && m.chip >= theme::TOUCH_MIN);

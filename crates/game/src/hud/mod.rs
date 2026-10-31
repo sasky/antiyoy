@@ -11,8 +11,6 @@ use bevy::picking::Pickable;
 use bevy::prelude::*;
 use bevy::window::PrimaryWindow;
 
-use crate::board::animate_units;
-
 /// Which HUD arrangement fits the window (docs/asset-spec.md §Layouts & input).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Layout {
@@ -49,6 +47,11 @@ pub fn layout_for(width: f32, height: f32) -> Layout {
 #[derive(Resource, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct CurrentLayout(pub Layout);
 
+/// Every HUD system. The app orders the set after the snapshot is final for the frame
+/// (`main.rs`), so the HUD names no game system.
+#[derive(SystemSet, Clone, Debug, PartialEq, Eq, Hash)]
+pub struct HudSystems;
+
 /// The single full-window root node of the HUD.
 #[derive(Component)]
 pub struct HudRoot;
@@ -59,8 +62,6 @@ impl Plugin for HudPlugin {
     fn build(&self, app: &mut App) {
         app.insert_resource(CurrentLayout(Layout::Desktop))
             .add_systems(Startup, setup_hud)
-            // After `animate_units`, which follows `sync_hud`: the snapshot and the
-            // pulse phase are this frame's.
             .add_systems(
                 Update,
                 (
@@ -71,7 +72,7 @@ impl Plugin for HudPlugin {
                     widgets::style_buttons,
                 )
                     .chain()
-                    .after(animate_units),
+                    .in_set(HudSystems),
             );
     }
 }

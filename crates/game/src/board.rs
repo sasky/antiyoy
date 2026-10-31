@@ -139,6 +139,9 @@ pub struct HudSnapshot {
     pub sheet: Option<f32>,
     /// Device pixel ratio (icon density).
     pub dpr: f32,
+    /// `prefers-reduced-motion` (the board's source, `Platform`): the END TURN pulse
+    /// is a static outline.
+    pub reduced_motion: bool,
 }
 
 impl Default for HudSnapshot {
@@ -165,6 +168,7 @@ impl Default for HudSnapshot {
             menu_open: false,
             sheet: None,
             dpr: 1.0,
+            reduced_motion: false,
         }
     }
 }
@@ -367,7 +371,7 @@ fn revalidate(g: &GameRes, sel: &mut Selection, now: f32) {
 }
 
 /// Fills everything in the snapshot except `pulse_phase` (the animation clock).
-pub fn fill_snapshot(hud: &mut HudSnapshot, game: &GameRes, sel: &Selection, dpr: f32) {
+pub fn fill_snapshot(hud: &mut HudSnapshot, game: &GameRes, sel: &Selection, platform: &Platform) {
     let state = &game.state;
     hud.current_turn = state.game.current_turn;
     hud.round = state.game.round;
@@ -412,7 +416,8 @@ pub fn fill_snapshot(hud: &mut HudSnapshot, game: &GameRes, sel: &Selection, dpr
         .and_then(|c| hex_info(state, c).map(|i| (c, i)));
     hud.menu_open = sel.menu_open;
     hud.sheet = sel.sheet;
-    hud.dpr = dpr;
+    hud.dpr = platform.dpr;
+    hud.reduced_motion = platform.reduced_motion;
 }
 
 /// Rebuilds the HUD snapshot when the game or the selection changed.
@@ -427,7 +432,7 @@ pub fn sync_hud(
         return;
     }
     *done = true;
-    fill_snapshot(&mut hud, &game, &selection, platform.dpr);
+    fill_snapshot(&mut hud, &game, &selection, &platform);
 }
 
 // ------------------------------------------------------------------- unit state

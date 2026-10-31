@@ -275,22 +275,29 @@ pub fn hex_at(x: f32, north: f32) -> Coord {
     Coord::new(rr as i32, rq as i32)
 }
 
-/// The pointer is over a HUD node: some pointer (mouse or any touch) hovers a UI node
-/// that carries `Hovered` (every HUD widget does), or did on the previous frame.
-/// While it is set, `handle_input` takes no taps, starts no drags and ignores the
-/// wheel, so a press on the HUD never also selects, moves or pans on the board under
-/// it. This reads Bevy components and picking state only, never HUD types, so the
-/// HUD seam holds.
+/// Whether pointers are over the HUD: some pointer (mouse or any touch) hovers a UI
+/// node that carries `Hovered` (every HUD widget does). `handle_input` gives a press
+/// that starts while `now` to the HUD for its whole life (no tap, pan, pinch or
+/// long-press on the board), ignores the wheel while `now`, and refuses a board tap on
+/// a release while `held`. This reads Bevy components and picking state only, never
+/// HUD types, so the HUD seam holds.
 #[derive(Resource, Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct PointerOverUi(pub bool);
+pub struct PointerOverUi {
+    /// A pointer is over a HUD node this frame.
+    pub now: bool,
+    /// `now`, or it was on the previous frame and no new press has begun since, so the
+    /// frame a pointer leaves a closing widget is not read as a board tap.
+    pub held: bool,
+}
 
-/// True while `now`, and for one more frame after it turns false (`last` keeps the
-/// previous raw value), so the frame a pointer leaves a closing widget is not read as
-/// a board tap.
-pub fn hold_one_frame(last: &mut bool, now: bool) -> bool {
-    let held = now || *last;
+/// One frame of the gate. `last` keeps the previous raw value. A new press (mouse
+/// button or touch going down this frame) ends the hold: in render-on-demand mode the
+/// next frame after a HUD tap can be the next touchstart, and the old hold must not
+/// swallow that gesture (docs/decisions.md H1).
+pub fn ui_gate(last: &mut bool, now: bool, new_press: bool) -> PointerOverUi {
+    let held = now || (*last && !new_press);
     *last = now;
-    held
+    PointerOverUi { now, held }
 }
 
 /// Sets [`PointerOverUi`]; runs before `handle_input`. It walks the picking
@@ -301,6 +308,8 @@ pub fn pointer_over_ui(
     hover_map: Option<Res<HoverMap>>,
     hud_nodes: Query<(), (With<Hovered>, With<Node>)>,
     parents: Query<&ChildOf>,
+    mouse: Res<ButtonInput<MouseButton>>,
+    touches: Res<Touches>,
     mut last: Local<bool>,
     mut over: ResMut<PointerOverUi>,
 ) {
@@ -311,9 +320,11 @@ pub fn pointer_over_ui(
                 .any(|a| hud_nodes.contains(a))
         })
     });
-    let held = hold_one_frame(&mut last, now);
-    if over.0 != held {
-        over.0 = held;
+    let new_press = touches.any_just_pressed()
+        || mouse.any_just_pressed([MouseButton::Left, MouseButton::Right, MouseButton::Middle]);
+    let gate = ui_gate(&mut last, now, new_press);
+    if *over != gate {
+        *over = gate;
     }
 }
 
@@ -349,7 +360,7 @@ pub fn handle_input(
     mut out: MessageWriter<UiCommand>,
     mut redraw: MessageWriter<RequestRedraw>,
 ) {
-    let over_ui = over_ui.0;
+    let over_ui = *over_ui;
     let centre = Vec2::new(window.width(), window.height()) / 2.0;
     let now = time.elapsed_secs();
     let mut tap: Option<Vec2> = None;
@@ -365,7 +376,7 @@ pub fn handle_input(
 
     // Wheel zoom about the cursor (not over the HUD).
     for ev in wheel.read() {
-        if over_ui {
+        if over_ui.now {
             continue;
         }
         let lines = match ev.unit {
@@ -400,7 +411,7 @@ pub fn handle_input(
             gesture.dragging = false;
             gesture.pressed_at = now;
             gesture.long = false;
-            gesture.ui = over_ui;
+            gesture.ui = over_ui.now;
         }
         if !gesture.ui {
             drag(&mut gesture, &mut rig, pos);
@@ -423,7 +434,7 @@ pub fn handle_input(
         for t in touches.iter_just_released() {
             if !gesture.dragging
                 && !gesture.ui
-                && !over_ui
+                && !over_ui.held
                 && !gesture.long
                 && gesture.pinch.is_none()
                 && t.start_position().distance(t.position()) <= DRAG_THRESHOLD
@@ -447,7 +458,7 @@ pub fn handle_input(
             gesture.press = Some(pos);
             gesture.last = Some(pos);
             gesture.dragging = !mouse.just_pressed(MouseButton::Left);
-            gesture.ui = over_ui;
+            gesture.ui = over_ui.now;
         }
         if mouse.any_pressed([MouseButton::Left, MouseButton::Right, MouseButton::Middle])
             && active.is_empty()
@@ -456,7 +467,7 @@ pub fn handle_input(
             drag(&mut gesture, &mut rig, pos);
         }
         if mouse.just_released(MouseButton::Left) {
-            if gesture.press.is_some() && !gesture.dragging && !gesture.ui && !over_ui {
+            if gesture.press.is_some() && !gesture.dragging && !gesture.ui && !over_ui.held {
                 tap = Some(pos);
             }
             *gesture = Gesture::default();
@@ -469,7 +480,10 @@ pub fn handle_input(
     // Hover (desktop pointer): the hex under the cursor, for hex info; none while the
     // cursor is over the HUD.
     if !platform.phone {
-        let hover = window.cursor_position().filter(|_| !over_ui).and_then(pick);
+        let hover = window
+            .cursor_position()
+            .filter(|_| !over_ui.now)
+            .and_then(pick);
         if selection.hover != hover {
             selection.hover = hover;
         }
@@ -597,8 +611,28 @@ mod tests {
 
     fn snapshot(g: &GameRes, sel: &Selection) -> HudSnapshot {
         let mut hud = HudSnapshot::default();
-        fill_snapshot(&mut hud, g, sel, 1.0);
+        fill_snapshot(&mut hud, g, sel, &test_platform(false));
         hud
+    }
+
+    fn test_platform(reduced_motion: bool) -> Platform {
+        Platform {
+            reduced_motion,
+            dpr: 1.0,
+            phone: false,
+            pulse_fps: 30.0,
+            safe_area: [0.0; 4],
+        }
+    }
+
+    #[test]
+    fn snapshot_carries_reduced_motion_for_the_hud() {
+        let (g, sel) = (game(20), Selection::default());
+        let mut hud = HudSnapshot::default();
+        fill_snapshot(&mut hud, &g, &sel, &test_platform(true));
+        assert!(hud.reduced_motion);
+        fill_snapshot(&mut hud, &g, &sel, &test_platform(false));
+        assert!(!hud.reduced_motion);
     }
 
     #[test]
@@ -804,12 +838,46 @@ mod tests {
     #[test]
     fn the_gate_holds_one_frame_after_the_pointer_leaves() {
         let mut last = false;
-        let frames = [false, true, true, false, false, true, false];
+        // (over a HUD node, a press begins) per frame.
+        let frames = [
+            (false, false),
+            (true, true),
+            (true, false),
+            (false, false), // left: held one frame
+            (false, false),
+            (true, false),
+            (false, false),
+        ];
         let held: Vec<bool> = frames
             .iter()
-            .map(|&now| hold_one_frame(&mut last, now))
+            .map(|&(now, press)| ui_gate(&mut last, now, press).held)
             .collect();
         assert_eq!(held, [false, true, true, true, false, true, true]);
+    }
+
+    #[test]
+    fn a_board_press_right_after_a_hud_tap_is_the_boards() {
+        // Render on demand: HUD press, HUD release (the touch pointer still hovers until
+        // `Last`), then the very next frame is the next touchstart, on the board.
+        let mut last = false;
+        assert_eq!(
+            ui_gate(&mut last, true, true),
+            PointerOverUi {
+                now: true,
+                held: true
+            }
+        );
+        assert_eq!(
+            ui_gate(&mut last, true, false),
+            PointerOverUi {
+                now: true,
+                held: true
+            }
+        );
+        let next = ui_gate(&mut last, false, true);
+        // The press is not the HUD's, and a quick tap released in this same frame is a
+        // board tap.
+        assert_eq!(next, PointerOverUi::default());
     }
 
     #[test]
@@ -819,6 +887,8 @@ mod tests {
         let mut world = World::new();
         world.init_resource::<PointerOverUi>();
         world.init_resource::<HoverMap>();
+        world.init_resource::<ButtonInput<MouseButton>>();
+        world.init_resource::<Touches>();
         let camera = world.spawn_empty().id();
         // A HUD button with an icon child (hits can land on either).
         let button = world.spawn((Node::default(), Hovered(false))).id();
@@ -828,7 +898,13 @@ mod tests {
         let other = world.spawn(Hovered(false)).id();
         // A registered system keeps its `Local` (the held frame) between runs.
         let system = world.register_system(pointer_over_ui);
-        let frame = |world: &mut World, pointer: PointerId, hit: Option<Entity>| {
+        let frame = |world: &mut World, pointer: PointerId, hit: Option<Entity>, press: bool| {
+            let mut mouse = world.resource_mut::<ButtonInput<MouseButton>>();
+            mouse.clear();
+            mouse.release_all();
+            if press {
+                mouse.press(MouseButton::Left);
+            }
             let mut map = world.resource_mut::<HoverMap>();
             map.clear();
             if let Some(e) = hit {
@@ -837,17 +913,35 @@ mod tests {
                     .insert(e, HitData::new(camera, 0.0, None, None));
             }
             world.run_system(system).unwrap();
-            world.resource::<PointerOverUi>().0
+            *world.resource::<PointerOverUi>()
         };
-        assert!(!frame(&mut world, PointerId::Mouse, None));
-        assert!(!frame(&mut world, PointerId::Mouse, Some(container)));
-        assert!(!frame(&mut world, PointerId::Mouse, Some(other)));
+        let off = PointerOverUi::default();
+        let on = PointerOverUi {
+            now: true,
+            held: true,
+        };
+        let held = PointerOverUi {
+            now: false,
+            held: true,
+        };
+        assert_eq!(frame(&mut world, PointerId::Mouse, None, false), off);
+        assert_eq!(
+            frame(&mut world, PointerId::Mouse, Some(container), false),
+            off
+        );
+        assert_eq!(frame(&mut world, PointerId::Mouse, Some(other), false), off);
         // A touch (which `Hovered` itself ignores) on the button's icon.
-        assert!(frame(&mut world, PointerId::Touch(3), Some(icon)));
-        // The pointer leaves (a release, a panel closing): gated one more frame only.
-        assert!(frame(&mut world, PointerId::Touch(3), None));
-        assert!(!frame(&mut world, PointerId::Touch(3), None));
-        assert!(frame(&mut world, PointerId::Mouse, Some(button)));
+        assert_eq!(
+            frame(&mut world, PointerId::Touch(3), Some(icon), false),
+            on
+        );
+        // The pointer leaves (a release, a panel closing): held one more frame only.
+        assert_eq!(frame(&mut world, PointerId::Touch(3), None, false), held);
+        assert_eq!(frame(&mut world, PointerId::Touch(3), None, false), off);
+        // HUD tap, then a board press on the very next frame: not held.
+        assert_eq!(frame(&mut world, PointerId::Mouse, Some(button), true), on);
+        assert_eq!(frame(&mut world, PointerId::Mouse, Some(button), false), on);
+        assert_eq!(frame(&mut world, PointerId::Mouse, None, true), off);
     }
 
     #[test]

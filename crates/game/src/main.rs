@@ -131,6 +131,9 @@ fn main() {
             )
                 .chain(),
         );
+    // The HUD runs once the snapshot (`sync_hud`) and the pulse phase (`animate_units`)
+    // are this frame's.
+    app.configure_sets(Update, hud::HudSystems.after(animate_units));
     dev::add(&mut app);
     app.run();
 }
