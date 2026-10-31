@@ -3,7 +3,7 @@
 Living tracker for the Rust/Bevy rebuild. The design behind it is
 `docs/superpowers/specs/2026-10-30-mvp-roadmap-design.md`; each milestone gets a plan
 in `docs/superpowers/plans/` when it starts. Update this file at the end of every
-milestone.
+milestone. Last updated 2026-10-31, after M4b.
 
 ## Milestones
 
@@ -17,7 +17,7 @@ milestone.
 | M3 | Real models, DPR cap, floor grid, size and load numbers | done | `75288e5` |
 | M4 | Playable loop: buy-as-attack rule, Bevy UI HUD, recruit and build, autosave | done | `e9514a4` |
 | M4b | Budget trims: font subsets, bundles without tonemapping LUTs, asset sidecars, `all_in` size line | done | `d0ba5e0` |
-| M5 | Heuristic AI (Java Generic chain: Easy, Normal, Hard, Expert, Balancer) | not started | |
+| M5 | Heuristic AI (Java Generic chain: Easy, Normal, Hard, Expert, Balancer) | next (plan ready; dispatched once the build session is cleared) | |
 | M6 | Campaign: level converter, menus, progress | not started | |
 | M7 | Polish and performance | not started | |
 | M8 | Ship on sasky.nz (Astro/Netlify) under /antiyoy/ | not started | |
@@ -95,6 +95,17 @@ and icons, everything the first frame waits for and is what the 10 s ceiling jud
 
 - None open. The HUD pivot (MVP-2) was decided 2026-10-31: Bevy UI stays (`docs/decisions.md` H13; the M4 HUD
   report below).
+
+**Open actions** (not decisions, as of 2026-10-31 after M4b):
+- Cam: a hand-played win on desktop (`pwa/serve.sh`) and in Chrome phone emulation; the real notched-phone pass
+  (V15) after the M8 deploy.
+- Cam: the four `CLAUDE.md` lines the M4b plan's Task 3 called for are not applied, because neither session edits
+  `CLAUDE.md` on a peer's request: the `pwa/sizes.sh` comment (`first_load` and `all_in` columns), the
+  `assets/fonts/subset.sh` command, `ANTIYOY_TONEMAP=agx|tony` needing `cargo run -p antiyoy-game --features luts`,
+  and `uv` in the Setup line (`brew install binaryen brotli uv`).
+- `origin/rust-bevy` stands at `9bfc0d3` (M4b's first commit); everything after it is local. Push after each
+  milestone (`git push` from Cam's prompt; this session cannot push).
+- AI turn time (< 100 ms, Budget table) is measured in M5 Task 5.
 
 Settled 2026-10-31 by Cam, all as recommended: the budget (above); floor grid lines in the tile gaps stay
 (V8); the floating beacon, tip and crown stay as drawn (V10); the neutral tile top's +3 red is inside a new
@@ -202,11 +213,14 @@ icon fixes.
   and icons should count in `sizes.sh` (they are not in the confirmed budget's measure).
   **Resolved in M4b:** first_load WebGPU 4,017,402 B and WebGL2 4,480,793 B (both under the ceilings, M3 definition
   4,242,186 / 4,705,577 B); first frame WebGPU 8.4 s, WebGL2 9.3 s; `sizes.sh` now reports `all_in` (fonts and icons).
-- Sheet vs asset-spec differences raised in H2, H8, H9 and H12 (and the overlay's NEXT at 40 %).
-- I4: the selected province stays selected after END TURN.
+- Sheet vs asset-spec differences raised in H2, H8, H9 and H12 (and the overlay's NEXT at 40 %). **Decided:** stand
+  as built.
+- I4: the selected province stays selected after END TURN. **Decided:** clear the selection when the human's turn
+  starts, as Java does (M5 Task 6).
 - Menu RESTART wipes the autosave with one tap and no confirmation (as the plan's Task 4 specifies); add a
-  confirm step?
-- A hand-played win on desktop and in phone emulation, and a pass on a real notched phone (V15).
+  confirm step? **Decided:** yes, the item becomes `TAP AGAIN TO RESTART` for 3 s (M6 Task 3).
+- A hand-played win on desktop and in phone emulation, and a pass on a real notched phone (V15). **Still open**,
+  Cam's; the phone pass after the M8 deploy (Open actions, above).
 
 ## After the MVP
 
