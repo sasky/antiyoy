@@ -99,12 +99,10 @@ and icons, everything the first frame waits for and is what the 10 s ceiling jud
 **Open actions** (not decisions, as of 2026-10-31 after M4b):
 - Cam: a hand-played win on desktop (`pwa/serve.sh`) and in Chrome phone emulation; the real notched-phone pass
   (V15) after the M8 deploy.
-- Cam: the four `CLAUDE.md` lines the M4b plan's Task 3 called for are not applied, because neither session edits
-  `CLAUDE.md` on a peer's request: the `pwa/sizes.sh` comment (`first_load` and `all_in` columns), the
-  `assets/fonts/subset.sh` command, `ANTIYOY_TONEMAP=agx|tony` needing `cargo run -p antiyoy-game --features luts`,
-  and `uv` in the Setup line (`brew install binaryen brotli uv`).
-- `origin/rust-bevy` stands at `9bfc0d3` (M4b's first commit); everything after it is local. Push after each
-  milestone (`git push` from Cam's prompt; this session cannot push).
+- Done 2026-10-31 on Cam's word: the four `CLAUDE.md` lines from the M4b plan's Task 3 (`sizes.sh` columns,
+  `assets/fonts/subset.sh`, `--features luts` for `ANTIYOY_TONEMAP=agx|tony`, `uv` in Setup).
+- `rust-bevy` was pushed through `f915ddd` on 2026-10-31 (after M4b). Push after each milestone (`git push` from
+  Cam's prompt; the planning session cannot push).
 - AI turn time (< 100 ms, Budget table) is measured in M5 Task 5.
 
 Settled 2026-10-31 by Cam, all as recommended: the budget (above); floor grid lines in the tile gaps stay

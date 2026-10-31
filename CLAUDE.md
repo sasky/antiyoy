@@ -14,7 +14,8 @@ cargo run -p antiyoy-game        # native window (dev loop; fastest way to look 
 pwa/build.sh                     # web build: WebGPU + WebGL2 bundles → pwa/dist (release, wasm-opt, brotli)
 pwa/build.sh webgl2              # one backend only
 pwa/serve.sh                     # http://localhost:8080, brotli-aware (PORT=… to change; ?backend=webgpu|webgl2 to force one)
-pwa/sizes.sh                     # per-bundle wasm raw/.br, JS glue, first-load bytes (run after a build)
+pwa/sizes.sh                     # per-bundle wasm raw/.br, JS glue, first_load (shell + glue + wasm.br + models, a model counts its .br; the byte ceilings) and all_in (+ fonts .br + @3x icons; ≈ check.mjs transferBytes). Run after a build
+assets/fonts/subset.sh           # regenerate the Latin subsets in assets/fonts from assets/fonts/full/ (needs uv; asserts the glyph set and Saira's weight axis)
 PLAYWRIGHT_DIR=<dir with node_modules/playwright> node pwa/check.mjs <outdir>   # headless check, both backends × desktop/phone
 #   env: BACKENDS="webgpu webgl2"  WAIT_MS=12000  THROTTLE=fast4g (CDP Fast 4G)  DPR=3 (--force-device-scale-factor=3; runs only phone-dpr3, which emulates 3 to match)  VIEWPORTS="desktop phone phone-dpr3" (filter)  URL=…
 #   THROTTLE blocks service workers (true first load); also asserts the render buffer cap (scale <= 2)
@@ -36,7 +37,9 @@ Native dev env vars (`crates/game/src/main.rs`): `ANTIYOY_SCREENSHOT=out.png` (s
 rival / human land, first END TURN sent: the game-over overlay; RETRY restarts the real level), `ANTIYOY_SAVE_DIR=<dir>` (native autosave folder, default `.antiyoy-save`; the web uses
 `localStorage['antiyoy.save']`; `SHOWCASE`, `STATUS`, `SCREENSHOT`, `SELECT`, `PLACE` and `LOOK` sessions neither
 resume nor write a save, so a dev run never loads or clobbers the developer's game), and the calibration knobs
-`ANTIYOY_TONEMAP`, `ANTIYOY_AMBIENT`, `ANTIYOY_KEY`, `ANTIYOY_BLOOM`, `ANTIYOY_BLOOM_T`; also
+`ANTIYOY_TONEMAP=none|agx|aces|reinhard|tony` (`agx` and `tony` need `cargo run -p antiyoy-game --features luts`:
+the bundles ship without the tonemapping LUTs, decisions D4, and without the feature the knob warns and uses `none`),
+`ANTIYOY_AMBIENT`, `ANTIYOY_KEY`, `ANTIYOY_BLOOM`, `ANTIYOY_BLOOM_T`; also
 `ANTIYOY_SAFE_AREA=t,r,b,l` (emulated safe-area insets, css px) and `ANTIYOY_PROBE=1` (`probe:` log lines for
 scripted play-throughs: camera projection, board state, selection, HUD button rects; decisions D3).
 Web: `?backend=webgpu|webgl2`, `?reduced-motion`, `?placeholders`, `?probe` (only on a bundle built with
@@ -46,7 +49,7 @@ normally; for DPR 3 use `DPR=3`, where the emulated factor must equal
 
 Setup (once): `rustup` reads `rust-toolchain.toml` (stable + wasm32-unknown-unknown);
 `cargo install wasm-bindgen-cli --version <version of wasm-bindgen in Cargo.lock> --locked`;
-`brew install binaryen brotli`.
+`brew install binaryen brotli uv` (`uv` only for `assets/fonts/subset.sh`).
 
 ## Layout
 
