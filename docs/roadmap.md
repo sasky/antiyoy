@@ -78,7 +78,7 @@ fetches the @2x set (10,696 B against 14,722 B), so against @2x the difference i
   only by the build id string baked into the wasm (the A/B used `ab`). WebGL2 was not A/B-ed; its `first_load`
   fell 556,824 B.
 - Model sidecars: 25 glb 272,356 B raw → 47,572 B brotli, −224,784 B (fonts and models both carry `.br` sidecars
-  written by `build.sh`, served by `serve.py` and any host that honours the sidecars).
+  written by `build.sh`, served by `serve.py` and any host that honours the sidecars; `deploy.sh` drops them. M8 Task 2 checks whether Netlify compresses glb/ttf; if it does not, the M3-definition (raw glb) row is the production figure, still under both ceilings).
 
 **Budget** (confirmed by Cam 2026-10-31): first-load bytes ≤ 1.25 × measured (WebGPU 4,681,055 B,
 WebGL2 5,260,946 B); time to first frame ≤ 10 s on either backend in phone emulation at Fast 4G, one
@@ -86,9 +86,9 @@ ceiling rather than a ratio so a slow baseline cannot bless itself. The wait is 
 mitigation is a loader progress bar (M8 plan, Task 1); M7 checks the numbers again after the HUD, AI and
 campaign land.
 
-**Measure** (Cam, 2026-10-31): from M4b on, `pwa/sizes.sh` reports two lines per bundle. `first_load` (shell +
-JS glue + wasm.br + models) is what the byte ceilings apply to, like for like with M3. `all_in` adds the HUD fonts
-and icons, everything the first frame waits for, and is what the 10 s ceiling judges together with `check.mjs`'s
+**Measure** (Cam, 2026-10-31): from M4b on, `pwa/sizes.sh` prints one line per bundle with the columns `first_load` (shell +
+JS glue + wasm.br + models), which is what the byte ceilings apply to, like for like with M3, and `all_in`, which adds the HUD fonts
+and icons, everything the first frame waits for and is what the 10 s ceiling judges together with `check.mjs`'s
 `transferBytes`.
 
 ## Open decisions
@@ -185,7 +185,7 @@ selected unit, `tent_crystal` / `tent_offline` on the tower the player builds ne
 - Cheap options, not taken (Cam's call): brotli the fonts in `build.sh` (or subset Saira to Latin caps, digits
   and the two weights), icons as one pre-decoded atlas to drop the `png` decoder, then trim Bevy features.
   Taken in M4b (2026-10-31): font subsets, bundles without the tonemapping lookup tables (681,227 B of zstd data
-  per bundle that `Tonemapping::None` never reads), brotli sidecars for fonts and models. Not taken: pre-decoded
+  per bundle that `Tonemapping::None` never reads; −556,212 B brotli, tables 530,437 B plus ~25.8 KB of decoder), brotli sidecars for fonts and models. Not taken: pre-decoded
   or QOI icons, because the ≈ 45 KB decoder saving is smaller than the growth of thirty icon files served
   uncompressed by a host that does not compress images.
 

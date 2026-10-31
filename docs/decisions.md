@@ -46,7 +46,7 @@ always `None`. **Decision:** both features left the base list; `antiyoy-game` ha
 (`bevy/tonemapping_luts` + `bevy/zstd_rust`) for the native `ANTIYOY_TONEMAP=agx|tony` knob. Without it those
 two values log `ANTIYOY_TONEMAP=<name>: needs `cargo run --features luts`; using none`; `aces` and `reinhard`
 are analytic and work either way. `pwa/build.sh` passes only the backend feature, so web bundles never carry the
-tables. Measured on the WebGPU bundle at HEAD with and without `luts`: wasm 4,403,794 → 3,847,582 B brotli (−556,212 B), raw 20,765,138 → 19,995,056 B (−770,082 B).
+tables. Measured on the WebGPU bundle at HEAD with and without `luts`: wasm 4,403,794 → 3,847,582 B brotli (−556,212 B), raw 20,765,138 → 19,995,056 B (−770,082 B). The raw saving exceeds the 681,227 B of zstd tables, so they were fully embedded; the brotli saving is smaller than 681,227 B because the tables brotli to 530,437 B (11,933 + 166,456 + 352,048 at -q 11) and the remaining ~25.8 KB is the ktx2/zstd decoder code.
 
 ## Rules
 
