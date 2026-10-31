@@ -20,6 +20,7 @@ use super::widgets::{
 use super::{CurrentLayout, HudRoot, Layout, SafeArea, safe_shift};
 use crate::board::{HudSnapshot, UiCommand};
 use crate::intent::TrayItem;
+use crate::screens::Screen;
 
 // ------------------------------------------------------------------ states
 
@@ -544,6 +545,9 @@ pub fn build_tray(
     }
     for e in &old {
         commands.entity(e).despawn();
+    }
+    if hud.screen != Screen::Playing {
+        return;
     }
     let ctx = Ctx {
         layout: layout.0,

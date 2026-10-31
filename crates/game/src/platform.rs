@@ -28,6 +28,9 @@ pub struct Platform {
     /// Every rival turn plays out at once instead of one command per `AI_STEP`:
     /// native `ANTIYOY_AI_INSTANT=1` (or `ANTIYOY_AI=instant`), web `?ai=instant`.
     pub ai_instant: bool,
+    /// Deep link: start straight on this campaign level, fresh (native
+    /// `ANTIYOY_LEVEL=N`, web `?level=N`). `main` checks it is a campaign level.
+    pub level: Option<u32>,
 }
 
 /// The spec caps the device pixel ratio at 2. Applied by rendering the board into an
@@ -58,6 +61,7 @@ impl Platform {
                 safe_area: read_safe_area(),
                 ai_override,
                 ai_instant,
+                level: level_param(query_values(&params, "level")),
             }
         }
         #[cfg(not(target_arch = "wasm32"))]
@@ -73,6 +77,7 @@ impl Platform {
                 safe_area: safe_area_override().unwrap_or([0.0; 4]),
                 ai_override,
                 ai_instant: ai_instant || flag("ANTIYOY_AI_INSTANT"),
+                level: level_param(std::env::var("ANTIYOY_LEVEL").ok().as_deref()),
             }
         }
     }
@@ -102,8 +107,17 @@ pub fn ai_settings<'a>(values: impl IntoIterator<Item = &'a str>) -> (Option<Dif
     (over, instant)
 }
 
+/// The deep-link level from `level` values (the last number wins; anything else is
+/// ignored, and `main` warns about a number that is no campaign level).
+pub fn level_param<'a>(values: impl IntoIterator<Item = &'a str>) -> Option<u32> {
+    values
+        .into_iter()
+        .filter_map(|v| v.trim().parse().ok())
+        .last()
+}
+
 /// The values of `key` in a URL query string (`?a=1&b=2`, leading `?` optional).
-/// Read on the web only (`?ai=`); native builds use it in tests.
+/// Read on the web only (`?ai=`, `?level=`); native builds use it in tests.
 #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
 pub fn query_values<'a>(search: &'a str, key: &'a str) -> impl Iterator<Item = &'a str> + 'a {
     search
@@ -209,6 +223,16 @@ mod tests {
             (Some(Difficulty::Expert), true)
         );
         assert_eq!(query_values("", "ai").count(), 0);
+    }
+
+    #[test]
+    fn level_param_reads_the_deep_link() {
+        let q = "?backend=webgl2&level=37&ai=instant";
+        assert_eq!(level_param(query_values(q, "level")), Some(37));
+        assert_eq!(level_param(query_values("?level=x", "level")), None);
+        assert_eq!(level_param(query_values("?ai=easy", "level")), None);
+        assert_eq!(level_param(Some("12")), Some(12));
+        assert_eq!(level_param(None), None);
     }
 
     #[test]

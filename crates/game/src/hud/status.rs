@@ -1,5 +1,5 @@
-//! The status row: funds chip, turn chip, menu button and panel, hint chip, undo and
-//! END TURN with the shared pulse. Reads `HudSnapshot`, writes `UiCommand` only.
+//! The status row: funds chip, turn chip, menu button (its panel is `menu`), hint chip,
+//! undo and END TURN with the shared pulse. Reads `HudSnapshot`, writes `UiCommand` only.
 //! Sizes and offsets per layout come from the canvas sheets 08 (desktop), 09 (phone
 //! portrait) and 11 (phone landscape); see docs/decisions.md H1–H7.
 
@@ -8,13 +8,14 @@ use bevy::picking::hover::Hovered;
 use bevy::prelude::*;
 use bevy::ui::InteractionDisabled;
 
-use super::theme::{self, ACCENT, END_TURN_TEXT, TEXT, TEXT_ICON, TEXT_MUTED, TEXT_NUMBER};
+use super::theme::{self, ACCENT, END_TURN_TEXT, TEXT_ICON, TEXT_MUTED, TEXT_NUMBER};
 use super::widgets::{
     ButtonLook, Ctx, Face, button_base, container, icon, label, sends, set_disabled, set_shown,
 };
 use super::{CurrentLayout, HudRoot, Layout, SafeArea, safe_shift};
 use crate::board::{HudSnapshot, UiCommand};
 use crate::palette::fraction_color;
+use crate::screens::Screen;
 
 // ------------------------------------------------------------------ metrics
 
@@ -293,8 +294,6 @@ pub struct TurnDot;
 #[derive(Component)]
 pub struct MenuButton;
 #[derive(Component)]
-pub struct MenuPanel;
-#[derive(Component)]
 pub struct HintChip;
 #[derive(Component)]
 pub struct UndoButton;
@@ -422,7 +421,7 @@ pub fn spawn_turn_chip(commands: &mut Commands, ctx: &Ctx) -> Entity {
         .id()
 }
 
-/// Round menu button; toggles the menu panel.
+/// Round menu button; toggles the menu panel (`menu`).
 pub fn spawn_menu_button(commands: &mut Commands, ctx: &Ctx) -> Entity {
     let m = metrics_in(ctx.layout, ctx.safe);
     let (_, border) = glass_surface(ctx.layout);
@@ -454,64 +453,6 @@ pub fn spawn_menu_button(commands: &mut Commands, ctx: &Ctx) -> Entity {
         ))
         .with_children(|c| {
             c.spawn(icon(ctx, "menu", m.menu_icon, TEXT_ICON));
-        })
-        .id()
-}
-
-/// Glass panel under the menu button with `RESTART` and `CLOSE`; shown while
-/// `menu_open`.
-pub fn spawn_menu_panel(commands: &mut Commands, ctx: &Ctx) -> Entity {
-    let m = metrics_in(ctx.layout, ctx.safe);
-    let item = |commands: &mut ChildSpawnerCommands, text: &'static str, cmd: UiCommand| {
-        let (_, border) = glass_surface(ctx.layout);
-        commands
-            .spawn((
-                button_base(
-                    Node {
-                        height: px(m.chip),
-                        align_items: AlignItems::Center,
-                        justify_content: JustifyContent::Center,
-                        padding: UiRect::horizontal(px(20)),
-                        border: UiRect::all(px(1)),
-                        border_radius: BorderRadius::all(px(theme::R_BUTTON)),
-                        ..default()
-                    },
-                    ButtonLook::glass(ctx.layout),
-                ),
-                border,
-                sends(text, cmd),
-            ))
-            .with_children(|c| {
-                c.spawn(label(ctx, Face::Michroma, 11.0, 0.16, TEXT, text));
-            });
-    };
-    commands
-        .spawn((
-            MenuPanel,
-            StatusWidget,
-            Hovered::default(),
-            Node {
-                display: Display::None,
-                position_type: PositionType::Absolute,
-                top: px(m.top + m.chip + 8.0),
-                right: px(m.right),
-                width: px(180),
-                flex_direction: FlexDirection::Column,
-                row_gap: px(6),
-                padding: UiRect::all(px(6)),
-                border: UiRect::all(px(1)),
-                border_radius: BorderRadius::all(px(theme::R_CHIP)),
-                ..default()
-            },
-            // The dark phone fill on every layout: without backdrop blur the 4.5 %
-            // desktop glass leaves the board's towers legible through the labels.
-            glass_surface(Layout::PhonePortrait),
-            // Above the rest of the HUD.
-            GlobalZIndex(10),
-        ))
-        .with_children(|c| {
-            item(c, "RESTART", UiCommand::Restart);
-            item(c, "CLOSE", UiCommand::Menu(false));
         })
         .id()
 }
@@ -713,16 +654,15 @@ pub fn spawn_status(commands: &mut Commands, ctx: &Ctx, root: Entity) {
         .add_children(&[undo, end])
         .id();
 
-    let panel = spawn_menu_panel(commands, ctx);
     commands
         .entity(root)
-        .add_children(&[top_left, top_right, hint, bottom, panel]);
+        .add_children(&[top_left, top_right, hint, bottom]);
 }
 
 // ------------------------------------------------------------------ systems
 
 /// (Re)builds the status row for the current layout: on the first frame and
-/// whenever the layout changes.
+/// whenever the layout (or the screen) changes; only the game shows it.
 pub fn build_status(
     mut commands: Commands,
     layout: Res<CurrentLayout>,
@@ -737,6 +677,9 @@ pub fn build_status(
     }
     for e in &old {
         commands.entity(e).despawn();
+    }
+    if hud.screen != Screen::Playing {
+        return;
     }
     let ctx = Ctx {
         layout: layout.0,
@@ -756,12 +699,7 @@ pub fn sync_status(
     mut texts: Query<(&mut Text, &StatusText)>,
     mut nodes: Query<
         (&mut Node, Has<FundsChip>, Has<HintChip>, Has<BottomRow>),
-        Or<(
-            With<FundsChip>,
-            With<HintChip>,
-            With<MenuPanel>,
-            With<BottomRow>,
-        )>,
+        Or<(With<FundsChip>, With<HintChip>, With<BottomRow>)>,
     >,
     mut dot: Query<&mut BackgroundColor, With<TurnDot>>,
     undo: Query<(Entity, Has<InteractionDisabled>), With<UndoButton>>,
@@ -787,10 +725,9 @@ pub fn sync_status(
             hud.province.is_some()
         } else if hint {
             hint_shown(hud.hint, hud.status) && hud.sheet.is_none()
-        } else if row {
-            hud.sheet.is_none()
         } else {
-            hud.menu_open
+            debug_assert!(row);
+            hud.sheet.is_none()
         };
         set_shown(&mut node, shown);
     }

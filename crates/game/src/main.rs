@@ -23,6 +23,12 @@
 //! `ANTIYOY_AI=easy|normal|hard|expert|balancer|master` makes the rivals play that
 //! difficulty instead of the level's (web: `?ai=<name>`); `ANTIYOY_AI_INSTANT=1` plays
 //! every rival turn at once instead of one command per 0.12 s (web: `?ai=instant`).
+//!
+//! Screens (M6): a plain run opens on the title. `ANTIYOY_LEVEL=N` (web: `?level=N`)
+//! starts campaign level N fresh, straight in the game (an unknown N warns and opens
+//! the title); the dev setups above start in the game on `LEVEL`.
+//! `ANTIYOY_SCREEN=title|levels` opens that screen instead (for screenshots: there is
+//! no tapping a native window); it reads the save, for CONTINUE, but never writes one.
 
 mod board;
 mod camera;
@@ -35,6 +41,7 @@ mod models;
 mod palette;
 mod platform;
 mod present;
+mod screens;
 mod storage;
 mod tent;
 
@@ -46,6 +53,7 @@ use board::*;
 use camera::*;
 use materials::MaterialLibrary;
 use platform::Platform;
+use screens::{SaveInfo, Screen};
 
 fn asset_root() -> String {
     if cfg!(target_arch = "wasm32") {
@@ -75,10 +83,12 @@ fn main() {
         resolution.set_scale_factor_override(Some(dpr));
         resolution.set(logical.x, logical.y);
     }
+    // The level state replaced by a dev setup (`ANTIYOY_SHOWCASE`, `ANTIYOY_STATUS`).
     #[allow(unused_mut)]
-    let mut state = level_state(LEVEL);
-    // Dev sessions (the level state replaced, or a scripted screenshot, selection,
-    // placement or camera) neither resume nor write a save (docs/decisions.md I10).
+    let mut replaced: Option<antiyoy_core::State> = None;
+    // Dev sessions (the level state replaced, a scripted screenshot, selection,
+    // placement or camera, or a screen opened by `ANTIYOY_SCREEN`) never write a save
+    // (docs/decisions.md I10).
     #[allow(unused_mut)]
     let mut dev_state = false;
     #[cfg(not(target_arch = "wasm32"))]
@@ -87,37 +97,61 @@ fn main() {
     }
     #[cfg(not(target_arch = "wasm32"))]
     if std::env::var("ANTIYOY_SHOWCASE").is_ok_and(|v| v != "0") {
+        let mut state = level_state(LEVEL);
         showcase(&mut state);
+        replaced = Some(state);
         dev_state = true;
     }
     #[cfg(not(target_arch = "wasm32"))]
     if let Some(lost) = forced_end() {
-        state = level_without(lost);
+        replaced = Some(level_without(lost));
         dev_state = true;
     }
     let storage = storage::platform_storage();
     let mut note = None;
-    let mut game = None;
-    if !dev_state && let Some(json) = storage.load(storage::SAVE_KEY) {
-        match storage::decode(&json) {
-            Some(save) => {
-                note = Some(match save.level {
-                    LEVEL => "save: resumed level 37",
-                    _ => "save: resumed",
-                });
-                let seed = seed_for(save.level);
-                game = Some(GameRes::resume(save, seed));
+    let saved = storage
+        .load(storage::SAVE_KEY)
+        .and_then(|json| match storage::decode(&json) {
+            Some(save) => Some(save),
+            None => {
+                note = Some("save: ignoring unreadable save");
+                None
             }
-            None => note = Some("save: ignoring unreadable save"),
-        }
-    }
+        });
+    let info = saved.as_ref().map(SaveInfo::of);
+    let deep_link = platform
+        .level
+        .filter(|&n| antiyoy_levels::campaign().iter().any(|l| l.number == n));
+    let bad_link = platform.level.filter(|_| deep_link.is_none());
+    let mut resume = |save: storage::SaveGame| {
+        note = Some(match save.level {
+            LEVEL => "save: resumed level 37",
+            _ => "save: resumed",
+        });
+        let seed = seed_for(save.level);
+        GameRes::resume(save, seed)
+    };
+    // The screen to open on and its game. The title and the level select hold the saved
+    // game (CONTINUE resumes it); a deep link or a dev setup plays a fresh one.
+    let (screen, game) = if let Some(screen) = screen_override() {
+        (screen, saved.map(&mut resume))
+    } else if let Some(n) = deep_link {
+        (Screen::Playing, Some(GameRes::start_level(n)))
+    } else if let Some(state) = replaced {
+        (Screen::Playing, Some(GameRes::new(state, seed_for(LEVEL))))
+    } else if dev_state {
+        (Screen::Playing, None)
+    } else {
+        (Screen::Title, saved.map(&mut resume))
+    };
     let game = game
-        .unwrap_or_else(|| GameRes::new(state, seed_for(LEVEL)))
+        .unwrap_or_else(|| GameRes::start_level(LEVEL))
         .with_ai(platform.ai_override);
     let sync = SaveSync {
         enabled: !dev_state,
         saved: game.version,
         note,
+        info,
     };
 
     let mut app = App::new();
@@ -153,40 +187,48 @@ fn main() {
                 }),
         )
         .add_plugins(floor::FloorPlugin)
-        .add_plugins(hud::HudPlugin)
-        .add_systems(
-            Startup,
-            (
-                log_save_note,
-                log_ai,
-                models::setup_models,
-                (present::setup_present, setup_camera, floor::spawn_floor).chain(),
-            ),
+        .add_plugins(hud::HudPlugin);
+    screens::add(&mut app, screen);
+    if let Some(n) = bad_link {
+        app.add_systems(Startup, move || {
+            warn!("level: {n} is no campaign level; opening the title")
+        });
+    }
+    app.add_systems(
+        Startup,
+        (
+            log_save_note,
+            log_ai,
+            models::setup_models,
+            (present::setup_present, setup_camera, floor::spawn_floor).chain(),
+        ),
+    )
+    .add_systems(
+        Update,
+        (
+            platform::refresh_safe_area,
+            present::resize_target,
+            models::load_gltf_models,
+            pointer_over_ui,
+            handle_input.run_if(in_state(Screen::Playing)),
+            follow_window_zoom,
+            apply_ui_commands,
+            screens::apply_screen_commands,
+            step_rivals.run_if(in_state(Screen::Playing)),
+            keep_focus_above_sheet,
+            sync_board.run_if(in_state(Screen::Playing)),
+            sync_hud,
+            screens::sync_screen,
+            animate_units,
+            apply_rig,
+            floor::follow_camera,
+            redraw_policy,
+            log_frame_rate,
+            log_window,
+            log_first_frame,
         )
-        .add_systems(
-            Update,
-            (
-                platform::refresh_safe_area,
-                present::resize_target,
-                models::load_gltf_models,
-                pointer_over_ui,
-                handle_input,
-                follow_window_zoom,
-                apply_ui_commands,
-                step_rivals,
-                keep_focus_above_sheet,
-                sync_board,
-                sync_hud,
-                animate_units,
-                apply_rig,
-                floor::follow_camera,
-                redraw_policy,
-                log_frame_rate,
-                log_window,
-                log_first_frame,
-            )
-                .chain(),
-        );
+            .chain(),
+    );
     // The HUD runs once the snapshot (`sync_hud`) and the pulse phase (`animate_units`)
     // are this frame's.
     app.configure_sets(Update, hud::HudSystems.after(animate_units));
@@ -287,21 +329,34 @@ fn showcase(state: &mut antiyoy_core::State) {
 }
 
 /// Native dev env vars that act on the loaded game without replacing it: their mere
-/// presence makes the session a dev session, so it neither resumes the developer's save
-/// nor writes one. `ANTIYOY_SHOWCASE` and `ANTIYOY_STATUS` count too (they replace the
-/// level state; see `main`).
+/// presence makes the session a dev session, so it never writes a save (and, in the
+/// game, plays a fresh `LEVEL` rather than resuming the developer's save; the screens
+/// `ANTIYOY_SCREEN` opens read it for CONTINUE). `ANTIYOY_SHOWCASE` and `ANTIYOY_STATUS`
+/// count too (they replace the level state; see `main`).
 #[cfg(not(target_arch = "wasm32"))]
-const DEV_VARS: [&str; 4] = [
+const DEV_VARS: [&str; 5] = [
     "ANTIYOY_SCREENSHOT",
     "ANTIYOY_SELECT",
     "ANTIYOY_PLACE",
     "ANTIYOY_LOOK",
+    "ANTIYOY_SCREEN",
 ];
 
 /// Whether any of [`DEV_VARS`] is set, by `is_set`.
 #[cfg(not(target_arch = "wasm32"))]
 fn dev_vars_set(is_set: impl Fn(&str) -> bool) -> bool {
     DEV_VARS.iter().any(|k| is_set(k))
+}
+
+/// `ANTIYOY_SCREEN=title|levels`: open on that screen (native only).
+fn screen_override() -> Option<Screen> {
+    #[cfg(not(target_arch = "wasm32"))]
+    match std::env::var("ANTIYOY_SCREEN").ok()?.as_str() {
+        "title" => return Some(Screen::Title),
+        "levels" => return Some(Screen::Levels),
+        other => eprintln!("ANTIYOY_SCREEN: expected title or levels, got {other:?}"),
+    }
+    None
 }
 
 /// `ANTIYOY_STATUS`: `Some(false)` for `won`, `Some(true)` for `lost`.
@@ -449,6 +504,7 @@ mod tests {
             "ANTIYOY_SELECT",
             "ANTIYOY_PLACE",
             "ANTIYOY_LOOK",
+            "ANTIYOY_SCREEN",
         ] {
             assert!(dev_vars_set(|k| k == var), "{var}");
         }
@@ -461,6 +517,7 @@ mod tests {
             "ANTIYOY_REDUCED_MOTION",
             "ANTIYOY_SAFE_AREA",
             "ANTIYOY_PROBE",
+            "ANTIYOY_LEVEL",
         ] {
             assert!(!dev_vars_set(|k| k == var), "{var}");
         }

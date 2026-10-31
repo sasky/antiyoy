@@ -138,6 +138,11 @@ pub fn button_base(node: Node, look: ButtonLook) -> impl Bundle {
     )
 }
 
+/// The name a button reports in the dev probe's `probe: ui` line (`super::probe_ui`),
+/// for buttons that have no marker component of their own.
+#[derive(Component, Clone, Debug, PartialEq, Eq)]
+pub struct ProbeName(pub String);
+
 /// An observer that sends `cmd` when the button activates and logs `ui: button {name}`
 /// (`apply_ui_commands` then logs the command itself).
 pub fn sends(name: &'static str, cmd: UiCommand) -> impl Bundle {

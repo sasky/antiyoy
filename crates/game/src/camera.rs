@@ -84,17 +84,8 @@ pub fn setup_camera(
             _ => None,
         }
     });
-    // Open on the human's capital (their largest province's), else the board centre.
-    let home = game
-        .state
-        .provinces
-        .iter()
-        .filter(|p| p.fraction == game.human)
-        .max_by_key(|p| p.size())
-        .and_then(|p| p.capital(&game.state.field))
-        .map(|c| Vec2::from(c.world_position()));
     let rig = CameraRig {
-        target: look.or(home).unwrap_or(bounds.center()),
+        target: look.unwrap_or_else(|| home_target(&game)),
         zoom,
         bounds,
         follows_default: env_zoom.is_none(),
@@ -204,6 +195,19 @@ fn tonemapping() -> Tonemapping {
     }
 }
 
+/// Where a game opens: the human's capital (their largest province's), else the board
+/// centre.
+pub fn home_target(game: &GameRes) -> Vec2 {
+    game.state
+        .provinces
+        .iter()
+        .filter(|p| p.fraction == game.human)
+        .max_by_key(|p| p.size())
+        .and_then(|p| p.capital(&game.state.field))
+        .map(|c| Vec2::from(c.world_position()))
+        .unwrap_or_else(|| board_bounds(&game.state).center())
+}
+
 fn rig_transform(rig: &CameraRig) -> Transform {
     let target = Vec3::new(rig.target.x, 0.0, -rig.target.y);
     // Eye behind (south of) and above the target, along −forward (0, −0.6, −0.8).
@@ -251,6 +255,13 @@ impl CameraRig {
         }
         self.zoom = zoom;
         true
+    }
+
+    /// Frame a newly started game: its board's bounds, centred on its home (the zoom
+    /// stays as the player left it).
+    pub fn frame(&mut self, game: &GameRes) {
+        self.bounds = board_bounds(&game.state);
+        self.target = home_target(game);
     }
 
     /// Pan by a screen-space drag of `delta` logical pixels (content follows the finger).
@@ -820,6 +831,7 @@ mod tests {
             safe_area: [0.0; 4],
             ai_override: None,
             ai_instant: false,
+            level: None,
         }
     }
 

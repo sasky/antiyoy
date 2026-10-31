@@ -18,6 +18,7 @@ use super::{CurrentLayout, HudRoot, Layout, SafeArea};
 use crate::board::HudSnapshot;
 use crate::intent::HexInfo;
 use crate::palette::{NEUTRAL, fraction_color, fraction_hex};
+use crate::screens::Screen;
 
 // ------------------------------------------------------------------ pure text + place
 
@@ -273,6 +274,9 @@ pub fn build_info(
     }
     for e in &old {
         commands.entity(e).despawn();
+    }
+    if hud.screen != Screen::Playing {
+        return;
     }
     let ctx = Ctx {
         layout: layout.0,

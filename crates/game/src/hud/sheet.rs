@@ -20,6 +20,7 @@ use super::widgets::{
 use super::{CurrentLayout, HudRoot, Layout, SafeArea};
 use crate::board::{HudSnapshot, UiCommand};
 use crate::intent::TrayItem;
+use crate::screens::Screen;
 
 // ------------------------------------------------------------------ model
 
@@ -527,6 +528,9 @@ pub fn build_sheet(
     }
     for e in &old {
         commands.entity(e).despawn();
+    }
+    if hud.screen != Screen::Playing {
+        return;
     }
     if let Some(cmd) = reopen(hud.sheet, layout.0, hud.safe_area) {
         out.write(cmd);

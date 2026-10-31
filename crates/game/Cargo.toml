@@ -46,6 +46,8 @@ bevy = { version = "=0.20.1", default-features = false, features = [
     "bevy_picking",
     "ui_picking",
     "bevy_ui_widgets",
+    # App screens (M6): title, level select, playing.
+    "bevy_state",
     # HUD icons are PNGs (assets/icons/png), loaded at runtime on every platform.
     "png",
 ] }

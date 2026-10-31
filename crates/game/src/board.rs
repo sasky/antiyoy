@@ -21,6 +21,7 @@ use crate::models::*;
 use crate::palette::{emission, fraction_color};
 use crate::platform::Platform;
 use crate::present::BoardTarget;
+use crate::screens::{LevelCell, SaveInfo, Screen};
 use crate::storage::{GameStorage, SAVE_KEY, SAVE_VERSION, SaveGame, Storage, encode};
 use crate::tent::{FaceState, face_angle, face_states, faces_at_corner};
 
@@ -57,9 +58,19 @@ pub struct GameRes {
 }
 
 impl GameRes {
-    pub fn new(mut state: State, seed: u64) -> Self {
+    /// A game of `LEVEL` from `state` (tests and the dev setups that replace the level).
+    pub fn new(state: State, seed: u64) -> Self {
+        Self::new_at(state, LEVEL, seed)
+    }
+
+    /// A fresh game of bundled level `level`.
+    pub fn start_level(level: u32) -> Self {
+        Self::new_at(level_state(level), level, seed_for(level))
+    }
+
+    fn new_at(mut state: State, level: u32, seed: u64) -> Self {
         antiyoy_core::start(&mut state);
-        Self::with_state(state, LEVEL, 0, seed)
+        Self::with_state(state, level, 0, seed)
     }
 
     /// Continue a saved game: the state is already started, undo history is empty and
@@ -97,6 +108,11 @@ impl GameRes {
             self.ais = build_ais(&self.state, d, self.human, self.seed);
         }
         self
+    }
+
+    /// The rival difficulty override this game was built with (kept by every new game).
+    pub fn ai_override(&self) -> Option<Difficulty> {
+        self.ai_override
     }
 
     pub fn save(&self) -> SaveGame {
@@ -158,7 +174,7 @@ pub fn seed_for(level: u32) -> u64 {
 }
 
 /// A fresh copy of a bundled level, before the game starts (`GameRes::new` starts it).
-/// `main` and `UiCommand::Restart` both build the game from this.
+/// `GameRes::start_level` (new games, `UiCommand::Restart`) builds the game from this.
 pub fn level_state(level: u32) -> State {
     let data = antiyoy_levels::bundled(level).expect("bundled level");
     antiyoy_levels::load_level(&data, seed_for(level))
@@ -182,6 +198,40 @@ pub enum UiCommand {
     Menu(bool),
     /// The phone bottom sheet opened at this height (css px), or closed.
     Sheet(Option<f32>),
+    // Screen commands (M6), handled by `screens::screen_command`.
+    /// Play this campaign level (a level select cell).
+    StartLevel(u32),
+    /// Resume the saved game (title CONTINUE).
+    Continue,
+    /// Open the level select (title CAMPAIGN).
+    ShowLevels,
+    /// Back to the title (level select BACK).
+    ShowTitle,
+    /// Leave the game for the level select; the save is kept (menu QUIT TO LEVELS).
+    QuitToLevels,
+    /// Play the campaign level after this one (win overlay NEXT).
+    NextLevel,
+    /// Start this level over another level's save, confirmed (abandon panel ABANDON).
+    Abandon(u32),
+    /// Keep the saved game instead (abandon panel KEEP PLAYING; same as `Continue`).
+    KeepPlaying,
+}
+
+impl UiCommand {
+    /// Moves between screens or games (`screens::screen_command`), not a game command.
+    pub fn is_screen(&self) -> bool {
+        matches!(
+            self,
+            UiCommand::StartLevel(_)
+                | UiCommand::Continue
+                | UiCommand::ShowLevels
+                | UiCommand::ShowTitle
+                | UiCommand::QuitToLevels
+                | UiCommand::NextLevel
+                | UiCommand::Abandon(_)
+                | UiCommand::KeepPlaying
+        )
+    }
 }
 
 /// Funds and profit per turn of the selected province (the funds chip).
@@ -253,6 +303,20 @@ pub struct HudSnapshot {
     /// Safe-area insets in css px, top, right, bottom, left (`Platform.safe_area`):
     /// the HUD's screen margins clear them.
     pub safe_area: [f32; 4],
+    /// The screen on show (`screens::sync_screen` fills this and the fields below).
+    pub screen: Screen,
+    /// The campaign level of the current game, and the one after it (win NEXT).
+    pub level: u32,
+    pub next_level: Option<u32>,
+    /// The saved game, if any (title CONTINUE line, abandon panel body).
+    pub save: Option<SaveInfo>,
+    /// Every campaign level, built on entering the level select.
+    pub levels: Vec<LevelCell>,
+    /// Completed campaign levels and all of them (level select counter).
+    pub completed: u32,
+    pub total: u32,
+    /// The level tapped while another level's save exists (abandon panel).
+    pub confirm_abandon: Option<u32>,
 }
 
 impl Default for HudSnapshot {
@@ -288,6 +352,14 @@ impl Default for HudSnapshot {
             dpr: 1.0,
             reduced_motion: false,
             safe_area: [0.0; 4],
+            screen: Screen::default(),
+            level: LEVEL,
+            next_level: None,
+            save: None,
+            levels: Vec::new(),
+            completed: 0,
+            total: 0,
+            confirm_abandon: None,
         }
     }
 }
@@ -361,8 +433,8 @@ impl Selection {
     }
 }
 
-/// Autosave bookkeeping. `enabled` is off in dev sessions that replace the level state
-/// (`ANTIYOY_SHOWCASE`, `ANTIYOY_STATUS`): they neither load, write nor remove a save.
+/// Autosave bookkeeping. `enabled` is off in dev sessions (`main`'s dev variables,
+/// `ANTIYOY_SHOWCASE`, `ANTIYOY_STATUS`): they never write or remove a save.
 #[derive(Resource)]
 pub struct SaveSync {
     pub enabled: bool,
@@ -370,6 +442,9 @@ pub struct SaveSync {
     pub saved: u64,
     /// One-off message for the first frame (the logger is not up before the app runs).
     pub note: Option<&'static str>,
+    /// What the stored save holds (`None`: no save), kept in step with every write and
+    /// removal; the title's CONTINUE and the level select read it.
+    pub info: Option<SaveInfo>,
 }
 
 /// Logs who the rivals are and how they move (`ai: …`, first frame).
@@ -409,9 +484,11 @@ pub fn autosave(storage: &dyn Storage, g: &GameRes, sync: &mut SaveSync, restart
     if restarted {
         storage.remove(SAVE_KEY);
         sync.saved = g.version;
+        sync.info = None;
     } else if g.version != sync.saved {
         if let Some(json) = encode(&g.save()) {
             storage.store(SAVE_KEY, &json);
+            sync.info = Some(SaveInfo::new(g.level, g.state.game.round));
         }
         sync.saved = g.version;
     }
@@ -428,7 +505,10 @@ pub fn apply_ui_commands(
     let now = time.elapsed_secs();
     for &msg in msgs.read() {
         info!("ui: {msg:?}");
-        handle_and_save(&mut game, &mut selection, msg, now, &*storage.0, &mut sync);
+        // Screen commands are `screens::apply_screen_commands`'.
+        if !msg.is_screen() {
+            handle_and_save(&mut game, &mut selection, msg, now, &*storage.0, &mut sync);
+        }
     }
 }
 
@@ -493,11 +573,7 @@ fn handle(g: &mut GameRes, sel: &mut Selection, msg: UiCommand, now: f32) {
             .map(|events| turn_events(g, sel, &events, now))
             .map_err(|e| e.to_string()),
         UiCommand::Restart => {
-            let version = g.version + 1;
-            *g = GameRes::new(level_state(LEVEL), seed_for(LEVEL)).with_ai(g.ai_override);
-            // Views rebuild on a version change, so never reuse an old one.
-            g.version = version;
-            *sel = Selection::default();
+            restart_with(g, sel, g.level);
             return;
         }
         UiCommand::Tray(item) => {
@@ -530,6 +606,15 @@ fn handle(g: &mut GameRes, sel: &mut Selection, msg: UiCommand, now: f32) {
             sel.sheet = h;
             return;
         }
+        // `screens::screen_command` handles these.
+        UiCommand::StartLevel(_)
+        | UiCommand::Continue
+        | UiCommand::ShowLevels
+        | UiCommand::ShowTitle
+        | UiCommand::QuitToLevels
+        | UiCommand::NextLevel
+        | UiCommand::Abandon(_)
+        | UiCommand::KeepPlaying => return,
     };
     match result {
         Ok(()) => {
@@ -538,6 +623,16 @@ fn handle(g: &mut GameRes, sel: &mut Selection, msg: UiCommand, now: f32) {
         }
         Err(e) => warn!("{msg:?} rejected: {e}"),
     }
+}
+
+/// Replace the game with a fresh one of `level` (same AI override) and clear the
+/// selection. The version moves on, so every view rebuilds.
+pub fn restart_with(g: &mut GameRes, sel: &mut Selection, level: u32) {
+    let version = g.version + 1;
+    *g = GameRes::start_level(level).with_ai(g.ai_override);
+    // Views rebuild on a version change, so never reuse an old one.
+    g.version = version;
+    *sel = Selection::default();
 }
 
 /// Seconds between two paced rival commands (docs/decisions.md A9).
@@ -870,6 +965,16 @@ pub struct UnitView {
 #[derive(Component)]
 pub struct ReadyRing;
 
+#[cfg(test)]
+impl TileView {
+    pub fn test(coord: Coord) -> Self {
+        Self {
+            coord,
+            look: (0, Variant::Normal),
+        }
+    }
+}
+
 #[derive(Component)]
 pub struct TentView;
 
@@ -890,6 +995,37 @@ pub struct BoardIndex {
     /// The placement targets last drawn (`None`: not placing).
     seen_placing: Option<Vec<Target>>,
     tiles_spawned: bool,
+}
+
+/// `OnExit(Screen::Playing)`: despawns the board (tiles, pieces, Light Tents, selection
+/// overlays) and forgets it, so `sync_board` spawns the next game's from scratch. The
+/// floor quad stays: it is the backdrop of every screen.
+#[allow(clippy::type_complexity)]
+pub fn despawn_board(
+    mut commands: Commands,
+    mut index: ResMut<BoardIndex>,
+    views: Query<Entity, Or<(With<TileView>, With<TentView>, With<Overlay>)>>,
+) {
+    for e in &views {
+        commands.entity(e).despawn();
+    }
+    for (_, (_, e)) in index.pieces.drain() {
+        commands.entity(e).despawn();
+    }
+    *index = BoardIndex::default();
+}
+
+#[cfg(test)]
+impl BoardIndex {
+    /// Tracks `e` as the piece standing on `c` (a test stand-in for `sync_board`).
+    pub fn track_test_piece(&mut self, c: Coord, e: Entity) {
+        let sig = PieceSig {
+            object: Object::None,
+            fraction: 0,
+            unit: None,
+        };
+        self.pieces.insert(c, (sig, e));
+    }
 }
 
 pub fn world(c: Coord) -> Vec3 {
@@ -1373,7 +1509,7 @@ pub fn redraw_policy(
         *last_pending = Some(now);
     }
     let loading = last_pending.is_some_and(|t| now - t < LOAD_GRACE);
-    let animating = !rings.is_empty() || hud.end_turn_pulses();
+    let animating = !rings.is_empty() || (hud.screen == Screen::Playing && hud.end_turn_pulses());
     let lifting = selection.unit.is_some() && now - selection.since < LIFT_TIME + 0.05;
     let mode = redraw_mode(
         animating,
@@ -1494,6 +1630,7 @@ mod save_tests {
             enabled: true,
             saved: g.version,
             note: None,
+            info: None,
         };
         (g, Selection::default(), sync, MemStorage::default())
     }
@@ -1695,6 +1832,7 @@ mod redraw_tests {
             safe_area: [0.0; 4],
             ai_override: None,
             ai_instant: false,
+            level: None,
         })
         .init_resource::<Selection>()
         .init_resource::<HudSnapshot>()

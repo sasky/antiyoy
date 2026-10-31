@@ -1,6 +1,7 @@
 //! The win / lose overlay: a full-window dim (`#07090D` at 70 %), `VICTORY` or `DEFEAT`
-//! (Michroma 30), `RETRY` (sends `Restart`) and `NEXT` (disabled until level select,
-//! M6). Shown while the status is Won or Lost; the board keeps rendering under it.
+//! (Michroma 30), `RETRY` (sends `Restart`) and `NEXT` (sends `NextLevel`; enabled after
+//! a win when the campaign has a next level). Shown while the status is Won or Lost; the
+//! board keeps rendering under it.
 //! It sits above every other HUD layer and its dim carries `Hovered` and blocks lower
 //! picks, so no other HUD button and no board tap, pan, zoom or hover gets through
 //! while it shows (docs/decisions.md H12; keys are refused game-side, I9).
@@ -11,9 +12,12 @@ use bevy::prelude::*;
 use bevy::ui::InteractionDisabled;
 
 use super::theme::{self, ACCENT, END_TURN_TEXT, TEXT, TEXT_NUMBER};
-use super::widgets::{ButtonLook, Ctx, Face, button_base, container, label, sends, set_shown};
+use super::widgets::{
+    ButtonLook, Ctx, Face, button_base, container, label, sends, set_disabled, set_look, set_shown,
+};
 use super::{CurrentLayout, HudRoot, Layout};
 use crate::board::{HudSnapshot, UiCommand};
+use crate::screens::Screen;
 
 /// The overlay's title for a status, `None` while the game runs.
 pub fn title(status: Option<GameStatus>) -> Option<&'static str> {
@@ -48,6 +52,39 @@ pub struct RetryButton;
 #[derive(Component)]
 pub struct NextButton;
 
+/// NEXT's label (faded with the button).
+#[derive(Component)]
+pub struct NextLabel;
+
+/// NEXT is offered after a win when there is a next campaign level. After a defeat it
+/// stays faded: RETRY is the way on, and NEXT would skip the level (Task 4 locks).
+pub fn next_enabled(status: Option<GameStatus>, next_level: Option<u32>) -> bool {
+    status == Some(GameStatus::Won) && next_level.is_some()
+}
+
+/// NEXT's look, border and label colour: glass, or glass at 40 % (the disabled tray
+/// state) while disabled.
+fn next_look(layout: Layout, enabled: bool) -> (ButtonLook, Color, Color) {
+    let (fill, edge) = theme::glass(layout);
+    if enabled {
+        (ButtonLook::glass(layout), edge.top, TEXT)
+    } else {
+        let faded = |c: Color| c.with_alpha(c.alpha() * theme::FADED);
+        let f = faded(fill.0);
+        (
+            ButtonLook {
+                normal: f,
+                hover: f,
+                pressed: f,
+                disabled: f,
+            },
+            faded(edge.top),
+            // 40 % as CSS draws it (linear blending would show more).
+            theme::css_tint(TEXT, theme::FADED),
+        )
+    }
+}
+
 pub fn spawn_gameover(commands: &mut Commands, ctx: &Ctx, root: Entity) {
     let h = match ctx.layout {
         Layout::Desktop => theme::BUTTON,
@@ -70,16 +107,8 @@ pub fn spawn_gameover(commands: &mut Commands, ctx: &Ctx, root: Entity) {
         pressed: ACCENT.mix(&Color::BLACK, 0.15),
         disabled: ACCENT,
     };
-    // NEXT: glass at 40 % (the disabled tray state) until level select exists.
-    let (glass_fill, glass_edge) = theme::glass(ctx.layout);
-    let faded = |c: Color| c.with_alpha(c.alpha() * theme::FADED);
-    let next_fill = faded(glass_fill.0);
-    let next_look = ButtonLook {
-        normal: next_fill,
-        hover: next_fill,
-        pressed: next_fill,
-        disabled: next_fill,
-    };
+    // NEXT: disabled until `sync_gameover` sees a win with a next level.
+    let (next_look, next_edge, next_text) = next_look(ctx.layout, false);
     let overlay = commands
         .spawn((
             GameOverOverlay,
@@ -138,19 +167,21 @@ pub fn spawn_gameover(commands: &mut Commands, ctx: &Ctx, root: Entity) {
                 c.spawn((
                     NextButton,
                     button_base(button_node(), next_look),
-                    BorderColor::all(faded(glass_edge.top)),
-                    // Level select is M6.
+                    BorderColor::all(next_edge),
                     InteractionDisabled,
+                    sends("NEXT", UiCommand::NextLevel),
                 ))
                 .with_children(|c| {
-                    c.spawn(label(
-                        ctx,
-                        Face::Michroma,
-                        BUTTON_FONT,
-                        BUTTON_TRACK,
-                        // 40 % as CSS draws it (linear blending would show more).
-                        theme::css_tint(TEXT, theme::FADED),
-                        "NEXT",
+                    c.spawn((
+                        NextLabel,
+                        label(
+                            ctx,
+                            Face::Michroma,
+                            BUTTON_FONT,
+                            BUTTON_TRACK,
+                            next_text,
+                            "NEXT",
+                        ),
                     ));
                 });
             });
@@ -175,6 +206,9 @@ pub fn build_gameover(
     for e in &old {
         commands.entity(e).despawn();
     }
+    if hud.screen != Screen::Playing {
+        return;
+    }
     let ctx = Ctx {
         layout: layout.0,
         fonts: &fonts,
@@ -185,12 +219,34 @@ pub fn build_gameover(
     spawn_gameover(&mut commands, &ctx, *root);
 }
 
-/// Shows the overlay while the game is won or lost, with its title.
+/// Shows the overlay while the game is won or lost, with its title, and enables NEXT.
+#[allow(clippy::type_complexity)]
 pub fn sync_gameover(
+    mut commands: Commands,
     hud: Res<HudSnapshot>,
+    layout: Res<CurrentLayout>,
     mut overlay: Query<&mut Node, With<GameOverOverlay>>,
     mut titles: Query<&mut Text, With<GameOverTitle>>,
+    mut next: Query<
+        (
+            Entity,
+            Has<InteractionDisabled>,
+            &mut ButtonLook,
+            &mut BorderColor,
+        ),
+        With<NextButton>,
+    >,
+    mut next_label: Query<&mut TextColor, With<NextLabel>>,
 ) {
+    let enabled = next_enabled(hud.status, hud.next_level);
+    let (look, edge, text) = next_look(layout.0, enabled);
+    for (e, has, mut l, mut border) in &mut next {
+        set_look(&mut l, &mut border, look, edge);
+        set_disabled(&mut commands, e, has, !enabled);
+    }
+    for mut c in &mut next_label {
+        c.set_if_neq(TextColor(text));
+    }
     let want = title(hud.status);
     for mut node in &mut overlay {
         set_shown(&mut node, want.is_some());
@@ -214,6 +270,14 @@ mod tests {
         assert_eq!(title(Some(GameStatus::Lost)), Some("DEFEAT"));
         assert_eq!(title(Some(GameStatus::Playing)), None);
         assert_eq!(title(None), None);
+    }
+
+    #[test]
+    fn next_needs_a_win_and_a_next_level() {
+        assert!(next_enabled(Some(GameStatus::Won), Some(38)));
+        assert!(!next_enabled(Some(GameStatus::Won), None));
+        assert!(!next_enabled(Some(GameStatus::Lost), Some(38)));
+        assert!(!next_enabled(Some(GameStatus::Playing), Some(38)));
     }
 
     #[test]
