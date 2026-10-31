@@ -2,6 +2,9 @@
 //! hands the recorded commands out one per [`Ai::next_command`] call.
 
 pub mod cx;
+pub mod query;
+#[cfg(test)]
+mod test_board;
 
 use std::collections::VecDeque;
 
