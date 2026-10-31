@@ -7,6 +7,8 @@ use antiyoy_core::State;
 use bevy::prelude::*;
 use serde::{Deserialize, Serialize};
 
+/// `tests/fixtures/save-v1.json` must keep decoding (`the_checked_in_save_still_decodes`):
+/// a serde change to `SaveGame` or core's `State` fails it, so bump this with a migration.
 pub const SAVE_VERSION: u32 = 1;
 pub const SAVE_KEY: &str = "antiyoy.save";
 
@@ -192,6 +194,18 @@ mod tests {
         assert_eq!(back.state.game, save.state.game);
         assert_eq!(back.state.rng, save.state.rng);
         assert_eq!(back, save);
+    }
+
+    /// A save written by the current `encode` (`board::save_tests::write_save_fixture`):
+    /// any serde drift in `State` must be a deliberate `SAVE_VERSION` bump or migration.
+    #[test]
+    fn the_checked_in_save_still_decodes() {
+        let json = include_str!("../tests/fixtures/save-v1.json");
+        let save =
+            decode(json).expect("save-v1.json no longer decodes: bump SAVE_VERSION or migrate");
+        assert_eq!((save.version, save.level, save.human), (SAVE_VERSION, 1, 0));
+        assert_eq!(save.state.game.round, 2);
+        assert!(save.state.field.iter().any(|h| h.unit.is_some()));
     }
 
     #[test]

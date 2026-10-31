@@ -23,7 +23,9 @@ pub const TEXT_ICON: Color = Color::srgb(223.0 / 255.0, 232.0 / 255.0, 242.0 / 2
 
 pub const R_BUTTON: f32 = 16.0;
 pub const R_CHIP: f32 = 18.0;
-#[allow(dead_code)] // used by the tray, sheet and game-over tasks (M4 Tasks 5–6)
+/// The asset-spec pill radius. No M4 widget uses it: the pill-shaped chips round to half their
+/// height, which equals 24 only at 48 px. Kept with the other tokens.
+#[allow(dead_code)]
 pub const R_PILL: f32 = 24.0;
 pub const R_PICKER: f32 = 14.0;
 pub const R_TRAY: f32 = 22.0;

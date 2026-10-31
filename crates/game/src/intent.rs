@@ -26,7 +26,6 @@ impl TrayItem {
         TrayItem::Tree,
     ];
 
-    #[allow(dead_code)] // read by the HUD tray (M4 Tasks 4–6)
     pub fn label(self) -> &'static str {
         match self {
             TrayItem::Unit => "UNIT",
@@ -38,7 +37,6 @@ impl TrayItem {
     }
 
     /// Icon name (`hud::theme::icon`); the unit icon follows the picked strength.
-    #[allow(dead_code)] // read by the HUD tray (M4 Tasks 4–6)
     pub fn icon(self, strength: u8) -> &'static str {
         match self {
             TrayItem::Unit => match strength {

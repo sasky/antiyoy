@@ -18,7 +18,8 @@
 //! (coordinates go to stderr as `showcase: ...`); `ANTIYOY_STATUS=won|lost` loads level 1
 //! with every rival (won) or human (lost) hex turned neutral, then ends the first turn
 //! through `UiCommand`, so core's end-of-turn check decides the result (the game-over
-//! overlay; RETRY restarts the real level).
+//! overlay; RETRY restarts the real level). `SHOWCASE`, `STATUS`, `SCREENSHOT`, `SELECT`,
+//! `PLACE` and `LOOK` sessions neither resume nor write a save.
 
 mod board;
 mod camera;
@@ -73,9 +74,14 @@ fn main() {
     }
     #[allow(unused_mut)]
     let mut state = level_state();
-    // Dev sessions that replace the level state neither resume nor write a save.
+    // Dev sessions (the level state replaced, or a scripted screenshot, selection,
+    // placement or camera) neither resume nor write a save (docs/decisions.md I10).
     #[allow(unused_mut)]
     let mut dev_state = false;
+    #[cfg(not(target_arch = "wasm32"))]
+    if dev_vars_set(|k| std::env::var_os(k).is_some()) {
+        dev_state = true;
+    }
     #[cfg(not(target_arch = "wasm32"))]
     if std::env::var("ANTIYOY_SHOWCASE").is_ok_and(|v| v != "0") {
         showcase(&mut state);
@@ -272,6 +278,24 @@ fn showcase(state: &mut antiyoy_core::State) {
     }
 }
 
+/// Native dev env vars that act on the loaded game without replacing it: their mere
+/// presence makes the session a dev session, so it neither resumes the developer's save
+/// nor writes one. `ANTIYOY_SHOWCASE` and `ANTIYOY_STATUS` count too (they replace the
+/// level state; see `main`).
+#[cfg(not(target_arch = "wasm32"))]
+const DEV_VARS: [&str; 4] = [
+    "ANTIYOY_SCREENSHOT",
+    "ANTIYOY_SELECT",
+    "ANTIYOY_PLACE",
+    "ANTIYOY_LOOK",
+];
+
+/// Whether any of [`DEV_VARS`] is set, by `is_set`.
+#[cfg(not(target_arch = "wasm32"))]
+fn dev_vars_set(is_set: impl Fn(&str) -> bool) -> bool {
+    DEV_VARS.iter().any(|k| is_set(k))
+}
+
 /// `ANTIYOY_STATUS`: `Some(false)` for `won`, `Some(true)` for `lost`.
 #[cfg(not(target_arch = "wasm32"))]
 fn forced_end() -> Option<bool> {
@@ -402,4 +426,35 @@ mod dev {
 
     #[cfg(target_arch = "wasm32")]
     pub fn add(_app: &mut App) {}
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// docs/decisions.md I10: a scripted screenshot, selection, placement or camera is a
+    /// dev session, so it never loads or clobbers the developer's save.
+    #[test]
+    fn scripted_dev_vars_make_a_dev_session() {
+        for var in [
+            "ANTIYOY_SCREENSHOT",
+            "ANTIYOY_SELECT",
+            "ANTIYOY_PLACE",
+            "ANTIYOY_LOOK",
+        ] {
+            assert!(dev_vars_set(|k| k == var), "{var}");
+        }
+        assert!(!dev_vars_set(|_| false));
+        // Platform emulation alone is a normal session that saves.
+        for var in [
+            "ANTIYOY_SIZE",
+            "ANTIYOY_PHONE",
+            "ANTIYOY_DPR",
+            "ANTIYOY_REDUCED_MOTION",
+            "ANTIYOY_SAFE_AREA",
+            "ANTIYOY_PROBE",
+        ] {
+            assert!(!dev_vars_set(|k| k == var), "{var}");
+        }
+    }
 }

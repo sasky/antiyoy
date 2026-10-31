@@ -557,8 +557,25 @@ pub fn handle_input(
         }
     }
 
-    // Keys: 1–4 unit strength + UNIT placement, T tower, F farm, E end turn, Z undo,
-    // Esc cancel.
+    for cmd in key_commands(|k| keys.just_pressed(k), selection.menu_open) {
+        out.write(cmd);
+    }
+    if rig.is_changed() {
+        redraw.write(RequestRedraw);
+    }
+}
+
+/// Keys: 1–4 unit strength + UNIT placement, T tower, F farm, E end turn, Z undo, Esc
+/// cancel. While the menu is open Esc closes it and every other key does nothing, so no
+/// key plays under the panel (docs/decisions.md I11).
+pub fn key_commands(just_pressed: impl Fn(KeyCode) -> bool, menu_open: bool) -> Vec<UiCommand> {
+    let mut out = Vec::new();
+    if menu_open {
+        if just_pressed(KeyCode::Escape) {
+            out.push(UiCommand::Menu(false));
+        }
+        return out;
+    }
     let digits = [
         KeyCode::Digit1,
         KeyCode::Digit2,
@@ -566,29 +583,24 @@ pub fn handle_input(
         KeyCode::Digit4,
     ];
     for (strength, key) in (1..).zip(digits) {
-        if keys.just_pressed(key) {
-            out.write(UiCommand::Strength(strength));
-            out.write(UiCommand::Tray(TrayItem::Unit));
+        if just_pressed(key) {
+            out.push(UiCommand::Strength(strength));
+            out.push(UiCommand::Tray(TrayItem::Unit));
         }
     }
-    if keys.just_pressed(KeyCode::KeyT) {
-        out.write(UiCommand::Tray(TrayItem::Tower));
+    let rest = [
+        (KeyCode::KeyT, UiCommand::Tray(TrayItem::Tower)),
+        (KeyCode::KeyF, UiCommand::Tray(TrayItem::Farm)),
+        (KeyCode::KeyE, UiCommand::Command(Command::EndTurn)),
+        (KeyCode::KeyZ, UiCommand::Undo),
+        (KeyCode::Escape, UiCommand::Cancel),
+    ];
+    for (key, cmd) in rest {
+        if just_pressed(key) {
+            out.push(cmd);
+        }
     }
-    if keys.just_pressed(KeyCode::KeyF) {
-        out.write(UiCommand::Tray(TrayItem::Farm));
-    }
-    if keys.just_pressed(KeyCode::KeyE) {
-        out.write(UiCommand::Command(Command::EndTurn));
-    }
-    if keys.just_pressed(KeyCode::KeyZ) {
-        out.write(UiCommand::Undo);
-    }
-    if keys.just_pressed(KeyCode::Escape) {
-        out.write(UiCommand::Cancel);
-    }
-    if rig.is_changed() {
-        redraw.write(RequestRedraw);
-    }
+    out
 }
 
 fn drag(g: &mut Gesture, rig: &mut CameraRig, pos: Vec2) {
@@ -673,7 +685,6 @@ pub fn probe_enabled() -> bool {
     }
 }
 
-#[allow(clippy::type_complexity)]
 pub fn probe(
     camera: Single<(&Camera, &GlobalTransform), With<Camera3d>>,
     game: Res<GameRes>,
@@ -1017,6 +1028,49 @@ mod tests {
         assert_eq!(sel.placing.as_ref().map(|p| p.strength), Some(3));
         assert!(lit(&sel));
         assert_eq!(snapshot(&g, &sel).tray[0].cost, Some(30));
+    }
+
+    /// docs/decisions.md I11: Esc closes the menu first; under the open menu the play
+    /// keys do nothing.
+    #[test]
+    fn esc_closes_the_menu_and_keys_are_inert_under_it() {
+        use KeyCode::*;
+        let keys = |pressed: &[KeyCode], menu_open: bool| {
+            key_commands(|k| pressed.contains(&k), menu_open)
+        };
+        let mut g = game(20);
+        let mut sel = Selection::default();
+        on_tap(c(2, 2), &g, &mut sel, 0.0);
+        send(&mut g, &mut sel, UiCommand::Tray(TrayItem::Tower));
+        send(&mut g, &mut sel, UiCommand::Menu(true));
+        let version = g.version;
+        // E, 1–4, T, F and Z under the menu: nothing goes out, nothing changes.
+        for k in [KeyE, Digit1, Digit2, Digit3, Digit4, KeyT, KeyF, KeyZ] {
+            assert_eq!(keys(&[k], true), [], "{k:?}");
+        }
+        assert_eq!(keys(&[KeyE, Digit2], sel.menu_open), []);
+        // Esc closes the menu and keeps the placement and the province.
+        for cmd in keys(&[Escape], sel.menu_open) {
+            send(&mut g, &mut sel, cmd);
+        }
+        assert!(!sel.menu_open);
+        assert_eq!(
+            (sel.placing.as_ref().map(|p| p.item), sel.province),
+            (Some(TrayItem::Tower), Some(c(2, 2)))
+        );
+        assert_eq!(g.version, version);
+        // With the menu closed, Esc cancels as before and the keys act again.
+        assert_eq!(keys(&[Escape], false), [UiCommand::Cancel]);
+        assert_eq!(
+            keys(&[Digit2], false),
+            [UiCommand::Strength(2), UiCommand::Tray(TrayItem::Unit)]
+        );
+        assert_eq!(keys(&[KeyE], false), [UiCommand::Command(Command::EndTurn)]);
+        assert_eq!(keys(&[KeyT], false), [UiCommand::Tray(TrayItem::Tower)]);
+        assert_eq!(keys(&[KeyF], false), [UiCommand::Tray(TrayItem::Farm)]);
+        assert_eq!(keys(&[KeyZ], false), [UiCommand::Undo]);
+        // Esc with the menu open never cancels in the same press.
+        assert_eq!(keys(&[Escape], true), [UiCommand::Menu(false)]);
     }
 
     #[test]

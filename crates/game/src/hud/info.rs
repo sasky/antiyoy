@@ -286,7 +286,7 @@ pub fn build_info(
 
 /// Mirrors `hex_info` into the panel and places it: text, rows, dot colour, position.
 /// Hidden while the game is over (the overlay owns the screen).
-#[allow(clippy::too_many_arguments, clippy::type_complexity)]
+#[allow(clippy::too_many_arguments)]
 pub fn sync_info(
     hud: Res<HudSnapshot>,
     layout: Res<CurrentLayout>,

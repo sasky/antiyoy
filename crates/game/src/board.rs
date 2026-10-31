@@ -110,7 +110,6 @@ pub enum UiCommand {
     /// Start the bundled level again.
     Restart,
     /// Open (`true`) or close the menu panel.
-    #[allow(dead_code)] // sent by the HUD widgets (M4 Tasks 4–6)
     Menu(bool),
     /// The phone bottom sheet opened at this height (css px), or closed.
     Sheet(Option<f32>),
@@ -1068,25 +1067,102 @@ fn ease_out(x: f32) -> f32 {
     1.0 - (1.0 - x).powi(3)
 }
 
+/// How long the app keeps drawing at the pulse rate after the last asset load settles: a
+/// loaded model is swapped in by `load_gltf_models`, and new meshes, glyphs and textures
+/// reach the GPU over the next frames.
+const LOAD_GRACE: f32 = 0.5;
+
+/// The asset handles on screen or about to be: the HUD's fonts (`TextFont`) and icons
+/// (`ImageNode`), and the `.glb` models still waiting to replace their placeholders.
+/// Read generically, so the HUD needs no hook for it.
+#[derive(bevy::ecs::system::SystemParam)]
+pub struct Loads<'w, 's> {
+    server: Res<'w, AssetServer>,
+    models: Res<'w, ModelLibrary>,
+    images: Query<'w, 's, &'static ImageNode>,
+    texts: Query<'w, 's, &'static TextFont>,
+}
+
+impl Loads<'_, '_> {
+    /// Any of the handles still loading.
+    fn pending(&self) -> bool {
+        let settled =
+            |id: bevy::asset::UntypedAssetId| load_settled(self.server.get_load_states(id));
+        self.models
+            .pending_handles()
+            .any(|h| !settled(h.id().untyped()))
+            || self.images.iter().any(|i| !settled(i.image.id().untyped()))
+            || self.texts.iter().any(|t| match &t.font {
+                bevy::text::FontSource::Handle(h) => !settled(h.id().untyped()),
+                _ => false,
+            })
+    }
+}
+
+/// A load has settled once the asset and everything it depends on are loaded, or it
+/// failed (a missing icon must not keep the app awake). `None` is an asset the server
+/// does not track (added in code, or a built-in default): nothing to wait for.
+pub fn load_settled(
+    states: Option<(
+        bevy::asset::LoadState,
+        bevy::asset::DependencyLoadState,
+        bevy::asset::RecursiveDependencyLoadState,
+    )>,
+) -> bool {
+    match states {
+        None => true,
+        Some((load, _, rec)) => {
+            load.is_failed() || rec.is_failed() || (load.is_loaded() && rec.is_loaded())
+        }
+    }
+}
+
+/// The winit update mode: reactive at the pulse rate while something animates (motion
+/// allowed) or an asset is still loading; otherwise wait for input (low-power, 30 s).
+/// Bevy sends no winit wake when a load finishes, so without the loading case a
+/// reduced-motion session would sleep through its late fonts, icons and models until
+/// the first input (docs/decisions.md V6).
+pub fn redraw_mode(
+    animating: bool,
+    reduced_motion: bool,
+    loading: bool,
+    pulse_fps: f32,
+) -> UpdateMode {
+    if (animating && !reduced_motion) || loading {
+        UpdateMode::reactive(Duration::from_secs_f32(1.0 / pulse_fps))
+    } else {
+        UpdateMode::reactive_low_power(Duration::from_secs(30))
+    }
+}
+
 /// Render on demand: redraw at ~30 fps only while something animates (ready
-/// pulses, the END TURN pulse, the selection lift); otherwise wait for input.
+/// pulses, the END TURN pulse, the selection lift) or assets are still loading;
+/// otherwise wait for input.
+#[allow(clippy::too_many_arguments)]
 pub fn redraw_policy(
     time: Res<Time>,
     selection: Res<Selection>,
     platform: Res<Platform>,
     rings: Query<(), With<ReadyRing>>,
     hud: Res<HudSnapshot>,
+    loads: Loads,
+    mut last_pending: Local<Option<f32>>,
     mut winit: ResMut<WinitSettings>,
     mut redraw: MessageWriter<RequestRedraw>,
 ) {
-    let pulsing = !platform.reduced_motion && (!rings.is_empty() || hud.end_turn_pulses());
-    let lifting =
-        selection.unit.is_some() && time.elapsed_secs() - selection.since < LIFT_TIME + 0.05;
-    let mode = if pulsing {
-        UpdateMode::reactive(Duration::from_secs_f32(1.0 / platform.pulse_fps))
-    } else {
-        UpdateMode::reactive_low_power(Duration::from_secs(30))
-    };
+    let now = time.elapsed_secs();
+    if loads.pending() {
+        *last_pending = Some(now);
+    }
+    let loading = last_pending.is_some_and(|t| now - t < LOAD_GRACE);
+    let animating = !rings.is_empty() || hud.end_turn_pulses();
+    let lifting = selection.unit.is_some() && now - selection.since < LIFT_TIME + 0.05;
+    let mode = redraw_mode(
+        animating,
+        platform.reduced_motion,
+        loading,
+        platform.pulse_fps,
+    );
     if winit.focused_mode != mode {
         winit.focused_mode = mode;
         winit.unfocused_mode = mode;
@@ -1204,6 +1280,22 @@ mod save_tests {
         (g, Selection::default(), sync, MemStorage::default())
     }
 
+    /// Rewrites `crates/game/tests/fixtures/save-v1.json` (level 1 after two END TURNs,
+    /// as `encode` writes it). Run deliberately, only alongside a `SAVE_VERSION` decision:
+    /// `cargo test -p antiyoy-game write_save_fixture -- --ignored`.
+    #[test]
+    #[ignore]
+    fn write_save_fixture() {
+        let (mut g, mut sel, _, _) = setup();
+        for _ in 0..2 {
+            handle_ui(&mut g, &mut sel, UiCommand::Command(Command::EndTurn), 0.0);
+        }
+        let json = encode(&g.save()).unwrap();
+        let path = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/save-v1.json");
+        std::fs::create_dir_all(std::path::Path::new(path).parent().unwrap()).unwrap();
+        std::fs::write(path, json + "\n").unwrap();
+    }
+
     #[test]
     fn a_version_change_stores_exactly_once() {
         let (mut g, mut sel, mut sync, mem) = setup();
@@ -1262,5 +1354,157 @@ mod save_tests {
         }
         assert_eq!(mem.stores.load(Ordering::Relaxed), before);
         assert_eq!(mem.load(SAVE_KEY).as_deref(), Some("real save"));
+    }
+}
+
+#[cfg(test)]
+mod redraw_tests {
+    use super::*;
+    use bevy::asset::{
+        AssetLoadError, DependencyLoadState as Dep, LoadState as Load,
+        RecursiveDependencyLoadState as Rec,
+    };
+    use std::sync::Arc;
+
+    const FPS: f32 = 30.0;
+
+    fn pulse() -> UpdateMode {
+        UpdateMode::reactive(Duration::from_secs_f32(1.0 / FPS))
+    }
+
+    fn idle() -> UpdateMode {
+        UpdateMode::reactive_low_power(Duration::from_secs(30))
+    }
+
+    /// docs/decisions.md V6: reduced motion sleeps between inputs, but never while an
+    /// asset is still loading (Bevy sends no wake when a load finishes).
+    #[test]
+    fn loads_keep_the_app_awake_even_with_reduced_motion() {
+        // (animating, reduced_motion, loading) → mode
+        assert_eq!(redraw_mode(true, false, false, FPS), pulse());
+        assert_eq!(redraw_mode(true, true, false, FPS), idle());
+        assert_eq!(redraw_mode(false, false, false, FPS), idle());
+        assert_eq!(redraw_mode(false, true, false, FPS), idle());
+        for animating in [false, true] {
+            for reduced in [false, true] {
+                assert_eq!(redraw_mode(animating, reduced, true, FPS), pulse());
+            }
+        }
+    }
+
+    #[test]
+    fn a_load_settles_when_loaded_with_dependencies_or_failed() {
+        let failed = || Arc::new(AssetLoadError::AssetMetaReadError);
+        assert!(load_settled(None), "not tracked by the server");
+        assert!(load_settled(Some((Load::Loaded, Dep::Loaded, Rec::Loaded))));
+        assert!(load_settled(Some((
+            Load::Failed(failed()),
+            Dep::NotLoaded,
+            Rec::NotLoaded
+        ))));
+        assert!(load_settled(Some((
+            Load::Loaded,
+            Dep::Failed(failed()),
+            Rec::Failed(failed())
+        ))));
+        assert!(!load_settled(Some((
+            Load::Loading,
+            Dep::Loading,
+            Rec::Loading
+        ))));
+        assert!(!load_settled(Some((
+            Load::NotLoaded,
+            Dep::NotLoaded,
+            Rec::NotLoaded
+        ))));
+        // A glTF whose own file is in but whose meshes are not yet.
+        assert!(!load_settled(Some((
+            Load::Loaded,
+            Dep::Loading,
+            Rec::Loading
+        ))));
+    }
+
+    /// The system end to end: an icon still loading keeps a reduced-motion session at the
+    /// pulse rate; once it is in (and the grace has passed) it sleeps again; a missing
+    /// file settles as failed.
+    #[test]
+    fn redraw_policy_waits_for_a_loading_icon_then_sleeps() {
+        use bevy::time::TimeUpdateStrategy;
+        let mut app = App::new();
+        app.add_plugins((
+            MinimalPlugins,
+            AssetPlugin {
+                file_path: concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets").into(),
+                meta_check: bevy::asset::AssetMetaCheck::Never,
+                ..default()
+            },
+            bevy::image::ImagePlugin::default(),
+        ))
+        .insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_millis(
+            100,
+        )))
+        .insert_resource(WinitSettings::desktop_app())
+        .insert_resource(Platform {
+            reduced_motion: true,
+            dpr: 1.0,
+            phone: true,
+            pulse_fps: FPS,
+            safe_area: [0.0; 4],
+        })
+        .init_resource::<Selection>()
+        .init_resource::<HudSnapshot>()
+        .insert_resource(ModelLibrary::empty())
+        .add_message::<RequestRedraw>()
+        .add_systems(Update, redraw_policy);
+        let mode = |app: &App| app.world().resource::<WinitSettings>().focused_mode;
+        let server = app.world().resource::<AssetServer>().clone();
+        let settle = |app: &mut App, id: bevy::asset::UntypedAssetId| {
+            let t0 = std::time::Instant::now();
+            while !load_settled(server.get_load_states(id)) {
+                assert!(
+                    t0.elapsed().as_secs() < 10,
+                    "load never settled: {:?}",
+                    server.get_load_states(id)
+                );
+                app.update();
+                std::thread::sleep(Duration::from_millis(5));
+            }
+        };
+
+        // `ImagePlugin` only pre-registers the PNG loader; the renderer registers it
+        // (with the GPU's compressed formats). Until then a PNG load stays `Loading`,
+        // which holds the icon in flight for as long as the test needs.
+        let icon: Handle<Image> = server.load("icons/png/menu@2x.png");
+        app.world_mut().spawn(ImageNode::new(icon.clone()));
+        for _ in 0..(LOAD_GRACE / 0.1) as usize + 3 {
+            app.update();
+            assert_eq!(mode(&app), pulse(), "awake while the icon loads");
+        }
+        app.register_asset_loader(bevy::image::ImageLoader::new(
+            bevy::image::CompressedImageFormats::empty(),
+        ));
+        settle(&mut app, icon.id().untyped());
+        assert!(server.is_loaded_with_dependencies(&icon));
+        app.update();
+        assert_eq!(mode(&app), pulse(), "still drawing during the grace");
+        for _ in 0..(LOAD_GRACE / 0.1) as usize + 1 {
+            app.update();
+        }
+        assert_eq!(mode(&app), idle(), "asleep once the icon is in");
+
+        let missing: Handle<Image> = server.load("icons/png/no-such-icon.png");
+        app.world_mut().spawn(ImageNode::new(missing.clone()));
+        app.update();
+        settle(&mut app, missing.id().untyped());
+        assert!(
+            server
+                .get_load_state(&missing)
+                .is_some_and(|s| s.is_failed())
+        );
+        for _ in 0..(LOAD_GRACE / 0.1) as usize + 1 {
+            app.update();
+        }
+        assert_eq!(mode(&app), idle(), "a failed load does not keep it awake");
     }
 }

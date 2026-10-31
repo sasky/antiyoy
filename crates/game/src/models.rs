@@ -449,6 +449,25 @@ pub fn setup_models(
     });
 }
 
+impl ModelLibrary {
+    /// The `.glb` files not yet swapped in (loading, or failed).
+    pub fn pending_handles(&self) -> impl Iterator<Item = &Handle<Gltf>> {
+        self.pending.iter().map(|(_, h)| h)
+    }
+
+    /// No models and nothing pending (tests of systems that only read the library).
+    #[cfg(test)]
+    pub fn empty() -> Self {
+        Self {
+            models: HashMap::new(),
+            pending: Vec::new(),
+            version: 0,
+            loaded: 0,
+            summarised: true,
+        }
+    }
+}
+
 /// Swap in loaded glTF meshes. Each primitive's material name picks its `MatKey`;
 /// primitives with unknown material names keep `M_GlassBody`.
 pub fn load_gltf_models(
