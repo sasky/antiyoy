@@ -1,7 +1,8 @@
 //! What the game needs to know about the device: reduced motion, pixel ratio,
-//! phone vs desktop. Browser APIs are only touched on wasm; native builds read
+//! phone vs desktop, and the AI dev overrides. Browser APIs are only touched on wasm; native builds read
 //! environment variables (handy for screenshots and tests).
 
+use antiyoy_ai::Difficulty;
 use bevy::prelude::*;
 use bevy::window::PrimaryWindow;
 
@@ -21,6 +22,12 @@ pub struct Platform {
     /// `ANTIYOY_SAFE_AREA=t,r,b,l` to emulate a notch. The HUD gets it through
     /// `HudSnapshot.safe_area`.
     pub safe_area: [f32; 4],
+    /// Rivals play this difficulty instead of the level's: native
+    /// `ANTIYOY_AI=easy|normal|hard|expert|balancer|master`, web `?ai=<name>`.
+    pub ai_override: Option<Difficulty>,
+    /// Every rival turn plays out at once instead of one command per `AI_STEP`:
+    /// native `ANTIYOY_AI_INSTANT=1` (or `ANTIYOY_AI=instant`), web `?ai=instant`.
+    pub ai_instant: bool,
 }
 
 /// The spec caps the device pixel ratio at 2. Applied by rendering the board into an
@@ -41,6 +48,7 @@ impl Platform {
             let w = web_sys::window().expect("window");
             let media = |q: &str| w.match_media(q).ok().flatten().is_some_and(|m| m.matches());
             let params = w.location().search().unwrap_or_default();
+            let (ai_override, ai_instant) = ai_settings(query_values(&params, "ai"));
             Self {
                 reduced_motion: media("(prefers-reduced-motion: reduce)")
                     || params.contains("reduced-motion"),
@@ -48,17 +56,23 @@ impl Platform {
                 phone: media("(pointer: coarse)"),
                 pulse_fps,
                 safe_area: read_safe_area(),
+                ai_override,
+                ai_instant,
             }
         }
         #[cfg(not(target_arch = "wasm32"))]
         {
             let flag = |k: &str| std::env::var(k).is_ok_and(|v| v != "0");
+            let ai = std::env::var("ANTIYOY_AI").unwrap_or_default();
+            let (ai_override, ai_instant) = ai_settings(ai.split(','));
             Self {
                 reduced_motion: flag("ANTIYOY_REDUCED_MOTION"),
                 dpr: dpr_override().unwrap_or(1.0),
                 phone: flag("ANTIYOY_PHONE"),
                 pulse_fps,
                 safe_area: safe_area_override().unwrap_or([0.0; 4]),
+                ai_override,
+                ai_instant: ai_instant || flag("ANTIYOY_AI_INSTANT"),
             }
         }
     }
@@ -67,6 +81,35 @@ impl Platform {
     pub fn over_dpr_cap(&self) -> bool {
         self.dpr > MAX_DPR
     }
+}
+
+/// The AI settings from `ai` values (`?ai=` may repeat): a difficulty name overrides
+/// the level's, `instant` turns the pacing off; anything else is ignored.
+pub fn ai_settings<'a>(values: impl IntoIterator<Item = &'a str>) -> (Option<Difficulty>, bool) {
+    let (mut over, mut instant) = (None, false);
+    for v in values {
+        match v.trim().to_ascii_lowercase().as_str() {
+            "instant" => instant = true,
+            "easy" => over = Some(Difficulty::Easy),
+            "normal" => over = Some(Difficulty::Normal),
+            "hard" => over = Some(Difficulty::Hard),
+            "expert" => over = Some(Difficulty::Expert),
+            "balancer" => over = Some(Difficulty::Balancer),
+            "master" => over = Some(Difficulty::Master),
+            _ => {}
+        }
+    }
+    (over, instant)
+}
+
+/// The values of `key` in a URL query string (`?a=1&b=2`, leading `?` optional).
+/// Read on the web only (`?ai=`); native builds use it in tests.
+#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+pub fn query_values<'a>(search: &'a str, key: &'a str) -> impl Iterator<Item = &'a str> + 'a {
+    search
+        .trim_start_matches('?')
+        .split('&')
+        .filter_map(move |pair| pair.strip_prefix(key)?.strip_prefix('='))
 }
 
 /// Re-reads the safe area whenever the window's size changes (a rotation moves the
@@ -143,6 +186,30 @@ pub fn dpr_override() -> Option<f32> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn ai_settings_read_names_and_instant() {
+        assert_eq!(
+            ai_settings(["balancer"]),
+            (Some(Difficulty::Balancer), false)
+        );
+        assert_eq!(ai_settings(["instant"]), (None, true));
+        assert_eq!(
+            ai_settings(["Normal", "instant"]),
+            (Some(Difficulty::Normal), true)
+        );
+        assert_eq!(ai_settings(["bogus", ""]), (None, false));
+        let q = "?backend=webgpu&ai=expert&probe&ai=instant&aim=hard";
+        assert_eq!(
+            query_values(q, "ai").collect::<Vec<_>>(),
+            ["expert", "instant"]
+        );
+        assert_eq!(
+            ai_settings(query_values(q, "ai")),
+            (Some(Difficulty::Expert), true)
+        );
+        assert_eq!(query_values("", "ai").count(), 0);
+    }
 
     #[test]
     fn target_scale_caps_at_two() {

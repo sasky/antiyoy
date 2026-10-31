@@ -83,7 +83,8 @@ for (const backend of (process.env.BACKENDS || "webgpu webgl2").split(" ")) {
     }
     page.on("pageerror", (e) => logs.push(`pageerror: ${e.message}`));
     const t0 = Date.now();
-    await page.goto(`${base}?backend=${backend}`);
+    // Rival turns play at once (`?ai=instant`), so the check never waits on pacing.
+    await page.goto(`${base}?backend=${backend}&ai=instant`);
     let started = false;
     try {
       await page.waitForFunction(() => window.__antiyoy && window.__antiyoy.started, null, { timeout: 60000 });

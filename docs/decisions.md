@@ -404,8 +404,8 @@ for 3 s, then it reverts; a second tap inside that window sends `Restart`. No ex
 `board::close_stale_sheet` closes the phone sheet (`Selection.sheet = None`) when no province is selected, it is
 not the human's turn, or the status is not `Playing`. It runs after every `UiCommand` (end of `handle_ui`) and
 after every board tap (`on_tap`; a tap on rival, neutral or off-board land clears the province), so a `Sheet(Some)`
-without a province is closed at once. With the synchronous rival AI, `handle_ui` returns on the human's turn, so
-the off-turn case only bites when the game has ended (or a later async AI). Pinned by
+without a province is closed at once. Since M5 the rivals move after `handle_ui` returns (A9), so the off-turn case
+covers their turns as well as a finished game. Pinned by
 `the_sheet_closes_with_the_province_the_turn_or_the_game`.
 Once the status is Won or Lost, `handle_ui` refuses `Command`, `Undo`, `Tray` and `Strength` (logged
 `… ignored: the game is over`), so keys E, Z, 1–4, T and F do nothing under the game-over overlay; `Restart`,
@@ -599,7 +599,8 @@ reconsidered with those numbers before M5. The HTML-overlay variants in the M7 p
 
 ### I10. Autosave and resume (M4 Task 7, controller decisions)
 The whole core `State` plus level and human is saved (`SaveGame`, version 1) under `antiyoy.save` after any `UiCommand` that
-changed `GameRes::version`, rival turns included (one write per command, not per AI step). `Restart` removes the key. Stores
+changed `GameRes::version` (END TURN included), and once more when the rivals are done (the human's turn starts or the game
+ends), never per paced AI step (M5, A9). A save taken during the rivals' turns resumes with the rivals moving. `Restart` removes the key. Stores
 that fail (quota, private mode, disk) log once and never panic; an unreadable or other-version save logs
 `save: ignoring unreadable save` once and starts fresh (it is overwritten by the first command).
 A resume starts with a fresh `UndoStack` (R17 already clears undo at end turn; mid-turn undo is lost on reload), a fresh
@@ -617,3 +618,88 @@ selection as they were; the next Esc cancels as in I3. While the menu is open ev
 so nothing plays under the panel (`camera::key_commands`). The review asked for `Cancel` itself to close the menu first; it is
 done at the key instead because the phone sheet's CANCEL button also sends `Cancel`, and with the menu open that tap must
 still close the sheet. Board taps and HUD buttons beside the dropdown keep working (the menu is not modal, H5).
+
+## AI
+
+The heuristic AI (`crates/ai/src/heuristic/`, M5) ports the Java Generic chain (`android/core/src/yio/tro/antiyoy/ai/`:
+`AiEasyGeneric` … `AiBalancerGenericRules`) over core. Fidelity to Java is the goal, Java's dead code is not; where core's
+rules differ from Java, core wins and the difference is listed here.
+
+### A1. Plan the whole turn on a scratch state, hand it out one command at a time
+`HeuristicAi` plans once per `(round, current_turn)`: the brain runs Java's `makeMove` against a clone of the state
+(`Cx`, every command applied there through core), and the commands it applied become the plan, capped at 400 plus
+END TURN (`MAX_STEPS`; `exec` refuses past the cap, so every brain loop ends). `next_command` replays the plan and re-checks
+each command with core's `check` against the real state; a command that is no longer legal is dropped (`skipped`) and the
+turn ends instead. Randomness comes from the AI's own `GameRng`, seeded from the game seed, the round and the fraction, so a
+seed replays the same game. In the game, `GameRes.ais` holds one AI per fraction, `make_ai(difficulty, fraction, SEED ^
+fraction)` (the human's slot is never asked); `Restart` and a resume rebuild them (a resume re-seeds, as I10 says).
+
+### A2. Legality comes from core, not from Java
+The AI never re-implements a rule: targets, moves and purchases come from core (`legal_moves`, `check`, `apply` on the
+scratch state). Where that differs from Java:
+- Core's attack check ignores the attacking unit itself (R16; Java's move zone did not), so a few hexes Java would not
+  attack are attackable here, and vice versa.
+- Purchases follow R5: inside the province, or `BuyUnitAttack` onto an adjacent hex of another fraction, **neutral
+  included** (Java `findAttackableHexes` = `fraction != own`; level 1 is mostly neutral land), and core checks the money
+  where Java's move zone does not.
+- A purchase that captures can unite provinces. Java keeps spending the stale buying province (its money counted
+  twice); the port re-finds the province through an anchor hex after every capture, so it spends the united money once.
+- Java's `checkToKillRedundantUnits` walks every player's provinces; core only lets the current fraction buy, so the port
+  walks the AI's own. Purchase helpers report success only when core applied the purchase (Java returns true after a
+  failed `buildUnit`).
+- `isInProvince` (perimeter checks) is Java's literally: a hex beside an active hex of its own fraction, **neutral
+  included**, so a border facing open neutral land counts as perimeter.
+
+### A3. Iteration order
+Provinces are visited in `state.provinces` order through a snapshot of one anchor hex each, taken when the pass
+starts: core's capture moves the capturing province to the end of the list (Java keeps it in place), and walking indices
+would skip provinces. Each live own province spends once; one absorbed by a province already visited is not visited again
+(Java can visit a newly united province twice). Hexes are walked sorted (`Coord` order): ready units, merge targets, palms
+and ties in `most_attractive_hex` take the first in that order, where Java walks a province's `hexList` in reverse
+insertion order or the move zone in BFS order. Neighbours go in core's `Dir` order (N, NE, SE, S, SW, NW), not checked
+against Java's `getAdjacentHex(i)`. `findGoodHexForFarm` makes one draw over the good hexes instead of Java's rejection
+sampling (same distribution, different RNG use).
+
+### A4. Master plays the Balancer brain
+`make_ai(Master)` returns the Balancer until `AiMaster` is ported (no bundled level uses Master yet).
+
+### A5. Java's dead code is not ported
+Never called in Java, so skipped: `hasSafePathToTown`, `predictDefenseLossWithoutUnit`, `checkToSwapUnitForTower`,
+`hexHasFriendlyBuildingNearby` and the commented variant of `provinceHasEnoughIncomeForUnit`. Expert's
+`findMostAttractiveHex` override is not re-ported either: without its commented "special fix" block it is the base's. Balancer's
+`tryToReinforceUnits` is ported but never fires, as in Java: `unitHasToBeReinforced` needs a hex of another fraction in the
+move zone and an empty `findAttackableHexes` over the same zone, the same predicate (`AiBalancerGenericRules.java`
+266–284, 340). Kept Java-literal; reinforcing stuck peasants would invent a rule. **Flagged to Cam.**
+
+### A6. Java quirks kept literally
+- Balancer `unitsNearby` counts adjacent own hexes holding a unit *and* a tower, which cannot happen, so it is always 0.
+- `predictDefenseGainWithUnit(hex, unit)` subtracts the target hex's defence but walks the neighbours of the unit's
+  *current* hex, with defence numbers that include the unit itself.
+- Balancer `isOkToBuildNewFarm` uses Java's integer halving (`ours < theirs / 2`): with ours 2 and theirs 5 it builds.
+- Balancer allure: +5 for a target beside the AI's **own** town (`adjHex.sameFraction(fraction)`), not an enemy town.
+- `cleanSomePalms` / `cleanSomeTrees` report success once a target is found, whatever the move did;
+  `enemyHexesNear` counts neutral land, `friendlyHexesNear` does not.
+- The plan's hand arithmetic slipped twice (a tower-gain example and an affordability example); the tests pin Java's
+  formulas, not the slips.
+
+### A7. Diplomacy is dropped
+The Generic ruleset has no diplomacy, so `isAllowedToBuildNewUnit`, the build limit and the diplomacy test in
+`canAiAffordUnit` are not ported (they always pass without it).
+
+### A8. Expert's idle units march one step toward a random perimeter hex
+Expert `moveAfkUnit` picks a random perimeter hex of the province and moves one `march_step` toward it (the farthest
+reachable hex on the BFS toward it). When the march leaves the unit where it was it falls back to the base random move, and
+with no perimeter hex it does nothing (Java). In every brain's `moveAfkUnits` a unit whose hex has no province is skipped
+(Java dereferences it without a null check).
+
+### A9. Rival pacing (M5 Task 6)
+END TURN no longer plays the rivals inside `handle_ui`. `board::step_rivals` (Update, after `apply_ui_commands`) plays the
+current rival's next command once `AI_STEP` = 0.12 s has passed since the last step or turn start, bumps `version` (the
+board redraws each step) and keeps frames coming while the rivals move. After `AI_PACED_COMMANDS` = 60 commands in one rival
+turn the rest of that turn plays at once; 500 commands per rival turn is the hard stop. `Platform.ai_instant`
+(`ANTIYOY_AI_INSTANT=1`, `?ai=instant`, always in `check.mjs`) plays every rival turn at once. While the rivals move,
+`Command`, `Undo`, `Tray` and `Strength` are refused (E would otherwise end the rival's turn). When the human's turn starts
+(core's `TurnStarted` for the human, on either path) the selection resets except the menu (I4). The difficulty is the
+level's (level 1: easy) unless `ANTIYOY_AI=<name>` / `?ai=<name>` overrides it. At 60 fps a step lands on the 8th frame,
+so the effective cadence is 0.133 s; on level 1 a rival turn is 5–21 commands, so the 60-command collapse rarely triggers
+there and the human waits 0.7–4.8 s per round (measurements in `docs/roadmap.md`, M5 notes).

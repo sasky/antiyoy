@@ -20,6 +20,9 @@
 //! through `UiCommand`, so core's end-of-turn check decides the result (the game-over
 //! overlay; RETRY restarts the real level). `SHOWCASE`, `STATUS`, `SCREENSHOT`, `SELECT`,
 //! `PLACE` and `LOOK` sessions neither resume nor write a save.
+//! `ANTIYOY_AI=easy|normal|hard|expert|balancer|master` makes the rivals play that
+//! difficulty instead of the level's (web: `?ai=<name>`); `ANTIYOY_AI_INSTANT=1` plays
+//! every rival turn at once instead of one command per 0.12 s (web: `?ai=instant`).
 
 mod board;
 mod camera;
@@ -107,7 +110,9 @@ fn main() {
             None => note = Some("save: ignoring unreadable save"),
         }
     }
-    let game = game.unwrap_or_else(|| GameRes::new(state, SEED));
+    let game = game
+        .unwrap_or_else(|| GameRes::new(state, SEED))
+        .with_ai(platform.ai_override);
     let sync = SaveSync {
         enabled: !dev_state,
         saved: game.version,
@@ -152,6 +157,7 @@ fn main() {
             Startup,
             (
                 log_save_note,
+                log_ai,
                 models::setup_models,
                 (present::setup_present, setup_camera, floor::spawn_floor).chain(),
             ),
@@ -166,6 +172,7 @@ fn main() {
                 handle_input,
                 follow_window_zoom,
                 apply_ui_commands,
+                step_rivals,
                 keep_focus_above_sheet,
                 sync_board,
                 sync_hud,

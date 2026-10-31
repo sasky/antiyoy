@@ -818,6 +818,8 @@ mod tests {
             phone: false,
             pulse_fps: 30.0,
             safe_area: [0.0; 4],
+            ai_override: None,
+            ai_instant: false,
         }
     }
 

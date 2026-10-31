@@ -6,10 +6,10 @@ use std::collections::HashMap;
 use std::f32::consts::TAU;
 use std::time::Duration;
 
-use antiyoy_ai::{Ai, RandomAi};
+use antiyoy_ai::{Ai, Difficulty, RandomAi, make_ai};
 use antiyoy_core::rules::{MAX_STRENGTH, unit_tax};
 use antiyoy_core::units::MoveKind;
-use antiyoy_core::{Command, Coord, GameStatus, Object, State, UndoStack, legal_moves};
+use antiyoy_core::{Command, Coord, Event, GameStatus, Object, State, UndoStack, legal_moves};
 use bevy::prelude::*;
 use bevy::window::RequestRedraw;
 use bevy::winit::{UpdateMode, WinitSettings};
@@ -41,33 +41,62 @@ pub struct GameRes {
     pub human: u8,
     /// The bundled level this game was started from (saved with it).
     pub level: u32,
-    ai: RandomAi,
+    /// The difficulty the rivals play: the level's, unless `ai_override` is set.
+    pub difficulty: Difficulty,
+    /// `Platform.ai_override`, kept so `Restart` rebuilds the same AIs.
+    ai_override: Option<Difficulty>,
+    seed: u64,
+    /// One AI per fraction, indexed by fraction (the human's slot is never asked).
+    ais: Vec<Box<dyn Ai + Send + Sync>>,
+    /// Commands the current rival has played this turn (pacing and the guard).
+    rival_commands: u32,
+    /// `Time::elapsed_secs` of the last paced rival step or turn start.
+    rival_clock: f32,
+    /// `Time::elapsed_secs` when the human's turn ended (for the `ai:` log line).
+    rivals_since: f32,
 }
 
 impl GameRes {
     pub fn new(mut state: State, seed: u64) -> Self {
         antiyoy_core::start(&mut state);
+        Self::with_state(state, LEVEL, 0, seed)
+    }
+
+    /// Continue a saved game: the state is already started, undo history is empty and
+    /// the AIs are rebuilt and re-seeded (docs/decisions.md I10). A save taken during
+    /// the rivals' turns simply continues them.
+    pub fn resume(save: SaveGame, seed: u64) -> Self {
+        Self::with_state(save.state, save.level, save.human, seed)
+    }
+
+    fn with_state(state: State, level: u32, human: u8, seed: u64) -> Self {
+        let difficulty = level_difficulty(level);
+        let ais = build_ais(&state, difficulty, human, seed);
         Self {
             state,
             undo: UndoStack::new(),
             version: 1,
-            human: 0,
-            level: LEVEL,
-            ai: RandomAi::new(seed ^ 0xA1),
+            human,
+            level,
+            difficulty,
+            ai_override: None,
+            seed,
+            ais,
+            rival_commands: 0,
+            rival_clock: 0.0,
+            rivals_since: 0.0,
         }
     }
 
-    /// Continue a saved game: the state is already started, undo history is empty and
-    /// the AI is re-seeded (docs/decisions.md I10).
-    pub fn resume(save: SaveGame, seed: u64) -> Self {
-        Self {
-            state: save.state,
-            undo: UndoStack::new(),
-            version: 1,
-            human: save.human,
-            level: save.level,
-            ai: RandomAi::new(seed ^ 0xA1),
+    /// Rivals play `over` instead of the level's difficulty (`ANTIYOY_AI`, `?ai=`);
+    /// `None` keeps the level's.
+    pub fn with_ai(mut self, over: Option<Difficulty>) -> Self {
+        self.ai_override = over;
+        if let Some(d) = over {
+            self.difficulty = d;
+            self.ais = build_ais(&self.state, d, self.human, self.seed);
         }
+        self
     }
 
     pub fn save(&self) -> SaveGame {
@@ -82,6 +111,37 @@ impl GameRes {
     pub fn is_human_turn(&self) -> bool {
         self.state.game.current_turn == self.human && self.state.game.status == GameStatus::Playing
     }
+
+    /// A rival is to move: the game runs and it is not the human's turn.
+    pub fn rivals_moving(&self) -> bool {
+        self.state.game.current_turn != self.human && self.state.game.status == GameStatus::Playing
+    }
+}
+
+/// The bundled level's difficulty (level 1: easy), as the AI crate numbers it.
+fn level_difficulty(level: u32) -> Difficulty {
+    antiyoy_levels::bundled(level)
+        .and_then(|l| Difficulty::from_code(l.difficulty.code()))
+        .unwrap_or(Difficulty::Easy)
+}
+
+/// One AI per fraction, `make_ai(difficulty, fraction, seed ^ fraction)`; the human's
+/// slot holds a `RandomAi` that is never asked.
+fn build_ais(
+    state: &State,
+    difficulty: Difficulty,
+    human: u8,
+    seed: u64,
+) -> Vec<Box<dyn Ai + Send + Sync>> {
+    (0..state.game.fractions_quantity)
+        .map(|f| -> Box<dyn Ai + Send + Sync> {
+            if f == human {
+                Box::new(RandomAi::new(seed))
+            } else {
+                make_ai(difficulty, f, seed ^ f as u64)
+            }
+        })
+        .collect()
 }
 
 /// The bundled level the game plays (level 1, the dev level) and its seed.
@@ -303,6 +363,24 @@ pub struct SaveSync {
     pub note: Option<&'static str>,
 }
 
+/// Logs who the rivals are and how they move (`ai: …`, first frame).
+pub fn log_ai(game: Res<GameRes>, platform: Res<Platform>) {
+    info!(
+        "ai: rivals play {:?} ({}), {}",
+        game.difficulty,
+        if game.ai_override.is_some() {
+            "override"
+        } else {
+            "level"
+        },
+        if platform.ai_instant {
+            "instant".to_string()
+        } else {
+            format!("{AI_STEP} s per command")
+        }
+    );
+}
+
 pub fn log_save_note(sync: Res<SaveSync>) {
     if let Some(note) = sync.note {
         if note.contains("ignoring") {
@@ -346,7 +424,8 @@ pub fn apply_ui_commands(
 }
 
 /// `handle_ui`, then the save: a `Restart` removes it, anything that changed the game
-/// writes it (rival turns play out inside `handle_ui`, so they are covered too).
+/// writes it (END TURN included). Rival turns are saved by `step_rivals` when the
+/// human's turn starts, not per step.
 pub fn handle_and_save(
     g: &mut GameRes,
     sel: &mut Selection,
@@ -359,20 +438,22 @@ pub fn handle_and_save(
     autosave(storage, g, sync, matches!(msg, UiCommand::Restart));
 }
 
-/// One `UiCommand` against the game and the selection; rivals then play out their
-/// turns. Plain function so the seam is unit-tested. Once the game is won or lost only
-/// `Restart` and the commands that close things (`Cancel`, `Menu`, `Sheet`) get
-/// through: no key or stray button can play on, undo out of the result or start a
-/// placement under the game-over overlay (docs/decisions.md I9).
+/// One `UiCommand` against the game and the selection; the rivals then play in
+/// `step_rivals`. Plain function so the seam is unit-tested. Once the game is won or
+/// lost only `Restart` and the commands that close things (`Cancel`, `Menu`, `Sheet`)
+/// get through: no key or stray button can play on, undo out of the result or start a
+/// placement under the game-over overlay (docs/decisions.md I9). The same four are
+/// refused while the rivals move (A9).
 pub fn handle_ui(g: &mut GameRes, sel: &mut Selection, msg: UiCommand, now: f32) {
-    let over = g.state.game.status != GameStatus::Playing;
-    if over
-        && matches!(
-            msg,
-            UiCommand::Command(_) | UiCommand::Undo | UiCommand::Tray(_) | UiCommand::Strength(_)
-        )
-    {
+    let plays = matches!(
+        msg,
+        UiCommand::Command(_) | UiCommand::Undo | UiCommand::Tray(_) | UiCommand::Strength(_)
+    );
+    if plays && g.state.game.status != GameStatus::Playing {
         warn!("{msg:?} ignored: the game is over");
+    } else if plays && g.rivals_moving() {
+        // E would end the rival's turn; Z and the tray have no human turn to act on.
+        warn!("{msg:?} ignored: the rivals are moving");
     } else {
         handle(g, sel, msg, now);
     }
@@ -400,11 +481,11 @@ fn handle(g: &mut GameRes, sel: &mut Selection, msg: UiCommand, now: f32) {
         UiCommand::Command(cmd) => g
             .undo
             .apply(&mut g.state, cmd)
-            .map(drop)
+            .map(|events| turn_events(g, sel, &events, now))
             .map_err(|e| e.to_string()),
         UiCommand::Restart => {
             let version = g.version + 1;
-            *g = GameRes::new(level_state(), SEED);
+            *g = GameRes::new(level_state(), SEED).with_ai(g.ai_override);
             // Views rebuild on a version change, so never reuse an old one.
             g.version = version;
             *sel = Selection::default();
@@ -444,23 +525,142 @@ fn handle(g: &mut GameRes, sel: &mut Selection, msg: UiCommand, now: f32) {
     match result {
         Ok(()) => {
             g.version += 1;
-            // Rival fractions play their whole turn through the stub AI.
-            let mut guard = 0;
-            while g.state.game.status == GameStatus::Playing
-                && g.state.game.current_turn != g.human
-                && guard < 500
-            {
-                let cmd = g.ai.next_command(&g.state);
-                if antiyoy_core::apply(&mut g.state, cmd).is_err() {
-                    let _ = antiyoy_core::apply(&mut g.state, Command::EndTurn);
-                }
-                guard += 1;
-                g.version += 1;
-            }
             revalidate(g, sel, now);
         }
         Err(e) => warn!("{msg:?} rejected: {e}"),
     }
+}
+
+/// Seconds between two paced rival commands (docs/decisions.md A9).
+pub const AI_STEP: f32 = 0.12;
+/// After this many commands in one rival turn, the rest of that turn plays at once.
+pub const AI_PACED_COMMANDS: u32 = 60;
+
+/// Hard stop for one rival turn: the AI caps its plan at 400 commands plus END TURN.
+const AI_GUARD: u32 = 500;
+
+/// One frame of rival play; true when it applied anything. Plain function so the
+/// pacing is unit-tested (docs/decisions.md A9). `instant` plays every rival turn out
+/// now. Otherwise one command once `AI_STEP` has passed since the last step or turn
+/// start, except that a rival with `AI_PACED_COMMANDS` commands behind it this turn
+/// plays the rest of that turn at once.
+pub fn step_rival(g: &mut GameRes, sel: &mut Selection, now: f32, instant: bool) -> bool {
+    let mut stepped = false;
+    // Bounded: every rival turn ends by `AI_GUARD` commands.
+    for _ in 0..AI_GUARD * (g.state.game.fractions_quantity as u32 + 1) {
+        if !g.rivals_moving() {
+            break;
+        }
+        if instant || g.rival_commands >= AI_PACED_COMMANDS {
+            rival_command(g, sel, now);
+            stepped = true;
+            continue;
+        }
+        if now - g.rival_clock >= AI_STEP {
+            rival_command(g, sel, now);
+            g.rival_clock = now;
+            stepped = true;
+        }
+        break;
+    }
+    stepped
+}
+
+/// The current rival's next command (END TURN when it is refused or the guard is hit).
+fn rival_command(g: &mut GameRes, sel: &mut Selection, now: f32) {
+    let turn = g.state.game.current_turn;
+    let cmd = match g.ais.get_mut(turn as usize) {
+        Some(ai) if g.rival_commands < AI_GUARD => ai.next_command(&g.state),
+        _ => Command::EndTurn,
+    };
+    g.rival_commands += 1;
+    let events = match antiyoy_core::apply(&mut g.state, cmd) {
+        Ok(events) => events,
+        Err(e) => {
+            warn!("ai: fraction {turn} {cmd:?} refused ({e}); ending its turn");
+            antiyoy_core::apply(&mut g.state, Command::EndTurn).unwrap_or_default()
+        }
+    };
+    g.version += 1;
+    turn_events(g, sel, &events, now);
+}
+
+/// Turn bookkeeping after any applied command: a rival's turn start resets its
+/// command count and the step clock; the human's turn start drops the selection
+/// (docs/decisions.md I4: Java `turnStartActions()` → `deselectAll()`), menu aside.
+fn turn_events(g: &mut GameRes, sel: &mut Selection, events: &[Event], now: f32) {
+    for e in events {
+        match *e {
+            Event::TurnEnded { fraction } if fraction == g.human => g.rivals_since = now,
+            Event::TurnEnded { fraction } => {
+                info!(
+                    "ai: fraction {fraction} played {} commands",
+                    g.rival_commands
+                )
+            }
+            Event::TurnStarted { fraction, .. } => {
+                g.rival_commands = 0;
+                g.rival_clock = now;
+                if fraction == g.human {
+                    info!("ai: rivals moved for {:.2} s", now - g.rivals_since);
+                    *sel = Selection {
+                        menu_open: sel.menu_open,
+                        ..Selection::default()
+                    };
+                    g.version += 1;
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+/// Plays the rivals (`step_rival`) while it is their turn, keeps frames coming in
+/// between steps, and saves once the human's turn starts or the game ends (not per
+/// step).
+pub fn step_rivals(
+    mut game: ResMut<GameRes>,
+    mut selection: ResMut<Selection>,
+    platform: Res<Platform>,
+    storage: Res<GameStorage>,
+    mut sync: ResMut<SaveSync>,
+    time: Res<Time>,
+    mut redraw: MessageWriter<RequestRedraw>,
+) {
+    if !game.rivals_moving() {
+        return;
+    }
+    // Render on demand would otherwise sleep until the next input.
+    redraw.write(RequestRedraw);
+    // Only a real step marks the game and the selection changed (views rebuild).
+    if step_and_save(
+        game.bypass_change_detection(),
+        selection.bypass_change_detection(),
+        time.elapsed_secs(),
+        platform.ai_instant,
+        &*storage.0,
+        &mut sync,
+    ) {
+        game.set_changed();
+        selection.set_changed();
+    }
+}
+
+/// `step_rival`, then the save once the rivals are done (the human's turn started or
+/// the game ended); never per paced step (one write per END TURN and one per return).
+pub fn step_and_save(
+    g: &mut GameRes,
+    sel: &mut Selection,
+    now: f32,
+    instant: bool,
+    storage: &dyn Storage,
+    sync: &mut SaveSync,
+) -> bool {
+    let stepped = step_rival(g, sel, now, instant);
+    if stepped && !g.rivals_moving() {
+        autosave(storage, g, sync, false);
+    }
+    stepped
 }
 
 /// Enter placement of `item` for the selected province (with no lit hexes when it
@@ -1289,6 +1489,7 @@ mod save_tests {
         let (mut g, mut sel, _, _) = setup();
         for _ in 0..2 {
             handle_ui(&mut g, &mut sel, UiCommand::Command(Command::EndTurn), 0.0);
+            step_rival(&mut g, &mut sel, 0.0, true);
         }
         let json = encode(&g.save()).unwrap();
         let path = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/save-v1.json");
@@ -1305,7 +1506,8 @@ mod save_tests {
         // Selection-only commands do not change the game.
         handle_and_save(&mut g, &mut sel, UiCommand::Cancel, 0.0, &mem, &mut sync);
         assert_eq!(mem.stores.load(Ordering::Relaxed), 0);
-        // End turn changes it (and the rivals play): one write, however many bumps.
+        // End turn changes it: one write (the rivals then play in `step_rivals`, which
+        // writes again only when the human's turn comes back).
         handle_and_save(
             &mut g,
             &mut sel,
@@ -1324,6 +1526,28 @@ mod save_tests {
         assert_eq!(back.state, g.state);
         assert_eq!(back.level, LEVEL);
         assert!(!back.undo.can_undo());
+    }
+
+    /// Paced rival steps do not write; the human's turn coming back writes once.
+    #[test]
+    fn rival_turns_save_once_when_the_human_turn_starts() {
+        let (mut g, mut sel, mut sync, mem) = setup();
+        let end = UiCommand::Command(Command::EndTurn);
+        handle_and_save(&mut g, &mut sel, end, 0.0, &mem, &mut sync);
+        assert_eq!(mem.stores.load(Ordering::Relaxed), 1);
+        let mut t = 0.0;
+        while g.rivals_moving() {
+            t += AI_STEP + 0.001;
+            step_and_save(&mut g, &mut sel, t, false, &mem, &mut sync);
+            if g.rivals_moving() {
+                assert_eq!(mem.stores.load(Ordering::Relaxed), 1, "no write per step");
+            }
+            assert!(t < 600.0, "the rivals never finished");
+        }
+        assert_eq!(mem.stores.load(Ordering::Relaxed), 2);
+        assert_eq!(sync.saved, g.version);
+        let save = decode(&mem.load(SAVE_KEY).unwrap()).unwrap();
+        assert_eq!(save.state, g.state);
     }
 
     #[test]
@@ -1451,6 +1675,8 @@ mod redraw_tests {
             phone: true,
             pulse_fps: FPS,
             safe_area: [0.0; 4],
+            ai_override: None,
+            ai_instant: false,
         })
         .init_resource::<Selection>()
         .init_resource::<HudSnapshot>()
@@ -1506,5 +1732,241 @@ mod redraw_tests {
             app.update();
         }
         assert_eq!(mode(&app), idle(), "a failed load does not keep it awake");
+    }
+}
+
+#[cfg(test)]
+mod ai_tests {
+    use super::*;
+
+    fn level_game() -> (GameRes, Selection) {
+        (GameRes::new(level_state(), SEED), Selection::default())
+    }
+
+    /// Paced steps every `AI_STEP` from `t` until the human's turn (bounded).
+    fn run_paced(g: &mut GameRes, sel: &mut Selection, mut t: f32) -> f32 {
+        for _ in 0..5_000 {
+            if !g.rivals_moving() {
+                break;
+            }
+            t += AI_STEP + 0.001;
+            step_rival(g, sel, t, false);
+        }
+        assert!(!g.rivals_moving(), "the rivals never finished");
+        t
+    }
+
+    /// docs/decisions.md I4 (decided by Cam 2026-10-31, Java `turnStartActions()` →
+    /// `deselectAll()`): when the human's turn starts the selection is dropped, the
+    /// menu's open state kept.
+    #[test]
+    fn selection_clears_when_the_human_turn_starts() {
+        let (mut g, mut sel) = level_game();
+        let own = g
+            .state
+            .provinces
+            .iter()
+            .find(|p| p.fraction == g.human)
+            .and_then(|p| p.capital(&g.state.field))
+            .expect("a human province");
+        select_province(&mut sel, own);
+        handle_ui(&mut g, &mut sel, UiCommand::Sheet(Some(369.0)), 0.0);
+        handle_ui(&mut g, &mut sel, UiCommand::Tray(TrayItem::Tower), 0.0);
+        sel.strength = 3;
+        sel.menu_open = true;
+        assert!(sel.placing.is_some() && sel.sheet.is_some());
+        handle_ui(&mut g, &mut sel, UiCommand::Command(Command::EndTurn), 0.0);
+        let version = g.version;
+        run_paced(&mut g, &mut sel, 0.0);
+        assert!(g.is_human_turn());
+        assert!(g.version > version);
+        assert_eq!(sel.unit, None);
+        assert!(sel.moves.is_empty());
+        assert_eq!(sel.province, None);
+        assert!(sel.placing.is_none());
+        assert_eq!(sel.sheet, None);
+        assert_eq!(sel.strength, 1);
+        assert!(sel.menu_open, "the menu stays as it was");
+    }
+
+    /// docs/decisions.md A9: END TURN hands over to the rivals without playing them;
+    /// they then play one command per `AI_STEP`.
+    #[test]
+    fn rivals_play_one_command_per_ai_step() {
+        let (mut g, mut sel) = level_game();
+        handle_ui(&mut g, &mut sel, UiCommand::Command(Command::EndTurn), 1.0);
+        assert!(g.rivals_moving(), "END TURN alone does not play the rivals");
+        let (state, version) = (g.state.clone(), g.version);
+        assert!(!step_rival(&mut g, &mut sel, 1.0 + AI_STEP * 0.5, false));
+        assert_eq!((&g.state, g.version), (&state, version), "too early");
+        let mut t = 1.0;
+        let mut steps = 0;
+        while g.rivals_moving() && steps < 5_000 {
+            // A hair past the interval (f32 sums of 0.12 fall just short of it).
+            t += AI_STEP + 0.001;
+            let before = g.version;
+            assert!(step_rival(&mut g, &mut sel, t, false));
+            let bumps = g.version - before;
+            // One command (one bump); the one that starts the human's turn also bumps
+            // for the selection reset (I4).
+            if g.rivals_moving() {
+                assert_eq!(bumps, 1, "one command per step");
+                assert!(g.rival_commands < AI_PACED_COMMANDS || steps == 0);
+            } else {
+                assert_eq!(bumps, 2);
+            }
+            // Nothing more inside the same step.
+            assert!(!step_rival(&mut g, &mut sel, t + AI_STEP * 0.5, false));
+            steps += 1;
+        }
+        assert!(g.is_human_turn());
+        assert!(steps >= 2, "each rival plays at least its END TURN");
+    }
+
+    /// After `AI_PACED_COMMANDS` commands in one rival turn the rest of that turn is
+    /// played at once; the next rival is paced again.
+    #[test]
+    fn a_long_rival_turn_finishes_at_once_after_sixty_commands() {
+        let (mut g, mut sel) = level_game();
+        handle_ui(&mut g, &mut sel, UiCommand::Command(Command::EndTurn), 0.0);
+        let rival = g.state.game.current_turn;
+        g.rival_commands = AI_PACED_COMMANDS;
+        // Even inside the step interval.
+        assert!(step_rival(&mut g, &mut sel, 0.01, false));
+        assert_ne!(
+            g.state.game.current_turn, rival,
+            "the rest of the turn played"
+        );
+        if g.rivals_moving() {
+            assert_eq!(g.rival_commands, 0);
+            let version = g.version;
+            assert!(
+                !step_rival(&mut g, &mut sel, 0.02, false),
+                "next rival paced"
+            );
+            assert_eq!(g.version, version);
+        }
+    }
+
+    /// `Platform.ai_instant` (`?ai=instant`, check.mjs): one call plays every rival turn.
+    #[test]
+    fn instant_rivals_play_the_whole_round_in_one_step() {
+        let (mut g, mut sel) = level_game();
+        handle_ui(&mut g, &mut sel, UiCommand::Command(Command::EndTurn), 0.0);
+        assert!(step_rival(&mut g, &mut sel, 0.0, true));
+        assert!(g.is_human_turn());
+        assert_eq!(g.state.game.round, 1);
+    }
+
+    /// While the rivals move, nothing the human sends plays for them: E would end the
+    /// rival's turn, Z or the tray act on a turn that is not the human's.
+    #[test]
+    fn the_human_cannot_play_during_the_rivals_turns() {
+        let (mut g, mut sel) = level_game();
+        handle_ui(&mut g, &mut sel, UiCommand::Command(Command::EndTurn), 0.0);
+        let (state, version) = (g.state.clone(), g.version);
+        for msg in [
+            UiCommand::Command(Command::EndTurn),
+            UiCommand::Undo,
+            UiCommand::Tray(TrayItem::Unit),
+            UiCommand::Strength(2),
+        ] {
+            handle_ui(&mut g, &mut sel, msg, 0.0);
+        }
+        assert_eq!((&g.state, g.version), (&state, version));
+        assert!(sel.placing.is_none());
+    }
+
+    /// The level's difficulty (level 1: easy) unless overridden; `Restart` keeps the
+    /// override and rebuilds one AI per fraction.
+    #[test]
+    fn difficulty_comes_from_the_level_unless_overridden() {
+        let (g, mut sel) = level_game();
+        assert_eq!(g.difficulty, Difficulty::Easy);
+        assert_eq!(g.ais.len(), g.state.game.fractions_quantity as usize);
+        let mut g = g.with_ai(Some(Difficulty::Balancer));
+        assert_eq!(g.difficulty, Difficulty::Balancer);
+        handle_ui(&mut g, &mut sel, UiCommand::Restart, 0.0);
+        assert_eq!(g.difficulty, Difficulty::Balancer);
+        assert_eq!(g.ais.len(), g.state.game.fractions_quantity as usize);
+        let g = GameRes::new(level_state(), SEED).with_ai(None);
+        assert_eq!(g.difficulty, Difficulty::Easy);
+    }
+}
+
+/// Pacing report for docs/roadmap.md (M5 notes), never asserted:
+/// `cargo test -p antiyoy-game --release pacing_report -- --ignored --nocapture`.
+/// Level 1 through the real seam at a 60 fps frame clock; the human is either passive
+/// (END TURN only) or a heuristic AI of the same difficulty sending `UiCommand`s.
+#[cfg(test)]
+mod pacing_report {
+    use super::*;
+
+    #[test]
+    #[ignore]
+    fn pacing_report() {
+        const FRAME: f32 = 1.0 / 60.0;
+        for difficulty in [Difficulty::Normal, Difficulty::Balancer] {
+            for human_plays in [false, true] {
+                let mut g = GameRes::new(level_state(), SEED).with_ai(Some(difficulty));
+                let mut sel = Selection::default();
+                let mut human = make_ai(difficulty, g.human, SEED ^ 0x5EED);
+                let (mut t, mut waits, mut counts) = (0.0f32, Vec::new(), Vec::new());
+                for _round in 0..40 {
+                    if g.state.game.status != GameStatus::Playing {
+                        break;
+                    }
+                    if human_plays {
+                        for _ in 0..500 {
+                            let cmd = human.next_command(&g.state);
+                            if cmd == Command::EndTurn {
+                                break;
+                            }
+                            handle_ui(&mut g, &mut sel, UiCommand::Command(cmd), t);
+                        }
+                    }
+                    handle_ui(&mut g, &mut sel, UiCommand::Command(Command::EndTurn), t);
+                    let start = t;
+                    let mut per = Vec::new();
+                    let mut turn = g.state.game.current_turn;
+                    let mut n = 0;
+                    while g.rivals_moving() {
+                        t += FRAME;
+                        let before = g.state.game.current_turn;
+                        let v = g.version;
+                        step_rival(&mut g, &mut sel, t, false);
+                        // One bump per command, plus one for the I4 reset when the
+                        // human's turn starts.
+                        let human_back = !g.rivals_moving() && g.is_human_turn();
+                        if g.version != v && before == turn {
+                            n += (g.version - v) as u32 - human_back as u32;
+                        }
+                        if g.state.game.current_turn != turn {
+                            per.push((turn, n));
+                            turn = g.state.game.current_turn;
+                            n = 0;
+                        }
+                    }
+                    waits.push(t - start);
+                    counts.push(per);
+                }
+                let max = waits.iter().cloned().fold(0.0f32, f32::max);
+                let mean = waits.iter().sum::<f32>() / waits.len().max(1) as f32;
+                let mut cmds: Vec<u32> = counts.iter().flatten().map(|&(_, n)| n).collect();
+                cmds.sort_unstable();
+                println!(
+                    "{difficulty:?} human {}: {} rounds, status {:?}; rival turn commands median {} max {}; \
+                     wait for the human's turn mean {mean:.2} s, max {max:.2} s",
+                    if human_plays { "plays" } else { "passive" },
+                    waits.len(),
+                    g.state.game.status,
+                    cmds.get(cmds.len() / 2).copied().unwrap_or(0),
+                    cmds.last().copied().unwrap_or(0),
+                );
+                for (i, (w, per)) in waits.iter().zip(&counts).enumerate().take(12) {
+                    println!("  round {i}: {w:.2} s {per:?}");
+                }
+            }
+        }
     }
 }

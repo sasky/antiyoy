@@ -3,7 +3,7 @@
 Living tracker for the Rust/Bevy rebuild. The design behind it is
 `docs/superpowers/specs/2026-10-30-mvp-roadmap-design.md`; each milestone gets a plan
 in `docs/superpowers/plans/` when it starts. Update this file at the end of every
-milestone. Last updated 2026-10-31, after M4b.
+milestone. Last updated 2026-10-31, after M5.
 
 ## Milestones
 
@@ -17,7 +17,7 @@ milestone. Last updated 2026-10-31, after M4b.
 | M3 | Real models, DPR cap, floor grid, size and load numbers | done | `75288e5` |
 | M4 | Playable loop: buy-as-attack rule, Bevy UI HUD, recruit and build, autosave | done | `e9514a4` |
 | M4b | Budget trims: font subsets, bundles without tonemapping LUTs, asset sidecars, `all_in` size line | done | `d0ba5e0` |
-| M5 | Heuristic AI (Java Generic chain: Easy, Normal, Hard, Expert, Balancer) | in progress (dispatched 2026-10-31) | |
+| M5 | Heuristic AI (Java Generic chain: Easy, Normal, Hard, Expert, Balancer) | done | |
 | M6 | Campaign: level converter, menus, progress | not started | |
 | M7 | Polish and performance | not started | |
 | M8 | Ship on sasky.nz (Astro/Netlify) under /antiyoy/ | not started | |
@@ -214,7 +214,7 @@ icon fixes.
 - Sheet vs asset-spec differences raised in H2, H8, H9 and H12 (and the overlay's NEXT at 40 %). **Decided:** stand
   as built.
 - I4: the selected province stays selected after END TURN. **Decided:** clear the selection when the human's turn
-  starts, as Java does (M5 Task 6).
+  starts, as Java does. Built in M5 Task 6.
 - Menu RESTART wipes the autosave with one tap and no confirmation (as the plan's Task 4 specifies); add a
   confirm step? **Decided:** yes, the item becomes `TAP AGAIN TO RESTART` for 3 s (M6 Task 3).
 - A hand-played win on desktop and in phone emulation, and a pass on a real notched phone (V15). **Still open**,
@@ -249,6 +249,33 @@ cells are row wins / column wins / draws. A winner is the survivor, else the lar
 The order is Balancer > Expert > Hard > Normal > Easy. Mirror matches (the diagonal) are not
 even: Easy vs Easy 7/3 and Normal vs Normal 9/1 favour fraction 1, while from Hard up fraction 2 wins
 (4/6, 2/8, 0/10, so seat or turn order matters more as the AI gets stronger); compare across the diagonal, not along it.
+
+### Rival pacing in the game (M5 Task 6)
+
+The game plays level 1's difficulty (easy) unless overridden (`ANTIYOY_AI=<name>`, web `?ai=<name>`); rivals play one
+command per 0.12 s, the rest of a rival turn at once after 60 commands (decisions A9). Measured 2026-10-31 on level 1, rivals
+overridden to Normal and to Balancer:
+
+- Headless, through the real seam at a 60 fps frame clock (`cargo test -p antiyoy-game --release pacing_report --
+  --ignored --nocapture`, up to 40 rounds). At 60 fps a step lands on the 8th frame, so one command takes 0.133 s.
+
+  | Rivals | Human | Commands per rival turn (median / max) | Wait for the human's turn (mean / max) |
+  |---|---|---|---|
+  | Normal | passive (END TURN only; lost in round 22) | 5 / 8 | 1.28 s / 1.73 s |
+  | Normal | Normal AI (still playing at 40) | 5 / 9 | 1.25 s / 2.00 s |
+  | Balancer | passive (lost in round 17) | 9 / 21 | 2.78 s / 4.80 s |
+  | Balancer | Balancer AI (still playing at 40) | 9 / 18 | 1.81 s / 3.73 s |
+
+  No rival turn on level 1 reached the 60-command collapse. Round 0 is 6 + 6 commands, 1.60 s, for both difficulties.
+- In the browser (WebGPU, default bundle, key E, the game's `ai:` log lines): the first four rounds took 1.60, 1.33, 1.47,
+  1.33 s against Normal and 1.60, 1.60, 1.73, 1.73 s against Balancer, the same as the headless figures; an E pressed
+  while the rivals moved was refused (`… ignored: the rivals are moving`).
+- `pwa/tools/play.mjs` (desktop, WebGPU, probe bundle, paced rivals, autosave resume at round 2): against `?ai=normal`
+  the scripted player **won** after 23 END TURNs (final round 22, 169 attacks by move, 44 purchase attacks); against
+  `?ai=balancer` it **lost** in round 36 (fraction 2 took all 223 hexes; the player held 38 hexes in round 32). `errors: []`
+  in both runs.
+- Not judged: how the pacing feels in a hand-played game. That play-through (Normal to a win, Balancer as a real fight) is
+  left for Cam.
 
 ## After the MVP
 
