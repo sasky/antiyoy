@@ -42,7 +42,7 @@ milestone. Last updated 2026-10-31, after M4b.
 | wasm raw / brotli, WebGL2 bundle | 17,013,622 / 3,824,742 B (16.23 / 3.65 MB) | in first-load |
 | first-load bytes | WebGPU 3,744,844 B (3.57 MB), WebGL2 4,208,757 B (4.01 MB) | ≤ 4.46 MB / ≤ 5.02 MB (1.25 ×, confirmed) |
 | time to first frame, phone emulation, Fast 4G | WebGPU 7.35 s, WebGL2 8.26 s² (headless Chrome¹) | ≤ 10 s on either backend (confirmed) |
-| AI turn, level 1, release native | — | < 100 ms |
+| AI turn, level 1, release native | max 2.8 ms, mean 0.82 ms (Balancer, 50 turns) | < 100 ms (confirmed) |
 
 Measured 2026-10-31 on build `20261030215614-c60962b` with `pwa/sizes.sh` and `pwa/check.mjs`
 (`THROTTLE=fast4g`, service workers blocked, so a true first load). "Raw" is the shipped wasm after
@@ -103,7 +103,7 @@ and icons, everything the first frame waits for and is what the 10 s ceiling jud
   `assets/fonts/subset.sh`, `--features luts` for `ANTIYOY_TONEMAP=agx|tony`, `uv` in Setup).
 - `rust-bevy` was pushed through `f915ddd` on 2026-10-31 (after M4b). Push after each milestone (`git push` from
   Cam's prompt; the planning session cannot push).
-- AI turn time (< 100 ms, Budget table) is measured in M5 Task 5.
+- AI turn time (< 100 ms, Budget table): measured in M5 Task 5, see M5 notes.
 
 Settled 2026-10-31 by Cam, all as recommended: the budget (above); floor grid lines in the tile gaps stay
 (V8); the floating beacon, tip and crown stay as drawn (V10); the neutral tile top's +3 red is inside a new
@@ -219,6 +219,35 @@ icon fixes.
   confirm step? **Decided:** yes, the item becomes `TAP AGAIN TO RESTART` for 3 s (M6 Task 3).
 - A hand-played win on desktop and in phone emulation, and a pass on a real notched phone (V15). **Still open**,
   Cam's; the phone pass after the M8 deploy (Open actions, above).
+
+## M5 notes (heuristic AI)
+
+Measured 2026-10-31, release native, dev level (3 fractions), all three seats played by `make_ai` AIs
+(`cargo test -p antiyoy-ai --release --test simulation`, `invariants::check` after every command).
+Planning one Balancer turn over 50 turns (seed 11): max 2.77 ms, mean 0.82 ms.
+
+Simulation, 200 rounds, seeds 1 / 2 / 42 (all three seats the same difficulty):
+
+- Easy: 17-18k commands, no game over (all three alive), 574-604 captures.
+- Normal: ~2k-2.7k commands; seeds 2 and 42 end with fraction 1 eliminated, still Playing at round 200.
+- Hard: game over in 73-102 rounds (a single fraction survives).
+- Expert: game over in 36-49 rounds.
+- Balancer: game over in 40-57 rounds.
+
+Difficulty ladder (`cargo test -p antiyoy-ai --release --test ladder -- --ignored --nocapture`, 46 s; report only,
+never asserted). Row = fraction 1, column = fraction 2, fraction 0 an Easy bystander, 10 seeds, 300 rounds;
+cells are row wins / column wins / draws. A winner is the survivor, else the larger hex count at the cap.
+
+| row \ col | Easy | Normal | Hard | Expert | Balancer |
+|---|---|---|---|---|---|
+| Easy | 7/3/0 | 0/10/0 | 0/10/0 | 0/10/0 | 0/10/0 |
+| Normal | 10/0/0 | 9/1/0 | 0/10/0 | 0/10/0 | 0/10/0 |
+| Hard | 10/0/0 | 10/0/0 | 4/6/0 | 2/8/0 | 0/10/0 |
+| Expert | 10/0/0 | 10/0/0 | 7/3/0 | 2/8/0 | 1/9/0 |
+| Balancer | 10/0/0 | 10/0/0 | 7/3/0 | 3/7/0 | 0/10/0 |
+
+The order is Balancer > Expert > Hard > Normal > Easy. Mirror matches lean to fraction 2 (starting
+position or turn order), so compare across the diagonal, not along it.
 
 ## After the MVP
 

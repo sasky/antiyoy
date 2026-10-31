@@ -214,6 +214,12 @@ impl<B: Brain> HeuristicAi<B> {
         }
     }
 
+    /// Commands still queued for the current turn (the planning cost is paid on the
+    /// first `next_command` of a turn; used by the budget test).
+    pub fn plan_len(&self) -> usize {
+        self.plan.len()
+    }
+
     fn plan_turn(&mut self, state: &State) {
         let rng =
             GameRng::seeded(self.seed ^ ((state.game.round as u64) << 8) ^ self.fraction as u64);
