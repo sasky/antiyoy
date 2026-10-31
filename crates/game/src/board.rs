@@ -320,7 +320,9 @@ pub fn autosave(storage: &dyn Storage, g: &GameRes, sync: &mut SaveSync, restart
         storage.remove(SAVE_KEY);
         sync.saved = g.version;
     } else if g.version != sync.saved {
-        storage.store(SAVE_KEY, &encode(&g.save()));
+        if let Some(json) = encode(&g.save()) {
+            storage.store(SAVE_KEY, &json);
+        }
         sync.saved = g.version;
     }
 }

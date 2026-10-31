@@ -31,14 +31,28 @@ pub struct SaveGame {
     pub state: State,
 }
 
-pub fn encode(save: &SaveGame) -> String {
-    serde_json::to_string(save).expect("a save serialises")
+/// `None` (logged once) if the save cannot be serialised; callers skip the write.
+pub fn encode(save: &SaveGame) -> Option<String> {
+    static WARNED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    match serde_json::to_string(save) {
+        Ok(json) => Some(json),
+        Err(e) => {
+            warn_once(&WARNED, &format!("could not serialise ({e}); not saving"));
+            None
+        }
+    }
 }
 
-/// `None` on a parse error or a save of another `version`.
+/// `None` on a parse error, a save of another `version`, a level that is not bundled,
+/// a `human` that is not a fraction of the state, or a state that breaks core's
+/// invariants (a tampered or schema-drifted save must not panic the game later).
 pub fn decode(json: &str) -> Option<SaveGame> {
     let save: SaveGame = serde_json::from_str(json).ok()?;
-    (save.version == SAVE_VERSION).then_some(save)
+    let valid = save.version == SAVE_VERSION
+        && antiyoy_levels::bundled(save.level).is_some()
+        && save.human < save.state.game.fractions_quantity
+        && antiyoy_core::invariants::check(&save.state).is_ok();
+    valid.then_some(save)
 }
 
 fn warn_once(flag: &std::sync::atomic::AtomicBool, what: &str) {
@@ -172,7 +186,7 @@ mod tests {
     #[test]
     fn encode_decode_round_trips() {
         let save = sample();
-        let back = decode(&encode(&save)).expect("decodes");
+        let back = decode(&encode(&save).unwrap()).expect("decodes");
         assert_eq!(back.state.field, save.state.field);
         assert_eq!(back.state.provinces, save.state.provinces);
         assert_eq!(back.state.game, save.state.game);
@@ -191,9 +205,47 @@ mod tests {
     fn other_version_is_none() {
         let mut save = sample();
         save.version = 0;
-        assert!(decode(&encode(&save)).is_none());
+        assert!(decode(&encode(&save).unwrap()).is_none());
         save.version = SAVE_VERSION + 1;
-        assert!(decode(&encode(&save)).is_none());
+        assert!(decode(&encode(&save).unwrap()).is_none());
+    }
+
+    #[test]
+    fn human_out_of_range_is_none() {
+        let mut save = sample();
+        save.human = 200;
+        assert!(decode(&encode(&save).unwrap()).is_none());
+        save.human = save.state.game.fractions_quantity;
+        assert!(decode(&encode(&save).unwrap()).is_none());
+    }
+
+    #[test]
+    fn unknown_level_is_none() {
+        let mut save = sample();
+        save.level = 999;
+        assert!(decode(&encode(&save).unwrap()).is_none());
+    }
+
+    #[test]
+    fn invariant_breaking_state_is_none() {
+        let mut save = sample();
+        // A province claiming a hex that is not its own in the field.
+        let p = save
+            .state
+            .provinces
+            .iter()
+            .position(|p| p.fraction != 7)
+            .unwrap();
+        let other = save
+            .state
+            .provinces
+            .iter()
+            .find(|q| q.fraction != save.state.provinces[p].fraction && q.fraction != 7)
+            .unwrap()
+            .hexes[0];
+        save.state.provinces[p].hexes.push(other);
+        assert!(antiyoy_core::invariants::check(&save.state).is_err());
+        assert!(decode(&encode(&save).unwrap()).is_none());
     }
 
     #[test]
