@@ -775,8 +775,9 @@ pub fn sync_status(
     for (e, has, mut shadow) in &mut end {
         set_disabled(&mut commands, e, has, end_disabled);
         let glow = if end_disabled { 0.0 } else { 0.5 };
-        if let Some(s) = shadow.0.first_mut()
-            && s.color.alpha() != glow
+        // Read first: `first_mut` would mark the shadow changed every frame.
+        if shadow.0.first().is_some_and(|s| s.color.alpha() != glow)
+            && let Some(s) = shadow.0.first_mut()
         {
             s.color = ACCENT.with_alpha(glow);
         }

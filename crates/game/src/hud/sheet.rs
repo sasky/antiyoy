@@ -356,7 +356,8 @@ fn spawn_tab(c: &mut ChildSpawnerCommands, ctx: &Ctx, tab: SheetTab) {
                 align_items: AlignItems::Center,
                 justify_content: JustifyContent::Center,
                 border: UiRect::all(px(1)),
-                border_radius: BorderRadius::all(px(12)),
+                // Sheet 10 draws 12; the nearest token is the picker's 14 (raised, H9).
+                border_radius: BorderRadius::all(px(theme::R_PICKER)),
                 ..default()
             },
             look,

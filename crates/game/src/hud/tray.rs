@@ -169,7 +169,8 @@ pub fn tray_metrics(layout: Layout) -> TrayMetrics {
             icon: 32.0,
             labelled: true,
             label_font: 11.0,
-            cost_font: 15.0,
+            // Saira 600 labels are 12–13 (sheet 08 draws 15; raised, H8).
+            cost_font: 13.0,
             inner_gap: 12.0,
         },
         Layout::PhonePortrait => TrayMetrics {
@@ -205,7 +206,8 @@ pub fn tray_metrics(layout: Layout) -> TrayMetrics {
             icon: 22.0,
             labelled: false,
             label_font: 0.0,
-            cost_font: 11.0,
+            // Sheet 11 draws 11; the 12–13 label scale wins (raised, H8).
+            cost_font: 12.0,
             inner_gap: 2.0,
         },
     }
@@ -750,6 +752,10 @@ mod tests {
         );
         let l = tray_metrics(Layout::PhoneLandscape);
         assert_eq!((l.left, l.bottom, l.bar), (56.0, 20.0, Some(60.0)));
+        // Saira 600 labels sit on the asset-spec 12–13 scale.
+        for m in [d, p, l] {
+            assert!((12.0..=13.0).contains(&m.cost_font), "{}", m.cost_font);
+        }
         for m in [p, l] {
             assert!(!m.labelled);
             assert!(m.button_h >= theme::TOUCH_MIN);

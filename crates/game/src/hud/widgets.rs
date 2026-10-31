@@ -208,19 +208,22 @@ pub fn fade_children(
     }
 }
 
-/// Replaces a button's look and border when they differ (state changes).
-pub fn set_look(look: &mut ButtonLook, border: &mut BorderColor, want: ButtonLook, edge: Color) {
-    if *look != want {
-        *look = want;
-    }
-    let edge = BorderColor::all(edge);
-    if *border != edge {
-        *border = edge;
-    }
+/// Replaces a button's look and border when they differ (state changes). Takes the
+/// `Mut`s themselves: a `&mut T` taken from a `Mut<T>` would mark it changed before the
+/// comparison, re-running UI layout every frame.
+pub fn set_look(
+    look: &mut Mut<ButtonLook>,
+    border: &mut Mut<BorderColor>,
+    want: ButtonLook,
+    edge: Color,
+) {
+    look.set_if_neq(want);
+    border.set_if_neq(BorderColor::all(edge));
 }
 
-/// Shows or hides a node (`Display::None` also removes it from picking).
-pub fn set_shown(node: &mut Node, shown: bool) {
+/// Shows or hides a node (`Display::None` also removes it from picking). Reads through
+/// `Deref` and writes only on a change, so an unchanged node is not marked changed.
+pub fn set_shown(node: &mut Mut<Node>, shown: bool) {
     let display = if shown { Display::Flex } else { Display::None };
     if node.display != display {
         node.display = display;

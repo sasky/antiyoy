@@ -394,7 +394,9 @@ fully disabled tray says why (review focus).
 Desktop: sheet 08 puts the cost beside the label; the brief puts it under the label, which is built (raised
 with Cam). Below a 1140 px wide window (measured: the labelled tray ends at 788 px, the undo + END TURN row
 takes 307 px) the labels hide and the buttons show icon + cost, so the tray never runs under END TURN (the
-check's rotated 900×1440 desktop). The picker sits 8 px above UNIT (sheet 07: 72×64, radius 14, cost under
+check's rotated 900×1440 desktop). Cost labels sit on the asset-spec Saira 600 12–13 scale: desktop 13
+(sheet 08 draws 15), landscape 12 (sheet 11 draws 11), portrait 12 as drawn; both differences **raised with
+Cam**. The picker sits 8 px above UNIT (sheet 07: 72×64, radius 14, cost under
 the icon). Phone bars follow sheets 09 and 11 (icon + cost, bare buttons until selected), with the asset-spec
 phone tray radius 22 (sheet 11 draws 18, raised with Cam) and `PHONE_FILL` (sheets draw 0.78, raised).
 Phone TOWER / FORTRESS / FARM / TREE enter placement directly (and close an open sheet); phone UNIT opens
@@ -411,13 +413,15 @@ snapshot); short of money "need N more", affordable with no room "no free hex". 
 the picked strength (sheet 10 highlights the peasant); the selected BUILD card is the active placement. The
 hint beside CANCEL is static per tab ("Pick a unit, then tap a lit hex"); sheet 10's "Tap a lit hex to place
 a peasant" describes a placement already running, but here a card closes the sheet and starts it.
-Differences, **raised with Cam**: fill `PHONE_FILL` (0.86, the brief) instead of sheet 10's 0.94; CANCEL
-radius 16 (button token) instead of 14; selected tint 12 % on the phone sheets and tray, 10 % on desktop (the
+Differences, **raised with Cam**: fill from the `PHONE_FILL` token (0.86 CSS) instead of sheet 10's 0.94,
+but compensated (below), so on screen it is effectively opaque; CANCEL radius 16 (button token) instead of
+14; tab radius 14 (the nearest token, picker) instead of sheet 10's 12; selected tint 12 % on the phone sheets and tray, 10 % on desktop (the
 brief), both inside the token's 9–12 %.
 Not matched: **no backdrop blur** in Bevy UI. Without it, and with linear-space blending, the 0.86 fill let
 END TURN and lit tiles show through at about four times the CSS strength (seen in the first phone
-screenshot). The sheet's fill alpha is therefore matched to CSS over white (`theme::sheet_fill()`, ≈ 0.975
-linear, `css_over`), and while the sheet is open the hint chip, the undo + END TURN row and the tray hide
+screenshot). So the sheet is **not** drawn at the raw 0.86: its alpha is compensated against a white
+backdrop (`theme::sheet_fill()`, `css_over`), about **0.975 linear alpha, effectively opaque** (bright
+content under it shows at ~2.5 %). Also, while the sheet is open the hint chip, the undo + END TURN row and the tray hide
 (sheet 10 does not draw them either), so nothing bright sits under it. Accent tints use `css_tint`, the H4
 correction per colour (averaged over channels): 10 % CSS accent is ≈ 1.6 % linear.
 

@@ -120,6 +120,100 @@ fn update_layout(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::board::{HudSnapshot, ProvinceInfo};
+    use crate::intent::TrayItem;
+    use bevy::ecs::system::RunSystemOnce;
+    use widgets::{ButtonLook, Tint};
+
+    /// Entities, systems and the change counter for the "sync writes only on change" test.
+    fn hud_world() -> World {
+        let mut world = World::new();
+        let hud = HudSnapshot {
+            human_turn: true,
+            province: Some(ProvinceInfo {
+                money: 20,
+                profit: 3,
+            }),
+            placing: Some(TrayItem::Unit),
+            sheet: Some(369.0),
+            ..default()
+        };
+        world.insert_resource(hud);
+        world.insert_resource(CurrentLayout(Layout::Desktop));
+        world.insert_resource(sheet::SheetTab::Recruit);
+        world.spawn((Window::default(), PrimaryWindow));
+        let look = ButtonLook::glass(Layout::Desktop);
+        let surface = tray::Surface {
+            fill: Color::BLACK,
+            edge: Color::WHITE,
+            tint: 0.1,
+        };
+        let button = (Node::default(), look, BorderColor::default(), surface);
+        // Tray, picker, label, bar.
+        world
+            .spawn((tray::TrayButton(TrayItem::Unit), button.clone()))
+            .with_child((Tint(Color::WHITE), TextColor::default(), Text::new("10")));
+        world.spawn((tray::StrengthButton(2), button.clone()));
+        world.spawn((tray::StrengthPicker, Node::default()));
+        world.spawn((tray::TrayLabel, Node::default()));
+        world.spawn((tray::TrayBar, Node::default()));
+        // Sheet, grid, card, tab (with its label).
+        world.spawn((sheet::BottomSheet, Node::default()));
+        world.spawn((sheet::SheetGrid(sheet::SheetTab::Build), Node::default()));
+        world.spawn((sheet::SheetCard::Unit(1), button.clone()));
+        world
+            .spawn((
+                sheet::SheetTabButton(sheet::SheetTab::Recruit),
+                button.clone(),
+            ))
+            .with_child((Tint(Color::WHITE), TextColor::default()));
+        // Status: funds chip, bottom row, END TURN with its glow.
+        world.spawn((status::FundsChip, Node::default()));
+        world.spawn((status::BottomRow, Node::default()));
+        world.spawn((
+            status::EndTurnButton,
+            Node::default(),
+            BoxShadow::new(Color::WHITE, px(0), px(0), px(0), px(30)),
+        ));
+        world
+    }
+
+    fn sync(world: &mut World) {
+        world.run_system_once(status::sync_status).unwrap();
+        world.run_system_once(tray::sync_tray).unwrap();
+        world.run_system_once(sheet::sync_sheet).unwrap();
+    }
+
+    #[test]
+    fn hud_sync_leaves_unchanged_widgets_unchanged() {
+        let mut world = hud_world();
+        let counter = world.register_system(
+            |n: Query<(), Changed<Node>>,
+             l: Query<(), Changed<ButtonLook>>,
+             b: Query<(), Changed<BorderColor>>,
+             s: Query<(), Changed<BoxShadow>>| {
+                (
+                    n.iter().count(),
+                    l.iter().count(),
+                    b.iter().count(),
+                    s.iter().count(),
+                )
+            },
+        );
+        // First sync: states settle (and the counter's first run sees every spawn).
+        sync(&mut world);
+        let first = world.run_system(counter).unwrap();
+        assert!(first.0 > 0 && first.1 > 0);
+        // Same snapshot again: nothing may be marked changed, or bevy_ui re-lays out
+        // every frame.
+        sync(&mut world);
+        assert_eq!(world.run_system(counter).unwrap(), (0, 0, 0, 0));
+        // A real change marks only what changed.
+        world.resource_mut::<HudSnapshot>().sheet = None;
+        sync(&mut world);
+        let after = world.run_system(counter).unwrap();
+        assert!(after.0 > 0, "the sheet, grid, bar and row toggle");
+    }
 
     #[test]
     fn layout_for_cases() {
