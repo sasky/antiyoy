@@ -12,9 +12,9 @@ use bevy::window::PrimaryWindow;
 
 use super::status::{self, HintAt, funds_text};
 use super::theme::{self, ACCENT, TEXT, TEXT_ICON, TEXT_MUTED, TEXT_NUMBER};
-use super::tray::tray_metrics;
+use super::tray;
 use super::widgets::{Ctx, Face, container, icon, label, set_shown};
-use super::{CurrentLayout, HudRoot, Layout};
+use super::{CurrentLayout, HudRoot, Layout, SafeArea};
 use crate::board::HudSnapshot;
 use crate::intent::HexInfo;
 use crate::palette::{NEUTRAL, fraction_color, fraction_hex};
@@ -116,7 +116,7 @@ pub fn near_pointer(pointer: Vec2, window: Vec2, touch: bool) -> Anchor {
 /// Docked (phones): above an open sheet (centred); else portrait centred above the hint
 /// chip (which sits above the undo + END TURN row and the tray), landscape above the
 /// tray at its left edge (the landscape hint is at the top).
-pub fn docked(layout: Layout, sheet: Option<f32>) -> Anchor {
+pub fn docked(layout: Layout, sheet: Option<f32>, safe: SafeArea) -> Anchor {
     let centred = |bottom: f32| Anchor {
         left: Some(0.0),
         right: Some(0.0),
@@ -127,8 +127,8 @@ pub fn docked(layout: Layout, sheet: Option<f32>) -> Anchor {
     if let Some(h) = sheet {
         return centred(h + DOCK_GAP);
     }
-    let s = status::metrics(layout);
-    let t = tray_metrics(layout);
+    let s = status::metrics_in(layout, safe);
+    let t = tray::tray_metrics_in(layout, safe);
     match (layout, s.hint_at) {
         (Layout::PhonePortrait, HintAt::Bottom(y)) => centred(y + s.hint_h + DOCK_GAP),
         _ => Anchor {
@@ -279,6 +279,7 @@ pub fn build_info(
         fonts: &fonts,
         assets: &assets,
         dpr: hud.dpr,
+        safe: hud.safe_area,
     };
     spawn_info(&mut commands, &ctx, *root);
 }
@@ -305,7 +306,7 @@ pub fn sync_info(
             .map(|p| (p, false))
             .or_else(|| touches.iter().next().map(|t| (t.position(), true)))
             .map(|(p, touch)| near_pointer(p, Vec2::new(window.width(), window.height()), touch)),
-        phone => Some(docked(phone, hud.sheet)),
+        phone => Some(docked(phone, hud.sheet, hud.safe_area)),
     };
     for mut node in &mut anchors {
         set_shown(&mut node, text.is_some());
@@ -463,7 +464,8 @@ mod tests {
     fn phones_dock_the_panel_above_the_tray() {
         // Portrait: centred, 12 px above the hint chip (which is above the undo row
         // and the 72 px tray).
-        let p = docked(Layout::PhonePortrait, None);
+        let none = [0.0; 4];
+        let p = docked(Layout::PhonePortrait, None, none);
         let s = status::metrics(Layout::PhonePortrait);
         let HintAt::Bottom(hint) = s.hint_at else {
             panic!("portrait hint at the bottom")
@@ -472,13 +474,16 @@ mod tests {
         assert_eq!(p.bottom, Some(hint + s.hint_h + DOCK_GAP));
         assert!(p.bottom.unwrap() > 16.0 + 72.0 + 12.0 + 56.0);
         // Landscape: at the tray's left edge, 12 px above its 60 px bar.
-        let l = docked(Layout::PhoneLandscape, None);
+        let l = docked(Layout::PhoneLandscape, None, none);
         assert_eq!(
             (l.left, l.bottom, l.centred),
             (Some(56.0), Some(92.0), false)
         );
         // An open sheet: centred above it.
-        let s = docked(Layout::PhonePortrait, Some(369.0));
+        let s = docked(Layout::PhonePortrait, Some(369.0), none);
         assert_eq!((s.bottom, s.centred), (Some(381.0), true));
+        // A home indicator lifts the docked panel with the row and tray under it.
+        let i = docked(Layout::PhonePortrait, None, [47.0, 0.0, 34.0, 0.0]);
+        assert_eq!(i.bottom, Some(p.bottom.unwrap() + 34.0));
     }
 }

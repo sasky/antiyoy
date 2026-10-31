@@ -2,7 +2,8 @@
 //! the headless button base with its hover / pressed / disabled look.
 
 use bevy::picking::Pickable;
-use bevy::picking::hover::Hovered;
+use bevy::picking::hover::{HoverMap, Hovered};
+use bevy::picking::pointer::{PointerAction, PointerButton, PointerId, PointerInput};
 use bevy::prelude::*;
 use bevy::text::{LetterSpacing, LineHeight};
 use bevy::ui::{InteractionDisabled, Pressed};
@@ -13,12 +14,13 @@ use super::theme::{self, Fonts};
 use crate::board::UiCommand;
 
 /// What every builder needs: the layout it builds for, the fonts, the asset server
-/// (icons) and the pixel ratio (icon density).
+/// (icons), the pixel ratio (icon density) and the safe-area insets (margins).
 pub struct Ctx<'a> {
     pub layout: Layout,
     pub fonts: &'a Fonts,
     pub assets: &'a AssetServer,
     pub dpr: f32,
+    pub safe: super::SafeArea,
 }
 
 /// The three faces the HUD uses (asset-spec §HUD "Type").
@@ -164,6 +166,48 @@ pub fn style_buttons(
     }
 }
 
+/// Finishes a tap whose press and release reach Bevy in the same frame
+/// (docs/decisions.md V16). bevy_picking 0.20.1 sends a press to the entities the pointer
+/// hovers now, but the release and the click (which `bevy_ui_widgets::Button` activates
+/// on) to the entities it hovered on the *previous* frame. A touch that starts and ends
+/// within one update has no previous frame, so the button got `Pressed` and never
+/// `Activate` (and kept looking pressed). Seen on the web: Playwright's
+/// `touchscreen.tap` sends touchstart and touchend together and missed every time; a
+/// real tap does the same whenever one update outlasts the finger (a slow frame or an
+/// AI turn). For a pointer pressed and released this frame, every enabled button it
+/// hovers that is still `Pressed` (the normal click path did not run) is released and
+/// activated, as a click would be. Runs after picking (`PreUpdate`).
+#[allow(clippy::type_complexity)]
+pub fn finish_fast_taps(
+    mut inputs: MessageReader<PointerInput>,
+    hover: Res<HoverMap>,
+    buttons: Query<(), (With<Button>, With<Pressed>, Without<InteractionDisabled>)>,
+    mut commands: Commands,
+) {
+    let mut pressed_now: Vec<PointerId> = Vec::new();
+    for input in inputs.read() {
+        match input.action {
+            PointerAction::Press(PointerButton::Primary) => pressed_now.push(input.pointer_id),
+            PointerAction::Release(PointerButton::Primary)
+                if pressed_now.contains(&input.pointer_id) =>
+            {
+                let hovered = hover
+                    .get(&input.pointer_id)
+                    .into_iter()
+                    .flat_map(|h| h.keys());
+                for &entity in hovered {
+                    if buttons.contains(entity) {
+                        debug!("ui: finishing a same-frame tap on {entity}");
+                        commands.entity(entity).remove::<Pressed>();
+                        commands.trigger(Activate { entity });
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
 /// Inserts or removes `InteractionDisabled` so it matches `disabled`.
 pub fn set_disabled(commands: &mut Commands, entity: Entity, has: bool, disabled: bool) {
     match (has, disabled) {
@@ -233,6 +277,7 @@ pub fn set_shown(node: &mut Mut<Node>, shown: bool) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use bevy::ecs::system::SystemId;
 
     #[test]
     fn button_look_precedence() {
@@ -246,5 +291,95 @@ mod tests {
         assert_eq!(look.pick(false, false, true), look.hover);
         assert_eq!(look.pick(false, true, true), look.pressed);
         assert_eq!(look.pick(true, true, true), look.disabled);
+    }
+
+    #[derive(Resource, Default)]
+    struct Activated(u32);
+
+    #[derive(Resource)]
+    struct TapLocation(bevy::picking::pointer::Location);
+
+    /// A world with one button hovered by touch 1, an `Activate` counter and the
+    /// picking messages the system reads.
+    fn tap_world(pressed: bool, disabled: bool) -> (World, Entity, SystemId) {
+        use bevy::camera::RenderTarget;
+        use bevy::picking::backend::HitData;
+        use bevy::picking::pointer::Location;
+        use bevy::window::WindowRef;
+        let mut world = World::new();
+        world.init_resource::<Messages<PointerInput>>();
+        world.init_resource::<HoverMap>();
+        world.init_resource::<Activated>();
+        world.add_observer(|_: On<Activate>, mut n: ResMut<Activated>| n.0 += 1);
+        let button = world.spawn(Button).id();
+        if pressed {
+            world.entity_mut(button).insert(Pressed);
+        }
+        if disabled {
+            world.entity_mut(button).insert(InteractionDisabled);
+        }
+        let camera = world.spawn_empty().id();
+        world
+            .resource_mut::<HoverMap>()
+            .entry(PointerId::Touch(1))
+            .or_default()
+            .insert(button, HitData::new(camera, 0.0, None, None));
+        let window = world.spawn_empty().id();
+        let location = Location {
+            target: RenderTarget::Window(WindowRef::Entity(window))
+                .normalize(None)
+                .unwrap(),
+            position: Vec2::new(10.0, 10.0),
+        };
+        world.insert_resource(TapLocation(location));
+        let id = world.register_system(finish_fast_taps);
+        (world, button, id)
+    }
+
+    fn send(world: &mut World, action: PointerAction) {
+        let location = world.resource::<TapLocation>().0.clone();
+        world
+            .resource_mut::<Messages<PointerInput>>()
+            .write(PointerInput::new(PointerId::Touch(1), location, action));
+    }
+
+    fn activated(world: &World) -> u32 {
+        world.resource::<Activated>().0
+    }
+
+    #[test]
+    fn a_same_frame_tap_activates_the_pressed_button() {
+        let (mut world, button, system) = tap_world(true, false);
+        send(&mut world, PointerAction::Press(PointerButton::Primary));
+        send(&mut world, PointerAction::Release(PointerButton::Primary));
+        world.run_system(system).unwrap();
+        assert!(!world.entity(button).contains::<Pressed>());
+        assert_eq!(activated(&world), 1);
+    }
+
+    #[test]
+    fn other_taps_are_left_to_the_click() {
+        // A press alone (the finger is still down).
+        let (mut world, button, system) = tap_world(true, false);
+        send(&mut world, PointerAction::Press(PointerButton::Primary));
+        world.run_system(system).unwrap();
+        assert!(world.entity(button).contains::<Pressed>());
+        assert_eq!(activated(&world), 0);
+        // The release a frame later: bevy_picking's click does it.
+        send(&mut world, PointerAction::Release(PointerButton::Primary));
+        world.run_system(system).unwrap();
+        assert_eq!(activated(&world), 0);
+        // Same frame, but the click already ran (no `Pressed` left): no second activation.
+        let (mut world, _, system) = tap_world(false, false);
+        send(&mut world, PointerAction::Press(PointerButton::Primary));
+        send(&mut world, PointerAction::Release(PointerButton::Primary));
+        world.run_system(system).unwrap();
+        assert_eq!(activated(&world), 0);
+        // A disabled button never activates.
+        let (mut world, _, system) = tap_world(true, true);
+        send(&mut world, PointerAction::Press(PointerButton::Primary));
+        send(&mut world, PointerAction::Release(PointerButton::Primary));
+        world.run_system(system).unwrap();
+        assert_eq!(activated(&world), 0);
     }
 }

@@ -9,8 +9,11 @@
 // Optional env: BACKENDS="webgpu webgl2", WAIT_MS, URL, THROTTLE=fast4g (CDP Fast 4G
 // before navigation), VIEWPORTS="desktop phone phone-dpr3" (filter), DPR=3 (Chrome
 // --force-device-scale-factor=3; runs only the phone-dpr3 viewport, whose emulated factor is 3).
-// Also records firstFrameMs, transferBytes, models, target, targetAfterRotate; `errors`
-// includes unknown materials, models != 25 glb loaded, target != viewport, console errors.
+// Also records firstFrameMs, transferBytes, models, target, targetAfterRotate, layout,
+// layoutAfterRotate (the last `hud: layout …` line before and after the rotate step);
+// `errors` includes unknown materials, models != 25 glb loaded, target != viewport, a HUD
+// layout other than expected (desktop at 1440×900 and rotated, phone-portrait at 390×844,
+// phone-landscape after rotating it), console errors.
 //
 // Uses the installed Google Chrome (channel "chrome"), which has WebGPU on macOS.
 import { createRequire } from "node:module";
@@ -28,15 +31,16 @@ mkdirSync(out, { recursive: true });
 // but not the ResizeObserver's devicePixelContentBoxSize that winit sizes the canvas from
 // (that follows Chrome's real or forced factor), so an emulated factor that differs from
 // Chrome's gives Bevy an inconsistent window and a wrong scale.
+// `layouts`: the HUD layout expected before and after the rotate step (hud/mod.rs layout_for).
 const viewports = [
-  { name: "desktop", viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 },
-  { name: "phone", viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, isMobile: true, hasTouch: true },
+  { name: "desktop", viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1, layouts: ["desktop", "desktop"] },
+  { name: "phone", viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, isMobile: true, hasTouch: true, layouts: ["phone-portrait", "phone-landscape"] },
 ];
 if (process.env.DPR === "3") {
   // Chrome's forced factor (launch arg below) applies to every context, so only viewports
   // that emulate the same factor give a consistent window; the others are dropped. (Left
   // unset, Playwright emulates 1 and winit sees devicePixelRatio 1, scale 1.)
-  viewports.push({ name: "phone-dpr3", viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true });
+  viewports.push({ name: "phone-dpr3", viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true, layouts: ["phone-portrait", "phone-landscape"] });
   for (let i = viewports.length - 1; i >= 0; i--) if (viewports[i].deviceScaleFactor !== 3) viewports.splice(i, 1);
 }
 if (process.env.VIEWPORTS) {
@@ -88,7 +92,9 @@ for (const backend of (process.env.BACKENDS || "webgpu webgl2").split(" ")) {
     const startMs = Date.now() - t0;
     await page.waitForTimeout(wait);
     const lastTarget = () => logs.filter((l) => /target: \d+x\d+ px, scale/.test(l)).pop();
+    const lastLayout = () => logs.filter((l) => /hud: layout \S+ \d+x\d+/.test(l)).pop();
     const target = lastTarget();
+    const layoutLine = lastLayout();
     const file = path.join(out, `${backend}-${vp.name}.png`);
     await page.screenshot({ path: file });
     const info = await page.evaluate(async () => ({
@@ -104,6 +110,7 @@ for (const backend of (process.env.BACKENDS || "webgpu webgl2").split(" ")) {
     await page.setViewportSize({ width: vp.viewport.height, height: vp.viewport.width });
     await page.waitForTimeout(1000);
     const targetAfterRotate = lastTarget();
+    const layoutAfterRotateLine = lastLayout();
     await page.screenshot({ path: path.join(out, `${backend}-${vp.name}-rotated.png`) });
     const errors = logs.filter((l) => /^(error|pageerror)/.test(l) || /panicked|ERROR/.test(l));
     errors.push(...logs.filter((l) => /unknown material/.test(l)));
@@ -128,12 +135,23 @@ for (const backend of (process.env.BACKENDS || "webgpu webgl2").split(" ")) {
       }
     }
     checkTarget("after rotate", targetAfterRotate, vp.viewport.height, vp.viewport.width);
+    // The HUD layout: the last `hud: layout <name> <w>x<h>` line must name the expected
+    // layout (a missed rebuild leaves the old one last). The game logs only when the
+    // layout or the safe area changes, so the size in the line can be an earlier one
+    // (WebGL2 starts at 1280×720; the rotated desktop stays desktop) and is not compared.
+    const checkLayout = (label, line, want) => {
+      const m = line && line.match(/hud: layout (\S+) \d+x\d+/);
+      if (!m) errors.push(`no \`hud: layout\` line ${label}`);
+      else if (m[1] !== want) errors.push(`hud layout ${label}: ${m[1]}, expected ${want}`);
+    };
+    checkLayout("before rotate", layoutLine, vp.layouts[0]);
+    checkLayout("after rotate", layoutAfterRotateLine, vp.layouts[1]);
     const fps = logs.filter((l) => l.includes("frames:")).map((l) => l.replace(/.*frames: /, "").replace(/ color:.*/, ""));
     const adapter = logs.find((l) => l.includes("AdapterInfo"));
     const windowLog = logs.filter((l) => l.includes("window: physical")).map((l) => l.replace(/.*window: /, "").replace(/ color:.*/, ""));
     // Bevy logs with %c CSS arguments; keep the message only.
     const bare = (l, from, to = "") => l && l.replace(from, to).replace(/ color:.*/, "");
-    results.push({ backend, vp: vp.name, started, startMs, file, ...info, fps, window: windowLog, firstFrameMs: firstFrameAt === null ? null : firstFrameAt - t0, transferBytes, models: bare(modelsLine, /^.*?models: /, "models: "), target: bare(target, /^.*?target: /), targetAfterRotate: bare(targetAfterRotate, /^.*?target: /), errors: errors.slice(0, 8), adapter: adapter && adapter.slice(0, 160) });
+    results.push({ backend, vp: vp.name, started, startMs, file, ...info, fps, window: windowLog, firstFrameMs: firstFrameAt === null ? null : firstFrameAt - t0, transferBytes, models: bare(modelsLine, /^.*?models: /, "models: "), target: bare(target, /^.*?target: /), targetAfterRotate: bare(targetAfterRotate, /^.*?target: /), layout: bare(layoutLine, /^.*?hud: layout /), layoutAfterRotate: bare(layoutAfterRotateLine, /^.*?hud: layout /), errors: errors.slice(0, 8), adapter: adapter && adapter.slice(0, 160) });
     await ctx.close();
   }
 }

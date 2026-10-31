@@ -8,6 +8,9 @@
 //! `UiCommand`s; `ANTIYOY_REDUCED_MOTION=1`,
 //! `ANTIYOY_PHONE=1` mimic those devices; `ANTIYOY_DPR=<f32>` emulates a device pixel
 //! ratio (window scale-factor override; the board renders at `min(dpr, 2)`);
+//! `ANTIYOY_SAFE_AREA=t,r,b,l` emulates safe-area insets (css px); `ANTIYOY_PROBE=1`
+//! logs `probe:` lines for scripted play-throughs (`camera::probe`; web: `?probe` on a
+//! bundle built with `ANTIYOY_PROBE=1 pwa/build.sh`);
 //! `ANTIYOY_PLACEHOLDERS=1` skips the .glb models
 //! (web: `?placeholders`); `ANTIYOY_ZOOM=<f32>` sets the starting zoom (clamped to
 //! 0.7..1.6); `ANTIYOY_LOOK=i1,i2` centres the camera on that hex; `ANTIYOY_SHOWCASE=1`
@@ -150,6 +153,7 @@ fn main() {
         .add_systems(
             Update,
             (
+                platform::refresh_safe_area,
                 present::resize_target,
                 models::load_gltf_models,
                 pointer_over_ui,
@@ -172,6 +176,18 @@ fn main() {
     // The HUD runs once the snapshot (`sync_hud`) and the pulse phase (`animate_units`)
     // are this frame's.
     app.configure_sets(Update, hud::HudSystems.after(animate_units));
+    if probe_enabled() {
+        // Once transforms and projections are final for the frame.
+        app.add_systems(
+            PostUpdate,
+            (
+                probe
+                    .after(bevy::transform::TransformSystems::Propagate)
+                    .after(bevy::camera::CameraUpdateSystems),
+                hud::probe_ui.after(bevy::ui::UiSystems::Layout),
+            ),
+        );
+    }
     dev::add(&mut app);
     app.run();
 }

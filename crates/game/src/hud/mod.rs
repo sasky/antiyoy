@@ -17,6 +17,8 @@ use bevy::picking::Pickable;
 use bevy::prelude::*;
 use bevy::window::PrimaryWindow;
 
+use crate::board::HudSnapshot;
+
 /// Which HUD arrangement fits the window (docs/asset-spec.md §Layouts & input).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Layout {
@@ -49,9 +51,23 @@ pub fn layout_for(width: f32, height: f32) -> Layout {
     }
 }
 
-/// The layout currently in use.
+/// The layout currently in use. Marked changed (so every widget group despawns and
+/// rebuilds) when the layout or the safe area changes; `Selection`, the open sheet and
+/// `menu_open` live game-side and come back through the snapshot.
 #[derive(Resource, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct CurrentLayout(pub Layout);
+
+/// Safe-area insets in css px: top, right, bottom, left (`HudSnapshot.safe_area`).
+pub type SafeArea = [f32; 4];
+
+/// How far an edge's widgets move in so they clear a safe-area inset. asset-spec: the
+/// phone margin is 16 + inset. A sheet margin wider than 16 already has room for part
+/// of an inset (sheet 11's 56 px sides "clear the notch"), so only the rest moves:
+/// the edge ends at `max(margin, 16 + inset)`; a margin under 16 (landscape top 14)
+/// moves by the whole inset; no inset, no move (docs/decisions.md V15).
+pub fn safe_shift(margin: f32, inset: f32) -> f32 {
+    (inset - (margin - theme::MARGIN_PHONE).max(0.0)).max(0.0)
+}
 
 /// Every HUD system. The app orders the set after the snapshot is final for the frame
 /// (`main.rs`), so the HUD names no game system.
@@ -69,6 +85,11 @@ impl Plugin for HudPlugin {
         app.insert_resource(CurrentLayout(Layout::Desktop))
             .init_resource::<sheet::SheetTab>()
             .add_systems(Startup, setup_hud)
+            // After picking has sent this frame's press, release and click events.
+            .add_systems(
+                PreUpdate,
+                widgets::finish_fast_taps.after(bevy::picking::PickingSystems::Last),
+            )
             .add_systems(
                 Update,
                 (
@@ -107,20 +128,121 @@ fn setup_hud(mut commands: Commands, assets: Res<AssetServer>) {
     ));
 }
 
-/// Sets `CurrentLayout` from the window on startup and whenever the window changes.
+/// Sets `CurrentLayout` from the window and the snapshot's safe area on startup and
+/// whenever either changes; a new layout or a new safe area marks it changed, which
+/// rebuilds the HUD. Logs `hud: layout <name> <w>x<h>` (plus the insets when there
+/// are any) for every rebuild; `pwa/check.mjs` asserts on it.
 fn update_layout(
-    window: Single<&Window, (With<PrimaryWindow>, Changed<Window>)>,
+    window: Single<Ref<Window>, With<PrimaryWindow>>,
+    hud: Res<HudSnapshot>,
     mut current: ResMut<CurrentLayout>,
-    mut logged: Local<bool>,
+    mut seen: Local<Option<(Layout, [u32; 4])>>,
 ) {
+    if seen.is_some() && !window.is_changed() && !hud.is_changed() {
+        return;
+    }
     let (w, h) = (window.resolution.width(), window.resolution.height());
     let layout = layout_for(w, h);
-    if !*logged || current.0 != layout {
-        *logged = true;
-        info!("hud: layout {} {}x{}", layout.name(), w as u32, h as u32);
+    // Compared in whole bits so a NaN-free f32 array can key the change.
+    let now = (layout, hud.safe_area.map(f32::to_bits));
+    if *seen == Some(now) {
+        return;
     }
-    if current.0 != layout {
-        current.0 = layout;
+    *seen = Some(now);
+    let [t, r, b, l] = hud.safe_area;
+    let insets = if hud.safe_area == [0.0; 4] {
+        String::new()
+    } else {
+        format!(" safe-area {t}/{r}/{b}/{l}")
+    };
+    info!(
+        "hud: layout {} {}x{}{insets}",
+        layout.name(),
+        w as u32,
+        h as u32
+    );
+    // Assigning marks the resource changed even when only the insets moved.
+    current.0 = layout;
+}
+
+/// Dev probe (M4 Task 8, registered by `main.rs` only with the game's probe on): logs
+/// `probe: ui {name: [x, y, w, h], …}` (logical px, top-left) for every shown HUD button
+/// whenever one moves, appears or hides, so a scripted play-through taps the HUD where
+/// a player would. Names: `END TURN`, `UNDO`, `MENU`, the tray item (`UNIT`, `TOWER`,
+/// …), `S1`–`S4` (picker), `CARD UNIT n` / `CARD <item>` (sheet), `TAB RECRUIT` /
+/// `TAB BUILD`, `RETRY`, `NEXT`; anything else `BUTTON <n>`.
+#[allow(clippy::type_complexity)]
+pub fn probe_ui(
+    buttons: Query<
+        (
+            &ComputedNode,
+            &bevy::ui::UiGlobalTransform,
+            &InheritedVisibility,
+            Option<&status::EndTurnButton>,
+            Option<&status::UndoButton>,
+            Option<&status::MenuButton>,
+            Option<&tray::TrayButton>,
+            Option<&tray::StrengthButton>,
+            Option<&sheet::SheetCard>,
+            Option<&sheet::SheetTabButton>,
+            Option<&gameover::RetryButton>,
+            Option<&gameover::NextButton>,
+        ),
+        With<bevy::ui_widgets::Button>,
+    >,
+    mut last: Local<String>,
+) {
+    let mut rects: Vec<(String, [i32; 4])> = Vec::new();
+    for (i, (node, tf, vis, end, undo, menu, tray, strength, card, tab, retry, next)) in
+        buttons.iter().enumerate()
+    {
+        if !vis.get() || node.size.x <= 0.0 || node.size.y <= 0.0 {
+            continue;
+        }
+        let name = if end.is_some() {
+            "END TURN".to_string()
+        } else if undo.is_some() {
+            "UNDO".to_string()
+        } else if menu.is_some() {
+            "MENU".to_string()
+        } else if let Some(t) = tray {
+            t.0.label().to_string()
+        } else if let Some(s) = strength {
+            format!("S{}", s.0)
+        } else if let Some(c) = card {
+            match c {
+                sheet::SheetCard::Unit(n) => format!("CARD UNIT {n}"),
+                sheet::SheetCard::Build(item) => format!("CARD {}", item.label()),
+            }
+        } else if let Some(t) = tab {
+            format!("TAB {:?}", t.0).to_uppercase()
+        } else if retry.is_some() {
+            "RETRY".to_string()
+        } else if next.is_some() {
+            "NEXT".to_string()
+        } else {
+            format!("BUTTON {i}")
+        };
+        let k = node.inverse_scale_factor;
+        let size = node.size * k;
+        let centre = tf.translation * k;
+        let r = [
+            (centre.x - size.x / 2.0).round() as i32,
+            (centre.y - size.y / 2.0).round() as i32,
+            size.x.round() as i32,
+            size.y.round() as i32,
+        ];
+        rects.push((name, r));
+    }
+    rects.sort();
+    let body: Vec<String> = rects
+        .iter()
+        .map(|(n, [x, y, w, h])| format!("\"{n}\":[{x},{y},{w},{h}]"))
+        .collect();
+    let line = format!("{{{}}}", body.join(","));
+    if *last != line {
+        info!("probe: ui {line}");
+        *last = line;
     }
 }
 
@@ -288,6 +410,196 @@ mod tests {
         assert_eq!(titles.single(&world).unwrap().0.0, "DEFEAT");
         let mut q = world.query::<(&Node, &info::InfoAnchor)>();
         assert_eq!(q.single(&world).unwrap().0.display, Display::None);
+    }
+
+    #[test]
+    fn safe_shift_clears_the_inset_from_the_margin() {
+        // Portrait 16 px margins: 16 + inset.
+        assert_eq!(safe_shift(16.0, 47.0), 47.0);
+        assert_eq!(safe_shift(16.0, 0.0), 0.0);
+        // Landscape 56 px sides already clear 40 px of a notch: max(56, 16 + 47) = 63.
+        assert_eq!(safe_shift(56.0, 47.0), 7.0);
+        assert_eq!(safe_shift(56.0, 21.0), 0.0);
+        // Landscape top 14: the whole inset.
+        assert_eq!(safe_shift(14.0, 10.0), 10.0);
+        assert_eq!(safe_shift(14.0, 0.0), 0.0);
+        // Desktop 32: max(32, 16 + inset).
+        assert_eq!(safe_shift(32.0, 20.0), 4.0);
+        // Every margin the metrics use: `max(margin, 16 + inset)` when it is 16 or more.
+        for m in [16.0, 20.0, 32.0, 56.0] {
+            for i in [0.0, 10.0, 34.0, 47.0, 59.0] {
+                assert_eq!(m + safe_shift(m, i), f32::max(m, 16.0 + i), "{m} {i}");
+            }
+        }
+    }
+
+    #[test]
+    fn insets_move_the_phone_widgets_together() {
+        let iphone = [47.0, 0.0, 34.0, 0.0];
+        let p = status::metrics(Layout::PhonePortrait);
+        let pi = status::metrics_in(Layout::PhonePortrait, iphone);
+        assert_eq!((pi.top, pi.left, pi.right), (16.0 + 47.0, 16.0, 16.0));
+        assert_eq!(pi.row_bottom, p.row_bottom + 34.0);
+        let t = tray::tray_metrics(Layout::PhonePortrait);
+        let ti = tray::tray_metrics_in(Layout::PhonePortrait, iphone);
+        assert_eq!(ti.bottom, 16.0 + 34.0);
+        // The row keeps its 12 px over the tray, the hint its 12 px over the row.
+        assert_eq!(pi.row_bottom - ti.bottom, p.row_bottom - t.bottom);
+        assert_eq!(
+            pi.hint_at,
+            status::HintAt::Bottom(pi.row_bottom + pi.button + 12.0)
+        );
+        // Landscape notch on both sides and the home indicator.
+        let notch = [0.0, 47.0, 21.0, 47.0];
+        let l = status::metrics_in(Layout::PhoneLandscape, notch);
+        assert_eq!(
+            (l.left, l.right, l.top, l.row_bottom),
+            (63.0, 63.0, 14.0, 37.0)
+        );
+        let lt = tray::tray_metrics_in(Layout::PhoneLandscape, notch);
+        assert_eq!((lt.left, lt.bottom), (63.0, 37.0));
+        // No insets: the sheets' numbers exactly.
+        assert_eq!(
+            status::metrics_in(Layout::Desktop, [0.0; 4]),
+            status::metrics(Layout::Desktop)
+        );
+    }
+
+    /// A minimal app with the HUD's build and sync systems (no renderer): fonts and
+    /// icons resolve to handles that never load.
+    fn rebuild_app(layout: Layout, hud: HudSnapshot) -> App {
+        let mut app = App::new();
+        app.add_plugins((MinimalPlugins, bevy::asset::AssetPlugin::default()))
+            .init_asset::<Image>()
+            .init_asset::<Font>()
+            .add_message::<crate::board::UiCommand>()
+            .init_resource::<Touches>()
+            .insert_resource(hud)
+            .insert_resource(CurrentLayout(layout))
+            .init_resource::<sheet::SheetTab>()
+            .insert_resource(theme::Fonts {
+                michroma: Handle::default(),
+                saira: Handle::default(),
+            });
+        app.world_mut().spawn((Window::default(), PrimaryWindow));
+        app.world_mut().spawn((HudRoot, Node::default()));
+        app.add_systems(
+            Update,
+            (
+                status::build_status,
+                tray::build_tray,
+                sheet::build_sheet,
+                info::build_info,
+                gameover::build_gameover,
+                status::sync_status,
+                sheet::sync_sheet,
+            )
+                .chain(),
+        );
+        app
+    }
+
+    fn count<C: Component>(app: &mut App) -> usize {
+        app.world_mut()
+            .query_filtered::<(), With<C>>()
+            .iter(app.world())
+            .count()
+    }
+
+    fn shown<C: Component>(app: &mut App) -> bool {
+        let mut q = app.world_mut().query_filtered::<&Node, With<C>>();
+        let node = q.single(app.world()).unwrap();
+        node.display != Display::None
+    }
+
+    #[test]
+    fn a_layout_change_rebuilds_the_hud_and_keeps_menu_and_sheet() {
+        use crate::board::UiCommand;
+        let p = sheet::sheet_height(Layout::PhonePortrait, [0.0; 4]);
+        let hud = HudSnapshot {
+            human_turn: true,
+            menu_open: true,
+            sheet: Some(p),
+            status: Some(GameStatus::Playing),
+            ..default()
+        };
+        let mut app = rebuild_app(Layout::PhonePortrait, hud);
+        app.update();
+        let first = count::<status::StatusWidget>(&mut app);
+        assert!(first > 0);
+        assert_eq!(count::<sheet::BottomSheet>(&mut app), 1);
+        assert!(shown::<status::MenuPanel>(&mut app));
+        assert!(shown::<sheet::BottomSheet>(&mut app));
+        // Same layout: nothing is rebuilt and no sheet height goes out.
+        app.world_mut()
+            .resource_mut::<Messages<UiCommand>>()
+            .clear();
+        app.update();
+        assert_eq!(count::<status::StatusWidget>(&mut app), first);
+        // Rotate: one of everything again, built for landscape; the menu stays open and
+        // the sheet reopens at the landscape height (the game stores it, the next
+        // snapshot carries it).
+        app.world_mut().resource_mut::<CurrentLayout>().0 = Layout::PhoneLandscape;
+        app.update();
+        assert_eq!(count::<status::MenuPanel>(&mut app), 1);
+        assert_eq!(count::<status::EndTurnButton>(&mut app), 1);
+        assert_eq!(count::<sheet::BottomSheet>(&mut app), 1);
+        assert_eq!(count::<gameover::GameOverOverlay>(&mut app), 1);
+        assert_eq!(count::<info::InfoAnchor>(&mut app), 1);
+        assert!(shown::<status::MenuPanel>(&mut app));
+        assert!(shown::<sheet::BottomSheet>(&mut app));
+        let sent: Vec<UiCommand> = app
+            .world_mut()
+            .resource_mut::<Messages<UiCommand>>()
+            .drain()
+            .collect();
+        let l = sheet::sheet_height(Layout::PhoneLandscape, [0.0; 4]);
+        assert_eq!(sent, vec![UiCommand::Sheet(Some(l))]);
+        // Desktop: no sheet node, and the open sheet is closed game-side.
+        app.world_mut().resource_mut::<CurrentLayout>().0 = Layout::Desktop;
+        app.update();
+        assert_eq!(count::<sheet::BottomSheet>(&mut app), 0);
+        assert_eq!(count::<status::MenuPanel>(&mut app), 1);
+        assert!(shown::<status::MenuPanel>(&mut app));
+        let sent: Vec<UiCommand> = app
+            .world_mut()
+            .resource_mut::<Messages<UiCommand>>()
+            .drain()
+            .collect();
+        assert_eq!(sent, vec![UiCommand::Sheet(None)]);
+    }
+
+    #[test]
+    fn a_new_safe_area_or_layout_marks_the_layout_changed() {
+        let mut world = World::new();
+        world.insert_resource(HudSnapshot::default());
+        world.insert_resource(CurrentLayout(Layout::Desktop));
+        let mut window = Window::default();
+        window.resolution.set(1440.0, 900.0);
+        let win = world.spawn((window, PrimaryWindow)).id();
+        let update = world.register_system(update_layout);
+        let changed = world.register_system(|l: Res<CurrentLayout>| l.is_changed());
+        let step = |world: &mut World| {
+            world.run_system(update).unwrap();
+            world.run_system(changed).unwrap()
+        };
+        assert!(step(&mut world), "first frame");
+        assert!(!step(&mut world));
+        // Same window, same insets (the snapshot changes every pulse frame): no rebuild.
+        world.resource_mut::<HudSnapshot>().pulse_phase = 0.5;
+        assert!(!step(&mut world));
+        // Rotation on a notched phone: new insets alone rebuild.
+        world.resource_mut::<HudSnapshot>().safe_area = [0.0, 47.0, 21.0, 47.0];
+        assert!(step(&mut world));
+        assert_eq!(world.resource::<CurrentLayout>().0, Layout::Desktop);
+        world
+            .get_mut::<Window>(win)
+            .unwrap()
+            .resolution
+            .set(844.0, 390.0);
+        assert!(step(&mut world));
+        assert_eq!(world.resource::<CurrentLayout>().0, Layout::PhoneLandscape);
+        assert!(!step(&mut world));
     }
 
     #[test]

@@ -17,7 +17,7 @@ use super::tray::{
 use super::widgets::{
     ButtonLook, Ctx, Face, Tint, button_base, container, icon, label, set_look, set_shown,
 };
-use super::{CurrentLayout, HudRoot, Layout};
+use super::{CurrentLayout, HudRoot, Layout, SafeArea};
 use crate::board::{HudSnapshot, UiCommand};
 use crate::intent::TrayItem;
 
@@ -170,8 +170,8 @@ pub fn sheet_metrics(layout: Layout) -> SheetMetrics {
             card_icon: 28.0,
             footer_h: theme::TOUCH_MIN,
         },
-        // Sheet 10 (its 34 px bottom padding includes the home-indicator inset; Task 8
-        // adds safe areas, so 20 here).
+        // Sheet 10 (its 34 px bottom padding is the home-indicator inset; without an
+        // inset 20, see `sheet_metrics_in`).
         _ => SheetMetrics {
             width: None,
             pad_top: 12.0,
@@ -187,10 +187,19 @@ pub fn sheet_metrics(layout: Layout) -> SheetMetrics {
     }
 }
 
+/// The layout's sheet metrics with the bottom padding at least the bottom safe-area
+/// inset: sheet 10 draws 34 px, the iPhone home-indicator inset, under the CANCEL row,
+/// so the inset replaces the padding rather than adding to it (docs/decisions.md V15).
+pub fn sheet_metrics_in(layout: Layout, safe: SafeArea) -> SheetMetrics {
+    let mut m = sheet_metrics(layout);
+    m.pad_bottom = m.pad_bottom.max(safe[2]);
+    m
+}
+
 /// The sheet's full height (css px) in `layout`, top border included: what
 /// `UiCommand::Sheet` reports and the node's fixed height.
-pub fn sheet_height(layout: Layout) -> f32 {
-    let m = sheet_metrics(layout);
+pub fn sheet_height(layout: Layout, safe: SafeArea) -> f32 {
+    let m = sheet_metrics_in(layout, safe);
     1.0 + m.pad_top
         + HANDLE_H
         + m.gap
@@ -231,7 +240,7 @@ pub struct SheetHint;
 // ------------------------------------------------------------------ builders
 
 fn spawn_card(c: &mut ChildSpawnerCommands, ctx: &Ctx, card: SheetCard) {
-    let m = sheet_metrics(ctx.layout);
+    let m = sheet_metrics_in(ctx.layout, ctx.safe);
     let surface = Surface {
         fill: theme::css_white(0.04),
         edge: theme::css_white(0.10),
@@ -305,7 +314,7 @@ fn spawn_card(c: &mut ChildSpawnerCommands, ctx: &Ctx, card: SheetCard) {
 }
 
 fn spawn_grid(c: &mut ChildSpawnerCommands, ctx: &Ctx, tab: SheetTab, cards: [SheetCard; 4]) {
-    let m = sheet_metrics(ctx.layout);
+    let m = sheet_metrics_in(ctx.layout, ctx.safe);
     c.spawn((
         SheetGrid(tab),
         container(Node {
@@ -335,7 +344,7 @@ fn spawn_grid(c: &mut ChildSpawnerCommands, ctx: &Ctx, tab: SheetTab, cards: [Sh
 }
 
 fn spawn_tab(c: &mut ChildSpawnerCommands, ctx: &Ctx, tab: SheetTab) {
-    let m = sheet_metrics(ctx.layout);
+    let m = sheet_metrics_in(ctx.layout, ctx.safe);
     let text = match tab {
         SheetTab::Recruit => "RECRUIT",
         SheetTab::Build => "BUILD",
@@ -379,12 +388,12 @@ fn spawn_tab(c: &mut ChildSpawnerCommands, ctx: &Ctx, tab: SheetTab) {
 
 /// The sheet, hidden until `HudSnapshot.sheet` is set. Phone layouts only.
 pub fn spawn_sheet(commands: &mut Commands, ctx: &Ctx, root: Entity) {
-    let m = sheet_metrics(ctx.layout);
+    let m = sheet_metrics_in(ctx.layout, ctx.safe);
     let mut node = Node {
         display: Display::None,
         position_type: PositionType::Absolute,
         bottom: px(0),
-        height: px(sheet_height(ctx.layout)),
+        height: px(sheet_height(ctx.layout, ctx.safe)),
         flex_direction: FlexDirection::Column,
         row_gap: px(m.gap),
         padding: UiRect::new(
@@ -519,7 +528,7 @@ pub fn build_sheet(
     for e in &old {
         commands.entity(e).despawn();
     }
-    if let Some(cmd) = reopen(hud.sheet, layout.0) {
+    if let Some(cmd) = reopen(hud.sheet, layout.0, hud.safe_area) {
         out.write(cmd);
     }
     if layout.0 == Layout::Desktop {
@@ -530,17 +539,19 @@ pub fn build_sheet(
         fonts: &fonts,
         assets: &assets,
         dpr: hud.dpr,
+        safe: hud.safe_area,
     };
     spawn_sheet(&mut commands, &ctx, *root);
 }
 
-/// After a layout change with the sheet open: the new height, or closed on desktop.
-pub fn reopen(open: Option<f32>, layout: Layout) -> Option<UiCommand> {
+/// After a layout (or safe-area) change with the sheet open: the new height, or
+/// closed on desktop.
+pub fn reopen(open: Option<f32>, layout: Layout, safe: SafeArea) -> Option<UiCommand> {
     let open = open?;
     match layout {
         Layout::Desktop => Some(UiCommand::Sheet(None)),
         _ => {
-            let h = sheet_height(layout);
+            let h = sheet_height(layout, safe);
             (h != open).then_some(UiCommand::Sheet(Some(h)))
         }
     }
@@ -731,9 +742,11 @@ mod tests {
     #[test]
     fn sheet_height_adds_up_and_fits_the_layouts() {
         // 1 + 12 + 4 + 16 + 54 + 16 + 186 + 16 + 44 + 20.
-        assert_eq!(sheet_height(Layout::PhonePortrait), 369.0);
+        assert_eq!(sheet_height(Layout::PhonePortrait, [0.0; 4]), 369.0);
+        // With the iPhone home indicator (34 px) the padding is the inset: 369 − 20 + 34.
+        assert_eq!(sheet_height(Layout::PhonePortrait, IPHONE), 383.0);
         // Landscape: under the 390 px height, below the 58 px top chips.
-        let l = sheet_height(Layout::PhoneLandscape);
+        let l = sheet_height(Layout::PhoneLandscape, [0.0; 4]);
         assert!(l <= 390.0 - 58.0, "{l}");
         for layout in [Layout::PhonePortrait, Layout::PhoneLandscape] {
             let m = sheet_metrics(layout);
@@ -744,17 +757,29 @@ mod tests {
 
     #[test]
     fn a_rotation_reopens_the_sheet_at_the_new_height() {
-        let p = sheet_height(Layout::PhonePortrait);
-        let l = sheet_height(Layout::PhoneLandscape);
-        assert_eq!(reopen(None, Layout::PhoneLandscape), None);
+        let none = [0.0; 4];
+        let p = sheet_height(Layout::PhonePortrait, none);
+        let l = sheet_height(Layout::PhoneLandscape, none);
+        assert_eq!(reopen(None, Layout::PhoneLandscape, none), None);
         assert_eq!(
-            reopen(Some(p), Layout::PhoneLandscape),
+            reopen(Some(p), Layout::PhoneLandscape, none),
             Some(UiCommand::Sheet(Some(l)))
         );
-        assert_eq!(reopen(Some(p), Layout::PhonePortrait), None);
+        assert_eq!(reopen(Some(p), Layout::PhonePortrait, none), None);
         assert_eq!(
-            reopen(Some(l), Layout::Desktop),
+            reopen(Some(l), Layout::Desktop, none),
             Some(UiCommand::Sheet(None))
         );
+        // A new safe area (a rotation on a notched phone) reports the new height.
+        assert_eq!(
+            reopen(Some(p), Layout::PhonePortrait, IPHONE),
+            Some(UiCommand::Sheet(Some(sheet_height(
+                Layout::PhonePortrait,
+                IPHONE
+            ))))
+        );
     }
+
+    /// iPhone portrait insets (top 47, bottom 34).
+    const IPHONE: SafeArea = [47.0, 0.0, 34.0, 0.0];
 }

@@ -180,6 +180,7 @@ pub fn build_gameover(
         fonts: &fonts,
         assets: &assets,
         dpr: hud.dpr,
+        safe: hud.safe_area,
     };
     spawn_gameover(&mut commands, &ctx, *root);
 }

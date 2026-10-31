@@ -645,6 +645,117 @@ pub fn on_tap(c: Coord, game: &GameRes, sel: &mut Selection, now: f32) -> Option
     None
 }
 
+/// Dev probe for scripted play-throughs (M4 Task 8; native `ANTIYOY_PROBE=1`; web
+/// `?probe` on a bundle built with `ANTIYOY_PROBE=1 pwa/build.sh`, so the shipped
+/// bundles carry none of it): logs what a test driver needs to tap like a player
+/// without reading pixels. Never on unless asked; nothing reads these lines in the game.
+/// - `probe: view <ox>,<oy> <xx>,<xy> <zx>,<zy>`: window positions (logical px) of the
+///   world points (0,0,0), (1,0,0) and (0,0,1) on the tile plane. The camera is
+///   orthographic, so a hex at world (x, z) is at `o + x·(ex − o) + z·(ez − o)`.
+/// - `probe: state {json}` on every game change: turn, round, status, every land hex
+///   `[i1, i2, fraction, object, unit strength, ready]` and every province
+///   `[fraction, money, hex count, [i1, i2]]`.
+/// - `probe: sel {json}` on every selection change: unit, province, unit moves
+///   `[i1, i2, kind]` and placement targets `[i1, i2, attack]`.
+pub fn probe_enabled() -> bool {
+    #[cfg(target_arch = "wasm32")]
+    {
+        // A compile-time switch: without it the branch that adds the probe systems is
+        // dead and the optimiser drops them from the wasm.
+        option_env!("ANTIYOY_PROBE").is_some_and(|v| v != "0")
+            && web_sys::window()
+                .and_then(|w| w.location().search().ok())
+                .is_some_and(|q| q.contains("probe"))
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        std::env::var("ANTIYOY_PROBE").is_ok_and(|v| v != "0")
+    }
+}
+
+#[allow(clippy::type_complexity)]
+pub fn probe(
+    camera: Single<(&Camera, &GlobalTransform), With<Camera3d>>,
+    game: Res<GameRes>,
+    selection: Res<Selection>,
+    mut last_view: Local<String>,
+    mut last_version: Local<Option<u64>>,
+) {
+    let (cam, tf) = *camera;
+    let at = |p: Vec3| cam.world_to_viewport(tf, p).ok();
+    if let (Some(o), Some(x), Some(z)) = (at(Vec3::ZERO), at(Vec3::X), at(Vec3::Z)) {
+        let view = format!(
+            "{:.2},{:.2} {:.2},{:.2} {:.2},{:.2}",
+            o.x, o.y, x.x, x.y, z.x, z.y
+        );
+        if *last_view != view {
+            info!("probe: view {view}");
+            *last_view = view;
+        }
+    }
+    let state = &game.state;
+    if *last_version != Some(game.version) {
+        *last_version = Some(game.version);
+        let hexes: Vec<_> = state
+            .field
+            .active_hexes()
+            .map(|h| {
+                let (s, r) = h.unit.map_or((0, false), |u| (u.strength, u.ready));
+                serde_json::json!([
+                    h.coord.i1,
+                    h.coord.i2,
+                    h.fraction,
+                    format!("{:?}", h.object),
+                    s,
+                    r
+                ])
+            })
+            .collect();
+        let provinces: Vec<_> = state
+            .provinces
+            .iter()
+            .map(|p| {
+                let first = p.hexes.first().map(|c| [c.i1, c.i2]);
+                serde_json::json!([p.fraction, p.money, p.hexes.len(), first])
+            })
+            .collect();
+        let json = serde_json::json!({
+            "version": game.version,
+            "turn": state.game.current_turn,
+            "round": state.game.round,
+            "status": format!("{:?}", state.game.status),
+            "hexes": hexes,
+            "provinces": provinces,
+        });
+        info!("probe: state {json}");
+    }
+    if selection.is_changed() {
+        let c = |c: Coord| [c.i1, c.i2];
+        let moves: Vec<_> = selection
+            .moves
+            .iter()
+            .map(|(m, k)| serde_json::json!([m.i1, m.i2, format!("{k:?}")]))
+            .collect();
+        let placing = selection.placing.as_ref().map(|p| {
+            let targets: Vec<_> = p
+                .targets
+                .iter()
+                .map(|t| serde_json::json!([t.at.i1, t.at.i2, t.attack]))
+                .collect();
+            serde_json::json!({ "item": format!("{:?}", p.item), "strength": p.strength, "targets": targets })
+        });
+        let json = serde_json::json!({
+            "unit": selection.unit.map(c),
+            "province": selection.province.map(c),
+            "moves": moves,
+            "placing": placing,
+            "sheet": selection.sheet,
+            "menu": selection.menu_open,
+        });
+        info!("probe: sel {json}");
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

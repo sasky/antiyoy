@@ -182,6 +182,9 @@ pub struct HudSnapshot {
     /// `prefers-reduced-motion` (the board's source, `Platform`): the END TURN pulse
     /// is a static outline.
     pub reduced_motion: bool,
+    /// Safe-area insets in css px, top, right, bottom, left (`Platform.safe_area`):
+    /// the HUD's screen margins clear them.
+    pub safe_area: [f32; 4],
 }
 
 impl Default for HudSnapshot {
@@ -216,6 +219,7 @@ impl Default for HudSnapshot {
             sheet: None,
             dpr: 1.0,
             reduced_motion: false,
+            safe_area: [0.0; 4],
         }
     }
 }
@@ -565,6 +569,7 @@ pub fn fill_snapshot(hud: &mut HudSnapshot, game: &GameRes, sel: &Selection, pla
     hud.sheet = sel.sheet;
     hud.dpr = platform.dpr;
     hud.reduced_motion = platform.reduced_motion;
+    hud.safe_area = platform.safe_area;
 }
 
 /// With a province selected on the human's turn, nothing placing and no unit selected,

@@ -3,6 +3,7 @@
 //! environment variables (handy for screenshots and tests).
 
 use bevy::prelude::*;
+use bevy::window::PrimaryWindow;
 
 #[derive(Resource, Clone, Debug)]
 pub struct Platform {
@@ -15,8 +16,10 @@ pub struct Platform {
     /// Redraw rate while ready units pulse.
     pub pulse_fps: f32,
     /// Safe-area insets in CSS px: top, right, bottom, left. Browser: the `--sa-*`
-    /// custom properties `pwa/index.html` sets from `env(safe-area-inset-*)`; else zero.
-    #[allow(dead_code)] // read by the HUD layout (later M4 tasks)
+    /// custom properties `pwa/index.html` sets from `env(safe-area-inset-*)`, re-read
+    /// when the window resizes or rotates (`refresh_safe_area`). Native: zero, or
+    /// `ANTIYOY_SAFE_AREA=t,r,b,l` to emulate a notch. The HUD gets it through
+    /// `HudSnapshot.safe_area`.
     pub safe_area: [f32; 4],
 }
 
@@ -55,7 +58,7 @@ impl Platform {
                 dpr: dpr_override().unwrap_or(1.0),
                 phone: flag("ANTIYOY_PHONE"),
                 pulse_fps,
-                safe_area: [0.0; 4],
+                safe_area: safe_area_override().unwrap_or([0.0; 4]),
             }
         }
     }
@@ -64,6 +67,45 @@ impl Platform {
     pub fn over_dpr_cap(&self) -> bool {
         self.dpr > MAX_DPR
     }
+}
+
+/// Re-reads the safe area whenever the window's size changes (a rotation moves the
+/// notch and the home indicator). Writes `Platform` only on a real change, so the HUD
+/// snapshot (and the HUD rebuild it triggers) follows only real changes.
+pub fn refresh_safe_area(
+    window: Single<&Window, (With<PrimaryWindow>, Changed<Window>)>,
+    mut platform: ResMut<Platform>,
+    mut size: Local<Vec2>,
+) {
+    let now = window.resolution.size();
+    if now == *size {
+        return;
+    }
+    *size = now;
+    #[cfg(target_arch = "wasm32")]
+    let read = read_safe_area();
+    #[cfg(not(target_arch = "wasm32"))]
+    let read = platform.safe_area;
+    if platform.safe_area != read {
+        info!("platform: safe area {:?}", read);
+        platform.safe_area = read;
+    }
+}
+
+/// Native: `ANTIYOY_SAFE_AREA=t,r,b,l` (css px) emulates a device's safe-area insets.
+#[cfg(not(target_arch = "wasm32"))]
+fn safe_area_override() -> Option<[f32; 4]> {
+    let v = std::env::var("ANTIYOY_SAFE_AREA").ok()?;
+    let parts: Vec<f32> = v
+        .split(',')
+        .map(|p| {
+            p.trim()
+                .parse::<f32>()
+                .ok()
+                .filter(|x| x.is_finite() && *x >= 0.0)
+        })
+        .collect::<Option<_>>()?;
+    parts.try_into().ok()
 }
 
 /// Reads `--sa-t --sa-r --sa-b --sa-l` from the computed style of `document.body`.

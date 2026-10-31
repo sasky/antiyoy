@@ -17,7 +17,7 @@ use super::widgets::{
     ButtonLook, Ctx, Face, Tint, button_base, container, fade_children, icon, label, sends,
     set_disabled, set_look, set_shown,
 };
-use super::{CurrentLayout, HudRoot, Layout};
+use super::{CurrentLayout, HudRoot, Layout, SafeArea, safe_shift};
 use crate::board::{HudSnapshot, UiCommand};
 use crate::intent::TrayItem;
 
@@ -213,6 +213,23 @@ pub fn tray_metrics(layout: Layout) -> TrayMetrics {
     }
 }
 
+impl TrayMetrics {
+    /// The same metrics moved in by the safe area (`super::safe_shift`), edge by edge
+    /// like the status row's, so the tray and the row above it move together.
+    pub fn inset(mut self, safe: SafeArea) -> Self {
+        let [_, r, b, l] = safe;
+        self.left += safe_shift(self.left, l);
+        self.right = self.right.map(|right| right + safe_shift(right, r));
+        self.bottom += safe_shift(self.bottom, b);
+        self
+    }
+}
+
+/// What the builders use: the layout's tray metrics, cleared of the safe area.
+pub fn tray_metrics_in(layout: Layout, safe: SafeArea) -> TrayMetrics {
+    tray_metrics(layout).inset(safe)
+}
+
 /// Desktop strength picker (sheet 07): 72×64 buttons, radius 14, 8 apart, 8 above UNIT.
 pub const PICKER_W: f32 = 72.0;
 pub const PICKER_H: f32 = 64.0;
@@ -277,7 +294,7 @@ fn spawn_tray_button(
     item: TrayItem,
     hud: &HudSnapshot,
 ) -> Entity {
-    let m = tray_metrics(ctx.layout);
+    let m = tray_metrics_in(ctx.layout, ctx.safe);
     let surface = match ctx.layout {
         Layout::Desktop => Surface {
             fill: theme::css_white(theme::GLASS_FILL_ALPHA),
@@ -328,11 +345,13 @@ fn spawn_tray_button(
             button.insert(observe(
                 |_: On<Activate>,
                  layout: Res<CurrentLayout>,
+                 hud: Res<HudSnapshot>,
                  mut tab: ResMut<SheetTab>,
                  mut out: MessageWriter<UiCommand>| {
                     info!("ui: button UNIT (sheet)");
                     *tab = SheetTab::Recruit;
-                    out.write(UiCommand::Sheet(Some(sheet::sheet_height(layout.0))));
+                    let h = sheet::sheet_height(layout.0, hud.safe_area);
+                    out.write(UiCommand::Sheet(Some(h)));
                 },
             ));
         }
@@ -386,7 +405,7 @@ fn spawn_tray_button(
 
 /// Desktop: the strength picker above UNIT, hidden until a unit is being placed.
 fn spawn_picker(commands: &mut Commands, ctx: &Ctx) -> Entity {
-    let m = tray_metrics(ctx.layout);
+    let m = tray_metrics_in(ctx.layout, ctx.safe);
     let surface = Surface {
         fill: theme::css_white(theme::GLASS_FILL_ALPHA),
         edge: theme::css_white(theme::GLASS_BORDER_ALPHA),
@@ -464,7 +483,7 @@ pub struct StrengthCost(pub u8);
 
 /// Spawns the tray (and on desktop the picker) for `ctx.layout` under `root`.
 pub fn spawn_tray(commands: &mut Commands, ctx: &Ctx, root: Entity, hud: &HudSnapshot) {
-    let m = tray_metrics(ctx.layout);
+    let m = tray_metrics_in(ctx.layout, ctx.safe);
     let buttons: Vec<Entity> = TrayItem::ALL
         .iter()
         .map(|&item| spawn_tray_button(commands, ctx, item, hud))
@@ -531,6 +550,7 @@ pub fn build_tray(
         fonts: &fonts,
         assets: &assets,
         dpr: hud.dpr,
+        safe: hud.safe_area,
     };
     spawn_tray(&mut commands, &ctx, *root, &hud);
 }

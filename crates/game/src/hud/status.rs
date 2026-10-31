@@ -12,7 +12,7 @@ use super::theme::{self, ACCENT, END_TURN_TEXT, TEXT, TEXT_ICON, TEXT_MUTED, TEX
 use super::widgets::{
     ButtonLook, Ctx, Face, button_base, container, icon, label, sends, set_disabled, set_shown,
 };
-use super::{CurrentLayout, HudRoot, Layout};
+use super::{CurrentLayout, HudRoot, Layout, SafeArea, safe_shift};
 use crate::board::{HudSnapshot, UiCommand};
 use crate::palette::fraction_color;
 
@@ -28,8 +28,9 @@ pub enum HintAt {
 /// Every size and offset of the status row for one layout (CSS px, from the sheets).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Metrics {
-    /// Screen margins: left/right, top, bottom.
-    pub side: f32,
+    /// Screen margins: left, right, top, bottom.
+    pub left: f32,
+    pub right: f32,
     pub top: f32,
     pub bottom: f32,
     /// Turn chip and menu button height (the menu is square).
@@ -86,7 +87,8 @@ pub fn metrics(layout: Layout) -> Metrics {
         Layout::Desktop => {
             let (margin, button) = (theme::MARGIN, theme::BUTTON);
             Metrics {
-                side: margin,
+                left: margin,
+                right: margin,
                 top: margin,
                 bottom: margin,
                 chip: theme::CHIP,
@@ -128,7 +130,8 @@ pub fn metrics(layout: Layout) -> Metrics {
             let (margin, button) = (theme::MARGIN_PHONE, theme::BUTTON_PHONE);
             let row_bottom = margin + PHONE_TRAY + STACK_GAP;
             Metrics {
-                side: margin,
+                left: margin,
+                right: margin,
                 top: margin,
                 bottom: margin,
                 chip: theme::CHIP_PHONE,
@@ -166,7 +169,8 @@ pub fn metrics(layout: Layout) -> Metrics {
         // Sheet 11 positions (compact corners, 56 px side margins clear the notch) with
         // the asset-spec phone tokens for sizes (decisions H2).
         Layout::PhoneLandscape => Metrics {
-            side: 56.0,
+            left: 56.0,
+            right: 56.0,
             top: 14.0,
             bottom: 20.0,
             chip: theme::CHIP_PHONE,
@@ -201,6 +205,35 @@ pub fn metrics(layout: Layout) -> Metrics {
             row_full_width: false,
         },
     }
+}
+
+impl Metrics {
+    /// The same metrics with every edge-anchored offset moved in by the safe area
+    /// (`super::safe_shift`): the corners, the bottom row and the hint chip.
+    pub fn inset(mut self, safe: SafeArea) -> Self {
+        let [t, r, b, l] = safe;
+        let (dt, dr, db, dl) = (
+            safe_shift(self.top, t),
+            safe_shift(self.right, r),
+            safe_shift(self.bottom, b),
+            safe_shift(self.left, l),
+        );
+        self.top += dt;
+        self.right += dr;
+        self.bottom += db;
+        self.left += dl;
+        self.row_bottom += db;
+        self.hint_at = match self.hint_at {
+            HintAt::Top(y) => HintAt::Top(y + dt),
+            HintAt::Bottom(y) => HintAt::Bottom(y + db),
+        };
+        self
+    }
+}
+
+/// What the builders use: the layout's metrics, cleared of the safe area.
+pub fn metrics_in(layout: Layout, safe: SafeArea) -> Metrics {
+    metrics(layout).inset(safe)
 }
 
 // ------------------------------------------------------------------ pure text + pulse
@@ -299,7 +332,7 @@ fn glass_surface(layout: Layout) -> (BackgroundColor, BorderColor) {
 /// Funds icon, Michroma number, `+N / TURN` in Saira 600. Hidden until a province
 /// is selected.
 pub fn spawn_funds_chip(commands: &mut Commands, ctx: &Ctx) -> Entity {
-    let m = metrics(ctx.layout);
+    let m = metrics_in(ctx.layout, ctx.safe);
     let [t, r, b, l] = m.funds_pad;
     commands
         .spawn((
@@ -346,7 +379,7 @@ pub fn spawn_funds_chip(commands: &mut Commands, ctx: &Ctx) -> Entity {
 
 /// `TURN n` with a dot in the colour of the fraction whose turn it is.
 pub fn spawn_turn_chip(commands: &mut Commands, ctx: &Ctx) -> Entity {
-    let m = metrics(ctx.layout);
+    let m = metrics_in(ctx.layout, ctx.safe);
     commands
         .spawn((
             TurnChip,
@@ -391,7 +424,7 @@ pub fn spawn_turn_chip(commands: &mut Commands, ctx: &Ctx) -> Entity {
 
 /// Round menu button; toggles the menu panel.
 pub fn spawn_menu_button(commands: &mut Commands, ctx: &Ctx) -> Entity {
-    let m = metrics(ctx.layout);
+    let m = metrics_in(ctx.layout, ctx.safe);
     let (_, border) = glass_surface(ctx.layout);
     commands
         .spawn((
@@ -428,7 +461,7 @@ pub fn spawn_menu_button(commands: &mut Commands, ctx: &Ctx) -> Entity {
 /// Glass panel under the menu button with `RESTART` and `CLOSE`; shown while
 /// `menu_open`.
 pub fn spawn_menu_panel(commands: &mut Commands, ctx: &Ctx) -> Entity {
-    let m = metrics(ctx.layout);
+    let m = metrics_in(ctx.layout, ctx.safe);
     let item = |commands: &mut ChildSpawnerCommands, text: &'static str, cmd: UiCommand| {
         let (_, border) = glass_surface(ctx.layout);
         commands
@@ -461,7 +494,7 @@ pub fn spawn_menu_panel(commands: &mut Commands, ctx: &Ctx) -> Entity {
                 display: Display::None,
                 position_type: PositionType::Absolute,
                 top: px(m.top + m.chip + 8.0),
-                right: px(m.side),
+                right: px(m.right),
                 width: px(180),
                 flex_direction: FlexDirection::Column,
                 row_gap: px(6),
@@ -485,7 +518,7 @@ pub fn spawn_menu_panel(commands: &mut Commands, ctx: &Ctx) -> Entity {
 
 /// Context hint: Saira 400 body on a glass pill.
 pub fn spawn_hint_chip(commands: &mut Commands, ctx: &Ctx) -> Entity {
-    let m = metrics(ctx.layout);
+    let m = metrics_in(ctx.layout, ctx.safe);
     let (top, bottom) = match m.hint_at {
         HintAt::Top(y) => (px(y), Val::Auto),
         HintAt::Bottom(y) => (Val::Auto, px(y)),
@@ -533,7 +566,7 @@ pub fn spawn_hint_chip(commands: &mut Commands, ctx: &Ctx) -> Entity {
 
 /// Square glass undo button; disabled when there is nothing to undo.
 pub fn spawn_undo_button(commands: &mut Commands, ctx: &Ctx) -> Entity {
-    let m = metrics(ctx.layout);
+    let m = metrics_in(ctx.layout, ctx.safe);
     let (_, border) = glass_surface(ctx.layout);
     commands
         .spawn((
@@ -569,7 +602,7 @@ pub fn spawn_undo_button(commands: &mut Commands, ctx: &Ctx) -> Entity {
 /// Accent-filled END TURN with the dark label and the end-turn icon, a glow, and
 /// the pulse outline (`pulse_end_turn`); disabled off the human's turn.
 pub fn spawn_end_turn_button(commands: &mut Commands, ctx: &Ctx) -> Entity {
-    let m = metrics(ctx.layout);
+    let m = metrics_in(ctx.layout, ctx.safe);
     let look = ButtonLook {
         normal: ACCENT,
         hover: ACCENT.mix(&Color::WHITE, 0.2),
@@ -623,7 +656,7 @@ pub fn spawn_end_turn_button(commands: &mut Commands, ctx: &Ctx) -> Entity {
 
 /// Spawns the whole status row for `ctx.layout` under `root`.
 pub fn spawn_status(commands: &mut Commands, ctx: &Ctx, root: Entity) {
-    let m = metrics(ctx.layout);
+    let m = metrics_in(ctx.layout, ctx.safe);
 
     // Top left: funds.
     let funds = spawn_funds_chip(commands, ctx);
@@ -632,7 +665,7 @@ pub fn spawn_status(commands: &mut Commands, ctx: &Ctx, root: Entity) {
             StatusWidget,
             container(Node {
                 position_type: PositionType::Absolute,
-                left: px(m.side),
+                left: px(m.left),
                 top: px(m.top),
                 ..default()
             }),
@@ -648,7 +681,7 @@ pub fn spawn_status(commands: &mut Commands, ctx: &Ctx, root: Entity) {
             StatusWidget,
             container(Node {
                 position_type: PositionType::Absolute,
-                right: px(m.side),
+                right: px(m.right),
                 top: px(m.top),
                 align_items: AlignItems::Center,
                 column_gap: px(m.corner_gap),
@@ -665,14 +698,14 @@ pub fn spawn_status(commands: &mut Commands, ctx: &Ctx, root: Entity) {
     let end = spawn_end_turn_button(commands, ctx);
     let mut row = Node {
         position_type: PositionType::Absolute,
-        right: px(m.side),
+        right: px(m.right),
         bottom: px(m.row_bottom),
         align_items: AlignItems::Center,
         column_gap: px(m.row_gap),
         ..default()
     };
     if m.row_full_width {
-        row.left = px(m.side);
+        row.left = px(m.left);
         row.justify_content = JustifyContent::SpaceBetween;
     }
     let bottom = commands
@@ -710,6 +743,7 @@ pub fn build_status(
         fonts: &fonts,
         assets: &assets,
         dpr: hud.dpr,
+        safe: hud.safe_area,
     };
     spawn_status(&mut commands, &ctx, *root);
 }
@@ -878,15 +912,21 @@ mod tests {
     #[test]
     fn metrics_follow_the_sheets_and_tokens() {
         let d = metrics(Layout::Desktop);
-        assert_eq!((d.side, d.button, d.chip), (32.0, 64.0, 48.0));
+        assert_eq!(
+            (d.left, d.right, d.button, d.chip),
+            (32.0, 32.0, 64.0, 48.0)
+        );
         let p = metrics(Layout::PhonePortrait);
-        assert_eq!((p.side, p.button, p.chip), (16.0, 56.0, 44.0));
+        assert_eq!(
+            (p.left, p.right, p.button, p.chip),
+            (16.0, 16.0, 56.0, 44.0)
+        );
         assert!(p.row_full_width);
         // Hint above the undo row, which sits above the tray.
         assert_eq!(p.row_bottom, 16.0 + 72.0 + 12.0);
         assert_eq!(p.hint_at, HintAt::Bottom(p.row_bottom + 56.0 + 12.0));
         let l = metrics(Layout::PhoneLandscape);
-        assert_eq!(l.side, 56.0);
+        assert_eq!((l.left, l.right), (56.0, 56.0));
         // Asset-spec tokens win over sheet 11's 52 px buttons / 16 px number and the
         // phone sheets' radius-16 funds chip (raised with Cam).
         assert_eq!((l.button, l.button_radius, l.funds_num), (56.0, 16.0, 18.0));
