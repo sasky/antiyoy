@@ -179,13 +179,25 @@ fn knob(name: &str, default: f32) -> f32 {
         .unwrap_or(default)
 }
 
+/// AgX and TonyMcMapface read lookup tables that only the `luts` feature compiles in.
+#[cfg(feature = "luts")]
+fn lut_tonemapping(_name: &str, t: Tonemapping) -> Tonemapping {
+    t
+}
+
+#[cfg(not(feature = "luts"))]
+fn lut_tonemapping(name: &str, _t: Tonemapping) -> Tonemapping {
+    warn!("ANTIYOY_TONEMAP={name}: needs `cargo run --features luts`; using none");
+    Tonemapping::None
+}
+
 fn tonemapping() -> Tonemapping {
     match std::env::var("ANTIYOY_TONEMAP").as_deref() {
         Ok("none") => Tonemapping::None,
-        Ok("agx") => Tonemapping::AgX,
+        Ok("agx") => lut_tonemapping("agx", Tonemapping::AgX),
         Ok("aces") => Tonemapping::AcesFitted,
         Ok("reinhard") => Tonemapping::ReinhardLuminance,
-        Ok("tony") => Tonemapping::TonyMcMapface,
+        Ok("tony") => lut_tonemapping("tony", Tonemapping::TonyMcMapface),
         // Default: no tonemapping, so the dark glass and void land on the spec's hex
         // values; threshold bloom supplies the glow (docs/decisions.md V1).
         _ => Tonemapping::None,

@@ -11,6 +11,9 @@ publish.workspace = true
 # time, see docs/decisions.md). Native builds use neither.
 webgl2 = ["bevy/webgl2"]
 webgpu = ["bevy/webgpu"]
+# Tonemapping lookup tables (AgX, TonyMcMapface; ~681 KB of zstd KTX2). Only the native
+# ANTIYOY_TONEMAP knob reads them; the shipped look is Tonemapping::None (decisions D4).
+luts = ["bevy/tonemapping_luts", "bevy/zstd_rust"]
 
 [dependencies]
 antiyoy-core.workspace = true
@@ -33,8 +36,6 @@ bevy = { version = "=0.20.1", default-features = false, features = [
     # The board image is presented full-screen as a sprite (DPR cap, docs/decisions.md V7).
     "bevy_sprite",
     "bevy_sprite_render",
-    "tonemapping_luts",
-    "zstd_rust",
     "mouse",
     "touch",
     "keyboard",

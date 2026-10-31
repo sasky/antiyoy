@@ -37,6 +37,17 @@ lines say the hexes and buttons are; it never calls the game (`pwa/tools/play.mj
 the shell cannot tell an exported variable from a prefixed one); whenever it is set and not `0` it prints a loud banner
 before and after the build and the `built …` line ends `(DEV PROBE COMPILED IN)` (M4 final review).
 
+### D4. Web bundles ship without tonemapping lookup tables (M4b)
+Bevy's `tonemapping_luts` feature embeds three KTX2 tables in `bevy_core_pipeline` (`AgX-default_contrast.ktx2`
+17,922 B, `Blender_-11_12.ktx2` 308,985 B, `tony_mc_mapface.ktx2` 354,320 B; 681,227 B of zstd data, which is
+why `zstd_rust` came with it). Only the AgX, Blender-filmic and TonyMcMapface operators sample them; the shipped
+look is `Tonemapping::None` (V1), which never touches them, and `std::env::var` fails on wasm so the web was
+always `None`. **Decision:** both features left the base list; `antiyoy-game` has an opt-in `luts` feature
+(`bevy/tonemapping_luts` + `bevy/zstd_rust`) for the native `ANTIYOY_TONEMAP=agx|tony` knob. Without it those
+two values log `ANTIYOY_TONEMAP=<name>: needs `cargo run --features luts`; using none`; `aces` and `reinhard`
+are analytic and work either way. `pwa/build.sh` passes only the backend feature, so web bundles never carry the
+tables. Measured on the WebGPU bundle: wasm brotli 4,288,669 B to 3,848,734 B (-439,935 B), raw wasm 19,995,078 B.
+
 ## Rules
 
 ### R1. Off-map counts as water
