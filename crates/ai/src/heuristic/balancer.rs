@@ -463,7 +463,7 @@ mod tests {
     /// with no planned command dropped (`turn_seeded` checks both).
     #[test]
     fn balancer_turn_for_every_fraction_on_the_dev_level() {
-        let mut s = load_level(&bundled(1).unwrap(), 3);
+        let mut s = load_level(&bundled(37).unwrap(), 3);
         start(&mut s);
         let round = s.game.round;
         for _ in 0..3 {
@@ -479,7 +479,7 @@ mod tests {
     /// other: every planned command is legal when replayed and the invariants hold.
     #[test]
     fn expert_balancer_master_play_the_dev_level_legally() {
-        let mut s = load_level(&bundled(1).unwrap(), 3);
+        let mut s = load_level(&bundled(37).unwrap(), 3);
         start(&mut s);
         let mut e = HeuristicAi::new(Expert, 0, 21);
         let mut b = HeuristicAi::new(Balancer, 1, 22);

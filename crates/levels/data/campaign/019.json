@@ -1,0 +1,967 @@
+{
+  "name": "Level 19",
+  "description": "Antiyoy campaign level 32",
+  "width": 22,
+  "height": 24,
+  "fractionsQuantity": 7,
+  "difficulty": "hard",
+  "fogOfWar": false,
+  "hexes": [
+    {
+      "i1": 0,
+      "i2": 21,
+      "fraction": 1,
+      "object": "none"
+    },
+    {
+      "i1": 0,
+      "i2": 22,
+      "fraction": 1,
+      "object": "town"
+    },
+    {
+      "i1": 0,
+      "i2": 23,
+      "fraction": 1,
+      "object": "none"
+    },
+    {
+      "i1": 1,
+      "i2": 19,
+      "fraction": 7,
+      "object": "none"
+    },
+    {
+      "i1": 1,
+      "i2": 20,
+      "fraction": 7,
+      "object": "none"
+    },
+    {
+      "i1": 1,
+      "i2": 22,
+      "fraction": 1,
+      "object": "none"
+    },
+    {
+      "i1": 2,
+      "i2": 20,
+      "fraction": 7,
+      "object": "none"
+    },
+    {
+      "i1": 2,
+      "i2": 21,
+      "fraction": 1,
+      "object": "none"
+    },
+    {
+      "i1": 2,
+      "i2": 22,
+      "fraction": 7,
+      "object": "none"
+    },
+    {
+      "i1": 2,
+      "i2": 23,
+      "fraction": 7,
+      "object": "palm"
+    },
+    {
+      "i1": 3,
+      "i2": 15,
+      "fraction": 7,
+      "object": "none"
+    },
+    {
+      "i1": 3,
+      "i2": 16,
+      "fraction": 7,
+      "object": "palm"
+    },
+    {
+      "i1": 3,
+      "i2": 17,
+      "fraction": 7,
+      "object": "none"
+    },
+    {
+      "i1": 3,
+      "i2": 20,
+      "fraction": 7,
+      "object": "none"
+    },
+    {
+      "i1": 3,
+      "i2": 21,
+      "fraction": 7,
+      "object": "none"
+    },
+    {
+      "i1": 3,
+      "i2": 22,
+      "fraction": 7,
+      "object": "none"
+    },
+    {
+      "i1": 3,
+      "i2": 23,
+      "fraction": 7,
+      "object": "none"
+    },
+    {
+      "i1": 4,
+      "i2": 13,
+      "fraction": 0,
+      "object": "none"
+    },
+    {
+      "i1": 4,
+      "i2": 14,
+      "fraction": 0,
+      "object": "none"
+    },
+    {
+      "i1": 4,
+      "i2": 15,
+      "fraction": 0,
+      "object": "none"
+    },
+    {
+      "i1": 4,
+      "i2": 17,
+      "fraction": 7,
+      "object": "none"
+    },
+    {
+      "i1": 4,
+      "i2": 18,
+      "fraction": 7,
+      "object": "none"
+    },
+    {
+      "i1": 4,
+      "i2": 19,
+      "fraction": 7,
+      "object": "none"
+    },
+    {
+      "i1": 4,
+      "i2": 20,
+      "fraction": 7,
+      "object": "none"
+    },
+    {
+      "i1": 4,
+      "i2": 21,
+      "fraction": 7,
+      "object": "none"
+    },
+    {
+      "i1": 4,
+      "i2": 22,
+      "fraction": 7,
+      "object": "none"
+    },
+    {
+      "i1": 4,
+      "i2": 23,
+      "fraction": 7,
+      "object": "none"
+    },
+    {
+      "i1": 5,
+      "i2": 11,
+      "fraction": 7,
+      "object": "none"
+    },
+    {
+      "i1": 5,
+      "i2": 12,
+      "fraction": 7,
+      "object": "palm"
+    },
+    {
+      "i1": 5,
+      "i2": 13,
+      "fraction": 0,
+      "object": "town"
+    },
+    {
+      "i1": 5,
+      "i2": 14,
+      "fraction": 0,
+      "object": "palm"
+    },
+    {
+      "i1": 5,
+      "i2": 15,
+      "fraction": 7,
+      "object": "none"
+    },
+    {
+      "i1": 5,
+      "i2": 16,
+      "fraction": 7,
+      "object": "none"
+    },
+    {
+      "i1": 5,
+      "i2": 17,
+      "fraction": 7,
+      "object": "palm"
+    },
+    {
+      "i1": 5,
+      "i2": 18,
+      "fraction": 7,
+      "object": "none"
+    },
+    {
+      "i1": 5,
+      "i2": 19,
+      "fraction": 7,
+      "object": "none"
+    },
+    {
+      "i1": 5,
+      "i2": 20,
+      "fraction": 7,
+      "object": "none"
+    },
+    {
+      "i1": 5,
+      "i2": 21,
+      "fraction": 7,
+      "object": "none"
+    },
+    {
+      "i1": 6,
+      "i2": 9,
+      "fraction": 3,
+      "object": "palm"
+    },
+    {
+      "i1": 6,
+      "i2": 10,
+      "fraction": 7,
+      "object": "none"
+    },
+    {
+      "i1": 6,
+      "i2": 11,
+      "fraction": 7,
+      "object": "pine"
+    },
+    {
+      "i1": 6,
+      "i2": 12,
+      "fraction": 7,
+      "object": "none"
+    },
+    {
+      "i1": 6,
+      "i2": 13,
+      "fraction": 7,
+      "object": "palm"
+    },
+    {
+      "i1": 6,
+      "i2": 14,
+      "fraction": 7,
+      "object": "none"
+    },
+    {
+      "i1": 6,
+      "i2": 16,
+      "fraction": 7,
+      "object": "none"
+    },
+    {
+      "i1": 6,
+      "i2": 18,
+      "fraction": 7,
+      "object": "none"
+    },
+    {
+      "i1": 6,
+      "i2": 19,
+      "fraction": 7,
+      "object": "none"
+    },
+    {
+      "i1": 6,
+      "i2": 20,
+      "fraction": 4,
+      "object": "none"
+    },
+    {
+      "i1": 6,
+      "i2": 21,
+      "fraction": 7,
+      "object": "none"
+    },
+    {
+      "i1": 6,
+      "i2": 22,
+      "fraction": 4,
+      "object": "none"
+    },
+    {
+      "i1": 6,
+      "i2": 23,
+      "fraction": 4,
+      "object": "palm"
+    },
+    {
+      "i1": 7,
+      "i2": 8,
+      "fraction": 3,
+      "object": "town"
+    },
+    {
+      "i1": 7,
+      "i2": 9,
+      "fraction": 3,
+      "object": "none"
+    },
+    {
+      "i1": 7,
+      "i2": 10,
+      "fraction": 7,
+      "object": "palm"
+    },
+    {
+      "i1": 7,
+      "i2": 11,
+      "fraction": 7,
+      "object": "none"
+    },
+    {
+      "i1": 7,
+      "i2": 12,
+      "fraction": 7,
+      "object": "none"
+    },
+    {
+      "i1": 7,
+      "i2": 14,
+      "fraction": 7,
+      "object": "none"
+    },
+    {
+      "i1": 7,
+      "i2": 15,
+      "fraction": 7,
+      "object": "none"
+    },
+    {
+      "i1": 7,
+      "i2": 17,
+      "fraction": 7,
+      "object": "none"
+    },
+    {
+      "i1": 7,
+      "i2": 18,
+      "fraction": 4,
+      "object": "none"
+    },
+    {
+      "i1": 7,
+      "i2": 19,
+      "fraction": 4,
+      "object": "none"
+    },
+    {
+      "i1": 7,
+      "i2": 20,
+      "fraction": 4,
+      "object": "none"
+    },
+    {
+      "i1": 7,
+      "i2": 22,
+      "fraction": 4,
+      "object": "none"
+    },
+    {
+      "i1": 7,
+      "i2": 23,
+      "fraction": 4,
+      "object": "town"
+    },
+    {
+      "i1": 8,
+      "i2": 7,
+      "fraction": 3,
+      "object": "palm"
+    },
+    {
+      "i1": 8,
+      "i2": 10,
+      "fraction": 7,
+      "object": "palm"
+    },
+    {
+      "i1": 8,
+      "i2": 11,
+      "fraction": 7,
+      "object": "none"
+    },
+    {
+      "i1": 8,
+      "i2": 12,
+      "fraction": 7,
+      "object": "none"
+    },
+    {
+      "i1": 8,
+      "i2": 15,
+      "fraction": 7,
+      "object": "none"
+    },
+    {
+      "i1": 8,
+      "i2": 16,
+      "fraction": 7,
+      "object": "none"
+    },
+    {
+      "i1": 8,
+      "i2": 17,
+      "fraction": 4,
+      "object": "none"
+    },
+    {
+      "i1": 8,
+      "i2": 18,
+      "fraction": 4,
+      "object": "none"
+    },
+    {
+      "i1": 8,
+      "i2": 19,
+      "fraction": 4,
+      "object": "palm"
+    },
+    {
+      "i1": 8,
+      "i2": 22,
+      "fraction": 4,
+      "object": "palm"
+    },
+    {
+      "i1": 8,
+      "i2": 23,
+      "fraction": 4,
+      "object": "none"
+    },
+    {
+      "i1": 9,
+      "i2": 5,
+      "fraction": 7,
+      "object": "palm"
+    },
+    {
+      "i1": 9,
+      "i2": 6,
+      "fraction": 7,
+      "object": "palm"
+    },
+    {
+      "i1": 9,
+      "i2": 7,
+      "fraction": 7,
+      "object": "none"
+    },
+    {
+      "i1": 9,
+      "i2": 9,
+      "fraction": 7,
+      "object": "none"
+    },
+    {
+      "i1": 9,
+      "i2": 10,
+      "fraction": 7,
+      "object": "none"
+    },
+    {
+      "i1": 9,
+      "i2": 12,
+      "fraction": 7,
+      "object": "none"
+    },
+    {
+      "i1": 9,
+      "i2": 16,
+      "fraction": 4,
+      "object": "none"
+    },
+    {
+      "i1": 9,
+      "i2": 19,
+      "fraction": 4,
+      "object": "town"
+    },
+    {
+      "i1": 10,
+      "i2": 2,
+      "fraction": 1,
+      "object": "none"
+    },
+    {
+      "i1": 10,
+      "i2": 3,
+      "fraction": 1,
+      "object": "palm"
+    },
+    {
+      "i1": 10,
+      "i2": 4,
+      "fraction": 7,
+      "object": "none"
+    },
+    {
+      "i1": 10,
+      "i2": 5,
+      "fraction": 7,
+      "object": "none"
+    },
+    {
+      "i1": 10,
+      "i2": 6,
+      "fraction": 7,
+      "object": "none"
+    },
+    {
+      "i1": 10,
+      "i2": 8,
+      "fraction": 7,
+      "object": "palm"
+    },
+    {
+      "i1": 10,
+      "i2": 9,
+      "fraction": 2,
+      "object": "none"
+    },
+    {
+      "i1": 10,
+      "i2": 16,
+      "fraction": 4,
+      "object": "none"
+    },
+    {
+      "i1": 10,
+      "i2": 17,
+      "fraction": 4,
+      "object": "none"
+    },
+    {
+      "i1": 10,
+      "i2": 18,
+      "fraction": 4,
+      "object": "none"
+    },
+    {
+      "i1": 10,
+      "i2": 19,
+      "fraction": 4,
+      "object": "palm"
+    },
+    {
+      "i1": 11,
+      "i2": 1,
+      "fraction": 1,
+      "object": "none"
+    },
+    {
+      "i1": 11,
+      "i2": 2,
+      "fraction": 1,
+      "object": "town"
+    },
+    {
+      "i1": 11,
+      "i2": 3,
+      "fraction": 7,
+      "object": "none"
+    },
+    {
+      "i1": 11,
+      "i2": 4,
+      "fraction": 7,
+      "object": "none"
+    },
+    {
+      "i1": 11,
+      "i2": 5,
+      "fraction": 7,
+      "object": "none"
+    },
+    {
+      "i1": 11,
+      "i2": 7,
+      "fraction": 7,
+      "object": "palm"
+    },
+    {
+      "i1": 11,
+      "i2": 9,
+      "fraction": 2,
+      "object": "none"
+    },
+    {
+      "i1": 11,
+      "i2": 15,
+      "fraction": 4,
+      "object": "none"
+    },
+    {
+      "i1": 12,
+      "i2": 1,
+      "fraction": 1,
+      "object": "none"
+    },
+    {
+      "i1": 12,
+      "i2": 2,
+      "fraction": 7,
+      "object": "none"
+    },
+    {
+      "i1": 12,
+      "i2": 3,
+      "fraction": 7,
+      "object": "none"
+    },
+    {
+      "i1": 12,
+      "i2": 4,
+      "fraction": 7,
+      "object": "none"
+    },
+    {
+      "i1": 12,
+      "i2": 7,
+      "fraction": 2,
+      "object": "none"
+    },
+    {
+      "i1": 12,
+      "i2": 8,
+      "fraction": 2,
+      "object": "none"
+    },
+    {
+      "i1": 13,
+      "i2": 0,
+      "fraction": 7,
+      "object": "none"
+    },
+    {
+      "i1": 13,
+      "i2": 1,
+      "fraction": 7,
+      "object": "none"
+    },
+    {
+      "i1": 13,
+      "i2": 2,
+      "fraction": 7,
+      "object": "none"
+    },
+    {
+      "i1": 13,
+      "i2": 3,
+      "fraction": 7,
+      "object": "none"
+    },
+    {
+      "i1": 13,
+      "i2": 4,
+      "fraction": 7,
+      "object": "none"
+    },
+    {
+      "i1": 13,
+      "i2": 5,
+      "fraction": 7,
+      "object": "none"
+    },
+    {
+      "i1": 13,
+      "i2": 6,
+      "fraction": 7,
+      "object": "none"
+    },
+    {
+      "i1": 13,
+      "i2": 7,
+      "fraction": 2,
+      "object": "town"
+    },
+    {
+      "i1": 13,
+      "i2": 8,
+      "fraction": 2,
+      "object": "none"
+    },
+    {
+      "i1": 14,
+      "i2": 0,
+      "fraction": 0,
+      "object": "none"
+    },
+    {
+      "i1": 14,
+      "i2": 1,
+      "fraction": 0,
+      "object": "none",
+      "unit": {
+        "strength": 1
+      }
+    },
+    {
+      "i1": 14,
+      "i2": 2,
+      "fraction": 0,
+      "object": "none"
+    },
+    {
+      "i1": 14,
+      "i2": 3,
+      "fraction": 7,
+      "object": "none"
+    },
+    {
+      "i1": 14,
+      "i2": 4,
+      "fraction": 7,
+      "object": "pine"
+    },
+    {
+      "i1": 14,
+      "i2": 5,
+      "fraction": 7,
+      "object": "none"
+    },
+    {
+      "i1": 14,
+      "i2": 6,
+      "fraction": 7,
+      "object": "none"
+    },
+    {
+      "i1": 14,
+      "i2": 7,
+      "fraction": 7,
+      "object": "none"
+    },
+    {
+      "i1": 15,
+      "i2": 0,
+      "fraction": 0,
+      "object": "none"
+    },
+    {
+      "i1": 15,
+      "i2": 1,
+      "fraction": 0,
+      "object": "tower"
+    },
+    {
+      "i1": 15,
+      "i2": 2,
+      "fraction": 0,
+      "object": "farm"
+    },
+    {
+      "i1": 15,
+      "i2": 3,
+      "fraction": 0,
+      "object": "none",
+      "unit": {
+        "strength": 1
+      }
+    },
+    {
+      "i1": 15,
+      "i2": 4,
+      "fraction": 0,
+      "object": "none"
+    },
+    {
+      "i1": 15,
+      "i2": 5,
+      "fraction": 7,
+      "object": "none"
+    },
+    {
+      "i1": 15,
+      "i2": 6,
+      "fraction": 7,
+      "object": "none"
+    },
+    {
+      "i1": 16,
+      "i2": 0,
+      "fraction": 7,
+      "object": "none"
+    },
+    {
+      "i1": 16,
+      "i2": 1,
+      "fraction": 0,
+      "object": "farm"
+    },
+    {
+      "i1": 16,
+      "i2": 2,
+      "fraction": 0,
+      "object": "town"
+    },
+    {
+      "i1": 16,
+      "i2": 3,
+      "fraction": 0,
+      "object": "tower"
+    },
+    {
+      "i1": 16,
+      "i2": 4,
+      "fraction": 0,
+      "object": "none"
+    },
+    {
+      "i1": 16,
+      "i2": 5,
+      "fraction": 7,
+      "object": "none"
+    },
+    {
+      "i1": 16,
+      "i2": 6,
+      "fraction": 7,
+      "object": "none"
+    },
+    {
+      "i1": 17,
+      "i2": 0,
+      "fraction": 0,
+      "object": "none"
+    },
+    {
+      "i1": 17,
+      "i2": 1,
+      "fraction": 0,
+      "object": "none",
+      "unit": {
+        "strength": 1
+      }
+    },
+    {
+      "i1": 17,
+      "i2": 2,
+      "fraction": 0,
+      "object": "farm"
+    },
+    {
+      "i1": 17,
+      "i2": 3,
+      "fraction": 7,
+      "object": "none"
+    },
+    {
+      "i1": 17,
+      "i2": 6,
+      "fraction": 7,
+      "object": "none"
+    },
+    {
+      "i1": 18,
+      "i2": 0,
+      "fraction": 7,
+      "object": "none"
+    },
+    {
+      "i1": 18,
+      "i2": 1,
+      "fraction": 7,
+      "object": "none"
+    },
+    {
+      "i1": 18,
+      "i2": 6,
+      "fraction": 7,
+      "object": "palm"
+    },
+    {
+      "i1": 19,
+      "i2": 1,
+      "fraction": 7,
+      "object": "none"
+    },
+    {
+      "i1": 20,
+      "i2": 0,
+      "fraction": 7,
+      "object": "none"
+    },
+    {
+      "i1": 21,
+      "i2": 0,
+      "fraction": 7,
+      "object": "none"
+    }
+  ],
+  "provinces": [
+    {
+      "i1": 0,
+      "i2": 22,
+      "money": 10
+    },
+    {
+      "i1": 5,
+      "i2": 13,
+      "money": 10
+    },
+    {
+      "i1": 7,
+      "i2": 8,
+      "money": 10
+    },
+    {
+      "i1": 9,
+      "i2": 19,
+      "money": 10
+    },
+    {
+      "i1": 7,
+      "i2": 23,
+      "money": 10
+    },
+    {
+      "i1": 11,
+      "i2": 2,
+      "money": 10
+    },
+    {
+      "i1": 13,
+      "i2": 7,
+      "money": 10
+    },
+    {
+      "i1": 16,
+      "i2": 2,
+      "money": 10
+    }
+  ],
+  "source": {
+    "javaIndex": 32,
+    "encoding": "legacy",
+    "notes": []
+  }
+}

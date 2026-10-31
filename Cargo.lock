@@ -256,6 +256,7 @@ dependencies = [
 name = "antiyoy-levels"
 version = "0.1.0"
 dependencies = [
+ "antiyoy-ai",
  "antiyoy-core",
  "serde",
  "serde_json",

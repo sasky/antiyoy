@@ -1,0 +1,235 @@
+{
+  "name": "Level 113",
+  "description": "Antiyoy campaign level 153",
+  "width": 9,
+  "height": 9,
+  "fractionsQuantity": 11,
+  "difficulty": "master",
+  "fogOfWar": false,
+  "hexes": [
+    {
+      "i1": 5,
+      "i2": 1,
+      "fraction": 7,
+      "object": "none"
+    },
+    {
+      "i1": 5,
+      "i2": 0,
+      "fraction": 4,
+      "object": "farm"
+    },
+    {
+      "i1": 4,
+      "i2": 1,
+      "fraction": 4,
+      "object": "town"
+    },
+    {
+      "i1": 2,
+      "i2": 3,
+      "fraction": 7,
+      "object": "none"
+    },
+    {
+      "i1": 1,
+      "i2": 3,
+      "fraction": 0,
+      "object": "none"
+    },
+    {
+      "i1": 1,
+      "i2": 4,
+      "fraction": 0,
+      "object": "town"
+    },
+    {
+      "i1": 1,
+      "i2": 6,
+      "fraction": 7,
+      "object": "none"
+    },
+    {
+      "i1": 0,
+      "i2": 7,
+      "fraction": 1,
+      "object": "farm"
+    },
+    {
+      "i1": 1,
+      "i2": 7,
+      "fraction": 1,
+      "object": "town"
+    },
+    {
+      "i1": 3,
+      "i2": 7,
+      "fraction": 7,
+      "object": "none"
+    },
+    {
+      "i1": 3,
+      "i2": 8,
+      "fraction": 2,
+      "object": "farm"
+    },
+    {
+      "i1": 4,
+      "i2": 7,
+      "fraction": 2,
+      "object": "town"
+    },
+    {
+      "i1": 6,
+      "i2": 5,
+      "fraction": 7,
+      "object": "none"
+    },
+    {
+      "i1": 7,
+      "i2": 5,
+      "fraction": 3,
+      "object": "farm"
+    },
+    {
+      "i1": 7,
+      "i2": 4,
+      "fraction": 3,
+      "object": "town"
+    },
+    {
+      "i1": 7,
+      "i2": 2,
+      "fraction": 7,
+      "object": "none"
+    },
+    {
+      "i1": 8,
+      "i2": 1,
+      "fraction": 5,
+      "object": "farm"
+    },
+    {
+      "i1": 7,
+      "i2": 1,
+      "fraction": 5,
+      "object": "town"
+    },
+    {
+      "i1": 5,
+      "i2": 2,
+      "fraction": 7,
+      "object": "none"
+    },
+    {
+      "i1": 6,
+      "i2": 2,
+      "fraction": 7,
+      "object": "pine"
+    },
+    {
+      "i1": 3,
+      "i2": 3,
+      "fraction": 7,
+      "object": "none"
+    },
+    {
+      "i1": 4,
+      "i2": 2,
+      "fraction": 7,
+      "object": "pine"
+    },
+    {
+      "i1": 2,
+      "i2": 4,
+      "fraction": 7,
+      "object": "pine"
+    },
+    {
+      "i1": 2,
+      "i2": 5,
+      "fraction": 7,
+      "object": "none"
+    },
+    {
+      "i1": 2,
+      "i2": 6,
+      "fraction": 7,
+      "object": "pine"
+    },
+    {
+      "i1": 3,
+      "i2": 6,
+      "fraction": 7,
+      "object": "none"
+    },
+    {
+      "i1": 4,
+      "i2": 6,
+      "fraction": 7,
+      "object": "pine"
+    },
+    {
+      "i1": 5,
+      "i2": 5,
+      "fraction": 7,
+      "object": "none"
+    },
+    {
+      "i1": 6,
+      "i2": 4,
+      "fraction": 7,
+      "object": "pine"
+    },
+    {
+      "i1": 6,
+      "i2": 3,
+      "fraction": 7,
+      "object": "none"
+    },
+    {
+      "i1": 5,
+      "i2": 4,
+      "fraction": 7,
+      "object": "none"
+    },
+    {
+      "i1": 4,
+      "i2": 5,
+      "fraction": 7,
+      "object": "none"
+    },
+    {
+      "i1": 3,
+      "i2": 5,
+      "fraction": 7,
+      "object": "none"
+    },
+    {
+      "i1": 3,
+      "i2": 4,
+      "fraction": 7,
+      "object": "none"
+    },
+    {
+      "i1": 4,
+      "i2": 3,
+      "fraction": 7,
+      "object": "none"
+    },
+    {
+      "i1": 5,
+      "i2": 3,
+      "fraction": 7,
+      "object": "none"
+    }
+  ],
+  "source": {
+    "javaIndex": 153,
+    "encoding": "level_code",
+    "notes": [
+      "map_name: Слот 370",
+      "real_money_ignored"
+    ]
+  }
+}

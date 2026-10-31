@@ -1,0 +1,546 @@
+{
+  "name": "Level 92",
+  "description": "Antiyoy campaign level 129",
+  "width": 13,
+  "height": 13,
+  "fractionsQuantity": 11,
+  "difficulty": "balancer",
+  "fogOfWar": false,
+  "hexes": [
+    {
+      "i1": 6,
+      "i2": 6,
+      "fraction": 7,
+      "object": "strong_tower"
+    },
+    {
+      "i1": 5,
+      "i2": 6,
+      "fraction": 7,
+      "object": "none"
+    },
+    {
+      "i1": 4,
+      "i2": 6,
+      "fraction": 7,
+      "object": "none"
+    },
+    {
+      "i1": 6,
+      "i2": 7,
+      "fraction": 7,
+      "object": "none"
+    },
+    {
+      "i1": 6,
+      "i2": 8,
+      "fraction": 7,
+      "object": "none"
+    },
+    {
+      "i1": 7,
+      "i2": 5,
+      "fraction": 7,
+      "object": "none"
+    },
+    {
+      "i1": 8,
+      "i2": 4,
+      "fraction": 7,
+      "object": "none"
+    },
+    {
+      "i1": 6,
+      "i2": 5,
+      "fraction": 7,
+      "object": "none"
+    },
+    {
+      "i1": 7,
+      "i2": 6,
+      "fraction": 7,
+      "object": "none"
+    },
+    {
+      "i1": 5,
+      "i2": 7,
+      "fraction": 7,
+      "object": "none"
+    },
+    {
+      "i1": 4,
+      "i2": 5,
+      "fraction": 7,
+      "object": "palm"
+    },
+    {
+      "i1": 3,
+      "i2": 7,
+      "fraction": 7,
+      "object": "palm"
+    },
+    {
+      "i1": 9,
+      "i2": 4,
+      "fraction": 7,
+      "object": "palm"
+    },
+    {
+      "i1": 8,
+      "i2": 3,
+      "fraction": 7,
+      "object": "palm"
+    },
+    {
+      "i1": 7,
+      "i2": 8,
+      "fraction": 7,
+      "object": "palm"
+    },
+    {
+      "i1": 5,
+      "i2": 9,
+      "fraction": 7,
+      "object": "palm"
+    },
+    {
+      "i1": 6,
+      "i2": 3,
+      "fraction": 7,
+      "object": "none"
+    },
+    {
+      "i1": 3,
+      "i2": 9,
+      "fraction": 7,
+      "object": "none"
+    },
+    {
+      "i1": 9,
+      "i2": 6,
+      "fraction": 7,
+      "object": "none"
+    },
+    {
+      "i1": 7,
+      "i2": 3,
+      "fraction": 7,
+      "object": "none"
+    },
+    {
+      "i1": 5,
+      "i2": 4,
+      "fraction": 7,
+      "object": "none"
+    },
+    {
+      "i1": 9,
+      "i2": 5,
+      "fraction": 7,
+      "object": "none"
+    },
+    {
+      "i1": 8,
+      "i2": 7,
+      "fraction": 7,
+      "object": "none"
+    },
+    {
+      "i1": 4,
+      "i2": 9,
+      "fraction": 7,
+      "object": "none"
+    },
+    {
+      "i1": 3,
+      "i2": 8,
+      "fraction": 7,
+      "object": "none"
+    },
+    {
+      "i1": 3,
+      "i2": 10,
+      "fraction": 7,
+      "object": "none"
+    },
+    {
+      "i1": 2,
+      "i2": 9,
+      "fraction": 7,
+      "object": "none"
+    },
+    {
+      "i1": 2,
+      "i2": 10,
+      "fraction": 7,
+      "object": "none"
+    },
+    {
+      "i1": 7,
+      "i2": 2,
+      "fraction": 7,
+      "object": "none"
+    },
+    {
+      "i1": 6,
+      "i2": 2,
+      "fraction": 7,
+      "object": "none"
+    },
+    {
+      "i1": 5,
+      "i2": 3,
+      "fraction": 7,
+      "object": "none"
+    },
+    {
+      "i1": 10,
+      "i2": 5,
+      "fraction": 7,
+      "object": "none"
+    },
+    {
+      "i1": 10,
+      "i2": 6,
+      "fraction": 7,
+      "object": "none"
+    },
+    {
+      "i1": 9,
+      "i2": 7,
+      "fraction": 7,
+      "object": "none"
+    },
+    {
+      "i1": 4,
+      "i2": 3,
+      "fraction": 7,
+      "object": "none"
+    },
+    {
+      "i1": 8,
+      "i2": 1,
+      "fraction": 7,
+      "object": "none"
+    },
+    {
+      "i1": 11,
+      "i2": 4,
+      "fraction": 7,
+      "object": "none"
+    },
+    {
+      "i1": 9,
+      "i2": 8,
+      "fraction": 7,
+      "object": "none"
+    },
+    {
+      "i1": 3,
+      "i2": 11,
+      "fraction": 7,
+      "object": "none"
+    },
+    {
+      "i1": 1,
+      "i2": 9,
+      "fraction": 7,
+      "object": "none"
+    },
+    {
+      "i1": 2,
+      "i2": 6,
+      "fraction": 7,
+      "object": "palm"
+    },
+    {
+      "i1": 2,
+      "i2": 5,
+      "fraction": 7,
+      "object": "none"
+    },
+    {
+      "i1": 1,
+      "i2": 7,
+      "fraction": 7,
+      "object": "none"
+    },
+    {
+      "i1": 6,
+      "i2": 10,
+      "fraction": 7,
+      "object": "palm"
+    },
+    {
+      "i1": 7,
+      "i2": 10,
+      "fraction": 7,
+      "object": "none"
+    },
+    {
+      "i1": 5,
+      "i2": 11,
+      "fraction": 7,
+      "object": "none"
+    },
+    {
+      "i1": 10,
+      "i2": 2,
+      "fraction": 7,
+      "object": "palm"
+    },
+    {
+      "i1": 11,
+      "i2": 2,
+      "fraction": 7,
+      "object": "none"
+    },
+    {
+      "i1": 10,
+      "i2": 1,
+      "fraction": 7,
+      "object": "none"
+    },
+    {
+      "i1": 3,
+      "i2": 3,
+      "fraction": 7,
+      "object": "none"
+    },
+    {
+      "i1": 2,
+      "i2": 4,
+      "fraction": 7,
+      "object": "none"
+    },
+    {
+      "i1": 0,
+      "i2": 9,
+      "fraction": 7,
+      "object": "none"
+    },
+    {
+      "i1": 0,
+      "i2": 8,
+      "fraction": 7,
+      "object": "none"
+    },
+    {
+      "i1": 4,
+      "i2": 12,
+      "fraction": 7,
+      "object": "none"
+    },
+    {
+      "i1": 3,
+      "i2": 12,
+      "fraction": 7,
+      "object": "none"
+    },
+    {
+      "i1": 9,
+      "i2": 9,
+      "fraction": 7,
+      "object": "none"
+    },
+    {
+      "i1": 8,
+      "i2": 10,
+      "fraction": 7,
+      "object": "none"
+    },
+    {
+      "i1": 12,
+      "i2": 2,
+      "fraction": 7,
+      "object": "none"
+    },
+    {
+      "i1": 12,
+      "i2": 3,
+      "fraction": 7,
+      "object": "none"
+    },
+    {
+      "i1": 10,
+      "i2": 0,
+      "fraction": 7,
+      "object": "none"
+    },
+    {
+      "i1": 9,
+      "i2": 0,
+      "fraction": 7,
+      "object": "none"
+    },
+    {
+      "i1": 11,
+      "i2": 1,
+      "fraction": 7,
+      "object": "strong_tower"
+    },
+    {
+      "i1": 6,
+      "i2": 11,
+      "fraction": 7,
+      "object": "strong_tower"
+    },
+    {
+      "i1": 1,
+      "i2": 6,
+      "fraction": 7,
+      "object": "strong_tower"
+    },
+    {
+      "i1": 1,
+      "i2": 10,
+      "fraction": 7,
+      "object": "none"
+    },
+    {
+      "i1": 0,
+      "i2": 10,
+      "fraction": 7,
+      "object": "palm"
+    },
+    {
+      "i1": 2,
+      "i2": 11,
+      "fraction": 7,
+      "object": "none"
+    },
+    {
+      "i1": 2,
+      "i2": 12,
+      "fraction": 7,
+      "object": "palm"
+    },
+    {
+      "i1": 5,
+      "i2": 2,
+      "fraction": 7,
+      "object": "none"
+    },
+    {
+      "i1": 4,
+      "i2": 2,
+      "fraction": 7,
+      "object": "palm"
+    },
+    {
+      "i1": 8,
+      "i2": 0,
+      "fraction": 7,
+      "object": "palm"
+    },
+    {
+      "i1": 7,
+      "i2": 1,
+      "fraction": 7,
+      "object": "none"
+    },
+    {
+      "i1": 11,
+      "i2": 5,
+      "fraction": 7,
+      "object": "none"
+    },
+    {
+      "i1": 12,
+      "i2": 4,
+      "fraction": 7,
+      "object": "palm"
+    },
+    {
+      "i1": 10,
+      "i2": 7,
+      "fraction": 7,
+      "object": "none"
+    },
+    {
+      "i1": 10,
+      "i2": 8,
+      "fraction": 7,
+      "object": "palm"
+    },
+    {
+      "i1": 7,
+      "i2": 0,
+      "fraction": 0,
+      "object": "none"
+    },
+    {
+      "i1": 6,
+      "i2": 1,
+      "fraction": 0,
+      "object": "none"
+    },
+    {
+      "i1": 5,
+      "i2": 1,
+      "fraction": 0,
+      "object": "none"
+    },
+    {
+      "i1": 6,
+      "i2": 0,
+      "fraction": 0,
+      "object": "town"
+    },
+    {
+      "i1": 11,
+      "i2": 6,
+      "fraction": 1,
+      "object": "none"
+    },
+    {
+      "i1": 12,
+      "i2": 6,
+      "fraction": 1,
+      "object": "town"
+    },
+    {
+      "i1": 12,
+      "i2": 5,
+      "fraction": 1,
+      "object": "none"
+    },
+    {
+      "i1": 11,
+      "i2": 7,
+      "fraction": 1,
+      "object": "none"
+    },
+    {
+      "i1": 1,
+      "i2": 11,
+      "fraction": 4,
+      "object": "none"
+    },
+    {
+      "i1": 0,
+      "i2": 11,
+      "fraction": 4,
+      "object": "none"
+    },
+    {
+      "i1": 1,
+      "i2": 12,
+      "fraction": 4,
+      "object": "none"
+    },
+    {
+      "i1": 0,
+      "i2": 12,
+      "fraction": 4,
+      "object": "town"
+    }
+  ],
+  "source": {
+    "javaIndex": 129,
+    "encoding": "level_code",
+    "notes": [
+      "map_name: Камп129"
+    ]
+  }
+}

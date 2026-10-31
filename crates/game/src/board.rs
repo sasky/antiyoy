@@ -118,7 +118,7 @@ impl GameRes {
     }
 }
 
-/// The bundled level's difficulty (level 1: easy), as the AI crate numbers it.
+/// The bundled level's difficulty (level 37, Java 71: balancer), as the AI crate numbers it.
 fn level_difficulty(level: u32) -> Difficulty {
     antiyoy_levels::bundled(level)
         .and_then(|l| Difficulty::from_code(l.difficulty.code()))
@@ -147,15 +147,21 @@ fn build_ais(
         .collect()
 }
 
-/// The bundled level the game plays (level 1, the dev level) and its seed.
-pub const LEVEL: u32 = 1;
-pub const SEED: u64 = 1;
+/// The campaign level the game plays: 37, the converted Java 71 (the board the TS
+/// port shipped as level 1; docs/decisions.md C4), the dev and acceptance map. `main`'s
+/// dev setups use it too.
+pub const LEVEL: u32 = 37;
 
-/// A fresh copy of the bundled level, before the game starts (`GameRes::new` starts it).
+/// A level's seed for `load_level` (capitals) and the AIs: its campaign number (C5).
+pub fn seed_for(level: u32) -> u64 {
+    level as u64
+}
+
+/// A fresh copy of a bundled level, before the game starts (`GameRes::new` starts it).
 /// `main` and `UiCommand::Restart` both build the game from this.
-pub fn level_state() -> State {
-    let level = antiyoy_levels::bundled(LEVEL).expect("bundled level");
-    antiyoy_levels::load_level(&level, SEED)
+pub fn level_state(level: u32) -> State {
+    let data = antiyoy_levels::bundled(level).expect("bundled level");
+    antiyoy_levels::load_level(&data, seed_for(level))
 }
 
 /// What a HUD (or input) may ask for. The HUD only ever reads [`HudSnapshot`] and
@@ -488,7 +494,7 @@ fn handle(g: &mut GameRes, sel: &mut Selection, msg: UiCommand, now: f32) {
             .map_err(|e| e.to_string()),
         UiCommand::Restart => {
             let version = g.version + 1;
-            *g = GameRes::new(level_state(), SEED).with_ai(g.ai_override);
+            *g = GameRes::new(level_state(LEVEL), seed_for(LEVEL)).with_ai(g.ai_override);
             // Views rebuild on a version change, so never reuse an old one.
             g.version = version;
             *sel = Selection::default();
@@ -1483,7 +1489,7 @@ mod save_tests {
     use std::sync::atomic::Ordering;
 
     fn setup() -> (GameRes, Selection, SaveSync, MemStorage) {
-        let g = GameRes::new(level_state(), SEED);
+        let g = GameRes::new(level_state(LEVEL), seed_for(LEVEL));
         let sync = SaveSync {
             enabled: true,
             saved: g.version,
@@ -1534,7 +1540,7 @@ mod save_tests {
         assert_eq!(mem.stores.load(Ordering::Relaxed), 1);
         // The stored game resumes to the same state.
         let save = decode(&mem.load(SAVE_KEY).unwrap()).unwrap();
-        let back = GameRes::resume(save, SEED);
+        let back = GameRes::resume(save, seed_for(LEVEL));
         assert_eq!(back.state, g.state);
         assert_eq!(back.level, LEVEL);
         assert!(!back.undo.can_undo());
@@ -1752,7 +1758,10 @@ mod ai_tests {
     use super::*;
 
     fn level_game() -> (GameRes, Selection) {
-        (GameRes::new(level_state(), SEED), Selection::default())
+        (
+            GameRes::new(level_state(LEVEL), seed_for(LEVEL)),
+            Selection::default(),
+        )
     }
 
     /// Paced steps every `AI_STEP` from `t` until the human's turn (bounded).
@@ -1896,7 +1905,8 @@ mod ai_tests {
         );
 
         // A stall: three seconds without a frame, then frames again.
-        let mut g = GameRes::new(level_state(), SEED).with_ai(Some(Difficulty::Balancer));
+        let mut g =
+            GameRes::new(level_state(LEVEL), seed_for(LEVEL)).with_ai(Some(Difficulty::Balancer));
         let mut sel = Selection::default();
         handle_ui(&mut g, &mut sel, UiCommand::Command(Command::EndTurn), 0.0);
         let v = g.version;
@@ -1940,20 +1950,20 @@ mod ai_tests {
         assert!(sel.placing.is_none());
     }
 
-    /// The level's difficulty (level 1: easy) unless overridden; `Restart` keeps the
-    /// override and rebuilds one AI per fraction.
+    /// The level's difficulty (level 37, Java 71: balancer) unless overridden; `Restart`
+    /// keeps the override and rebuilds one AI per fraction.
     #[test]
     fn difficulty_comes_from_the_level_unless_overridden() {
         let (g, mut sel) = level_game();
-        assert_eq!(g.difficulty, Difficulty::Easy);
-        assert_eq!(g.ais.len(), g.state.game.fractions_quantity as usize);
-        let mut g = g.with_ai(Some(Difficulty::Balancer));
         assert_eq!(g.difficulty, Difficulty::Balancer);
+        assert_eq!(g.ais.len(), g.state.game.fractions_quantity as usize);
+        let mut g = g.with_ai(Some(Difficulty::Easy));
+        assert_eq!(g.difficulty, Difficulty::Easy);
         handle_ui(&mut g, &mut sel, UiCommand::Restart, 0.0);
-        assert_eq!(g.difficulty, Difficulty::Balancer);
-        assert_eq!(g.ais.len(), g.state.game.fractions_quantity as usize);
-        let g = GameRes::new(level_state(), SEED).with_ai(None);
         assert_eq!(g.difficulty, Difficulty::Easy);
+        assert_eq!(g.ais.len(), g.state.game.fractions_quantity as usize);
+        let g = GameRes::new(level_state(LEVEL), seed_for(LEVEL)).with_ai(None);
+        assert_eq!(g.difficulty, Difficulty::Balancer);
     }
 }
 
@@ -1971,9 +1981,10 @@ mod pacing_report {
         const FRAME: f32 = 1.0 / 60.0;
         for difficulty in [Difficulty::Easy, Difficulty::Normal, Difficulty::Balancer] {
             for human_plays in [false, true] {
-                let mut g = GameRes::new(level_state(), SEED).with_ai(Some(difficulty));
+                let mut g =
+                    GameRes::new(level_state(LEVEL), seed_for(LEVEL)).with_ai(Some(difficulty));
                 let mut sel = Selection::default();
-                let mut human = make_ai(difficulty, g.human, SEED ^ 0x5EED);
+                let mut human = make_ai(difficulty, g.human, seed_for(LEVEL) ^ 0x5EED);
                 let (mut t, mut waits, mut counts) = (0.0f32, Vec::new(), Vec::new());
                 for _round in 0..40 {
                     if g.state.game.status != GameStatus::Playing {

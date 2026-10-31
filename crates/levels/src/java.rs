@@ -220,8 +220,28 @@ fn parse_legacy(text: &str, java_index: u32) -> Result<Parsed, ParseError> {
             money,
         };
         if g.iter().any(|&i| cells[i].money != money) {
-            let at = format!("money_mismatch at ({},{})", start.i1, start.i2);
-            notes_mut(&mut data).push(at);
+            // Java's `GameSaver.recreateMap` prepends every hex to `activeHexes`, and each
+            // province takes the token of its first hex in that list: its last token.
+            let java = cells[*g.iter().max().expect("group of 2+")].money;
+            let mut others: Vec<i32> = g
+                .iter()
+                .map(|&i| cells[i].money)
+                .filter(|&m| m != money)
+                .collect();
+            others.sort();
+            others.dedup();
+            let others: Vec<String> = others.iter().map(i32::to_string).collect();
+            let basis = if cells[rep].object == Object::Town {
+                "town"
+            } else {
+                "first"
+            };
+            notes_mut(&mut data).push(format!(
+                "money_mismatch at ({},{}): {basis} {money}, others {}, java {java}",
+                start.i1,
+                start.i2,
+                others.join("/")
+            ));
         }
         starts.push(start);
         members.push(g);
@@ -505,9 +525,11 @@ mod tests {
         let s = "1 4 1 3/5 5 1 3 0 0 10#5 6 1 0 0 0 25#9 9 2 3 0 0 10";
         let p = parse_level(s, 1).unwrap();
         let notes = &p.data.source.as_ref().unwrap().notes;
-        assert_eq!(notes.len(), 1);
-        assert!(notes[0].starts_with("money_mismatch"), "{notes:?}");
-        // the town's token wins
+        // the town's token wins; Java would read the province's last token (25)
+        assert_eq!(
+            notes,
+            &["money_mismatch at (0,0): town 10, others 25, java 25".to_string()]
+        );
         assert!(p.data.provinces.iter().any(|q| q.money == 10));
         assert_eq!(p.data.difficulty, Difficulty::Normal);
     }

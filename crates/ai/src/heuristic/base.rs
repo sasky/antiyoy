@@ -776,7 +776,7 @@ mod tests {
     /// every planned command is legal when replayed and the invariants hold.
     #[test]
     fn easy_normal_hard_play_the_dev_level_legally() {
-        let mut s = load_level(&bundled(1).unwrap(), 3);
+        let mut s = load_level(&bundled(37).unwrap(), 3);
         start(&mut s);
         let mut e = HeuristicAi::new(Easy, 0, 11);
         let mut n = HeuristicAi::new(Normal, 1, 12);

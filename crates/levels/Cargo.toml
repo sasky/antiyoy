@@ -1,6 +1,6 @@
 [package]
 name = "antiyoy-levels"
-description = "Level loader for the TS-port JSON format, plus the bundled levels."
+description = "Level loader for the TS-port JSON format, plus the bundled campaign (converted from the Java level packs)."
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -10,3 +10,9 @@ publish.workspace = true
 antiyoy-core.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+
+[build-dependencies]
+serde_json.workspace = true
+
+[dev-dependencies]
+antiyoy-ai.workspace = true

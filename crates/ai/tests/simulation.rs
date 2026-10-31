@@ -1,6 +1,7 @@
-//! Headless simulation: random-legal-move AIs play level 1 for up to 200 rounds
-//! under fixed seeds, and every `invariant` from specs/*.allium (plus the
-//! model checks in `invariants::check`) is asserted after every command.
+//! Headless simulation: random-legal-move AIs play level 37 (Java 71, the old
+//! level 1) for up to 200 rounds under fixed seeds, and every `invariant` from
+//! specs/*.allium (plus the model checks in `invariants::check`) is asserted after
+//! every command.
 //!
 //! Run in release for speed: `cargo test -p antiyoy-ai --release --test simulation`.
 
@@ -36,7 +37,7 @@ fn play_with(ais: &mut [Box<dyn Ai + Send + Sync>], seed: u64, rounds: u32) -> O
 }
 
 fn run(seed: u64, rounds: u32, mut next: impl FnMut(u8, &State) -> Command) -> Outcome {
-    let mut state = load_level(&bundled(1).unwrap(), seed);
+    let mut state = load_level(&bundled(37).unwrap(), seed);
     check(&state, "load");
     start(&mut state);
     check(&state, "start");
@@ -99,7 +100,7 @@ fn serde_round_trip_mid_game() {
 
 #[test]
 fn rejected_commands_leave_the_state_untouched() {
-    let mut state = load_level(&bundled(1).unwrap(), 9);
+    let mut state = load_level(&bundled(37).unwrap(), 9);
     start(&mut state);
     let before = state.clone();
     let field = state.field.clone();
@@ -129,7 +130,7 @@ fn rejected_commands_leave_the_state_untouched() {
 
 #[test]
 fn undo_restores_snapshots_within_a_turn() {
-    let mut state = load_level(&bundled(1).unwrap(), 5);
+    let mut state = load_level(&bundled(37).unwrap(), 5);
     start(&mut state);
     let mut undo = UndoStack::new();
     let mut ai = RandomAi::new(11);
@@ -201,7 +202,7 @@ fn heuristic_same_seed_replays_identically() {
 #[test]
 fn ai_turn_planning_budget() {
     let seed = 11;
-    let mut state = load_level(&bundled(1).unwrap(), seed);
+    let mut state = load_level(&bundled(37).unwrap(), seed);
     start(&mut state);
     let mut ais: Vec<_> = (0..3u8)
         .map(|f| HeuristicAi::new(Balancer, f, seed ^ ((f as u64) << 16)))

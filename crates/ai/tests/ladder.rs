@@ -1,6 +1,7 @@
 //! Difficulty ladder report (non-gating): every ordered pair of difficulties plays
-//! level 1 over several seeds, fraction 1 against fraction 2 (fraction 0 is an Easy
-//! bystander). Prints a win-rate matrix; asserts nothing about who wins.
+//! level 37 (Java 71, the old level 1) over several seeds, fraction 1 against
+//! fraction 2 (fraction 0 is an Easy bystander). Prints a win-rate matrix; asserts
+//! nothing about who wins.
 //!
 //! `cargo test -p antiyoy-ai --release --test ladder -- --ignored --nocapture`
 
@@ -13,7 +14,7 @@ const SEEDS: u64 = 10;
 
 /// Winner (1 or 2), or None for a draw (both alive at `ROUNDS` with equal hex counts, or both gone; fraction 0 is never consulted).
 fn game(row: Difficulty, col: Difficulty, seed: u64) -> (Option<u8>, [usize; 3]) {
-    let mut state = load_level(&bundled(1).unwrap(), seed);
+    let mut state = load_level(&bundled(37).unwrap(), seed);
     start(&mut state);
     let mut ais: Vec<Box<dyn Ai + Send + Sync>> = vec![
         make_ai(Difficulty::Easy, 0, seed),

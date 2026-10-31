@@ -1108,7 +1108,10 @@ mod tests {
 
     #[test]
     fn restart_reloads_the_level_and_resets_the_selection() {
-        let mut g = GameRes::new(crate::board::level_state(), crate::board::SEED);
+        let mut g = GameRes::new(
+            crate::board::level_state(crate::board::LEVEL),
+            crate::board::seed_for(crate::board::LEVEL),
+        );
         let fresh = g.state.clone();
         let mut sel = Selection::default();
         send(&mut g, &mut sel, UiCommand::Command(Command::EndTurn));

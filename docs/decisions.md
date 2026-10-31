@@ -715,3 +715,67 @@ play a median of 22–26 commands per rival turn (max 44–51); with the cap at 
 (max 4.87 s; with 60 it was 5.7–6.1 s, max 9.73 s). Normal and Balancer play a median of 5–9 commands (max 23), mean wait
 1.25–2.39 s, max 4.12 s; the cap only trims Balancer's longest turns. Reduced motion does not change pacing: the steps are discrete board updates with
 no motion tween. `docs/roadmap.md`, M5 notes.
+
+## Campaign
+
+The authored Java campaign (`android/core/src/yio/tro/antiyoy/gameplay/campaign/`), converted by
+`cargo run -p antiyoy-levels --bin convert-campaign -- android/core/src/yio/tro/antiyoy/gameplay/campaign crates/levels/data/campaign`
+into `crates/levels/data/campaign/NNN.json` plus `manifest.json` (committed) and embedded minified by `crates/levels/build.rs` (M6).
+
+### C1. Numbering, tiers and translation (M6 Task 2)
+The levels come from `LevelPackOne` (only Java 71–80, checked first as `CampaignLevelFactory` does) and `LevelPack2` …
+`LevelPack24`: 121 authored levels (85 legacy, 36 level code; 82 and 33 of them ship). The tutorial (Java 0) and the indices
+with no authored string (Java builds those with a predictable random generator) are not converted. The included levels are
+numbered 1…N in Java-index order: Java 3 is level 1, Java 71 is 37, Java 155 is the last (115). Tiers are Java's index
+ranges (`CampaignLevelFactory`: Easy below 9, Normal 9–23, Hard 24–59, Expert from 60), so the first included level of each
+tier is 1, 5, 11 and 32 (Java 3, 11, 24, 60). Coordinates are moved into a tight box (`i1`, `i2` from 0; `width` =
+max `i1` + 1, `height` = max `i2` + 1). Each file is `name` "Level N", `description` "Antiyoy campaign level <java index>",
+the header's difficulty and fraction count (Java 71 says 7 fractions though only 0–2 hold land; core's turn order skips a
+fraction without a province), and `source` (`javaIndex`, `encoding`, `notes`: level-code `map_name`s, `real_money_ignored`,
+`money_mismatch`). Names are never shown (numbers only). The manifest lists every level, excluded ones with `excluded` and
+no `number` / `file`. Embedded, the campaign is about 1.4 MB of minified JSON (about 65 KB brotli); Task 5 measures it in
+the bundles.
+
+### C2. Starting money per encoding, and the code overrides (M6 Task 2)
+`load_level` gives each `ProvinceStart { i1, i2, money }` to the province holding that hex after `new_state` (no province
+there: ignored, e.g. the `ANTIYOY_STATUS` dev setup). A same-fraction group of one hex gets no `ProvinceStart`: core forms no
+province from one hex (as Java's `detectProvinces`, which needs two).
+- **Legacy**: every hex token carries a money value; Java's `GameSaver.recreateMap` gives each province the token of its
+  `hexList.get(0)`, the first of its hexes `detectProvinces` meets in `activeHexes`, a list `activateHexByString` builds by
+  prepending, so the province's *last* token, not its town. Where a province's tokens agree (all but two) this changes
+  nothing. Where they disagree the converter uses the town's token and records `money_mismatch at (i1,i2): town T, others
+  O, java J`: **Java 90 (level 56)**, the province at (15,10): town 100, other hexes 10 and 80, Java plays **80**, we start it
+  at **100**; **Java 98 (level 64)**, at (0,18): town 250, others 10, Java reads 10, but `setProvinceMoney(7, 21, 500)` sets
+  that very province to 500 in Java and here, so it plays the same. Listed for Cam (Java 90 is the one that differs).
+- **Level code**: Java's campaign path (`AbstractLevelPack.createLevel`) applies neither `real_money` nor the `provinces`
+  section, so every province starts at `STARTING_MONEY`; the 544 authored province entries (names and money) are dropped.
+- **Code overrides**: the nine `setProvinceMoney` calls in `LevelPack4/5/6.onLevelLoaded` (`java::code_overrides`, Java field
+  coordinates) replace that province's money; they run only on the legacy path, and all nine levels are legacy.
+  `java::parse_level` applies them (and the forced fog, C3) itself; the converter never re-applies them and exits non-zero
+  if one misses its province (`override_missed`; none does).
+
+### C3. Exclusions (M6 Task 2) ⚠ conflict
+Excluded with the reason in the manifest, never dropped silently:
+- fog of war: Java 100 and 108 (`applySpecialParameters` in `LevelPack4/6` forces it; legacy path only); no level-code
+  level sets fog in `editor_info`;
+- a goal other than destroying everyone: Java 133 (`goal:destroy_target_kingdom`); diplomacy: none;
+- failing validation: every level is loaded with its number as the seed (C5), started, and must pass `invariants::check`,
+  still be playing, give fraction 0 a province with a town and have two or more fractions. **Java 107** (six towers on
+  lone hexes), **148** and **151** (farms on lone hexes) fail `OrphanHex`. Java keeps buildings on a lone hex (it only treats
+  units there specially, `GameController`), while `provinces.allium` `OrphanHex` destroys them. So 115 levels ship, not the
+  118 the plan expected (all three are Expert tier, after Java 71, so levels 1–37 and the tier firsts are unaffected).
+  **Raised with Cam**: keep them out (now), or have the converter strip the lone buildings per `OrphanHex` (spec over Java;
+  118 ship, three levels altered), or let core accept them (a core change).
+
+### C4. Level 1 is replaced by the converted Java 71, campaign 37 (M6 Task 2)
+The TS port's `level-1.json` was Java 71: the converted level has the same 223 hexes at the same coordinates with the same
+fractions, objects and units (`tests/campaign.rs` keeps the old file as a fixture and compares). Its header differs from
+what the TS port wrote: 7 fractions (TS: 3) and **Balancer** (TS: easy), so the dev map's rivals now play Balancer
+unless `ANTIYOY_AI` / `?ai=` says otherwise (A9's "level 1: easy" measurements were taken on the old header).
+`board::LEVEL` is 37; `data/level-1.json` is gone and `bundled(1)` is Java 3. The pre-M6 save fixture still decodes
+(level 1 exists); Task 4 bumps `SAVE_VERSION` and re-records it.
+
+### C5. A level's seed is its campaign number (M6 Task 2, the builder's call)
+`load_level(data, n)` for level `n`, and `board::seed_for(n) = n` replaces the constant `SEED` (1): capitals placed by
+`place_capital` and the AI streams (A1, I10: "`SEED`" there now reads `seed_for(level)`) differ per level but replay the
+same for the same level.

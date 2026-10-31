@@ -1,15 +1,26 @@
 //! Level loading (campaign.allium LoadMap) for the TS-port JSON format, plus the
-//! bundled levels.
+//! bundled campaign.
 //!
 //! Format: `{ name, description?, width, height, fractionsQuantity, difficulty,
-//! fogOfWar, hexes: [{ i1, i2, fraction, object, unit?: { strength } }] }`.
-//! Coordinates not listed are water. A later entry for the same cell replaces an
-//! earlier one (as the TS loader does).
+//! fogOfWar, hexes: [{ i1, i2, fraction, object, unit?: { strength } }],
+//! provinces?: [{ i1, i2, money }], source? }`. Coordinates not listed are water. A
+//! later entry for the same cell replaces an earlier one (as the TS loader does).
+//!
+//! The campaign is `data/campaign/NNN.json` plus `manifest.json`, written by the
+//! `convert-campaign` binary from the Java level packs and embedded minified by
+//! `build.rs` (docs/decisions.md C1–C5).
 
 use antiyoy_core::{Coord, Field, Object, State, Unit, new_state};
 use serde::{Deserialize, Serialize};
+use std::sync::OnceLock;
 
 pub mod java;
+
+pub use java::Tier;
+
+mod embedded {
+    include!(concat!(env!("OUT_DIR"), "/campaign.rs"));
+}
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct LevelUnit {
@@ -96,8 +107,9 @@ impl LevelData {
 
 /// Build the initial state: hexes from the data (everything else water), units
 /// not yet ready, provinces detected with starting money and capitals placed using
-/// `seed`. The game is not started; call `antiyoy_core::start` to run turn 0's
-/// turn-start phases.
+/// `seed`, then each `ProvinceStart`'s money given to the province holding that hex
+/// (none there: ignored). The game is not started; call `antiyoy_core::start` to run
+/// turn 0's turn-start phases.
 pub fn load_level(data: &LevelData, seed: u64) -> State {
     let mut field = Field::water(data.width, data.height);
     for h in &data.hexes {
@@ -110,16 +122,101 @@ pub fn load_level(data: &LevelData, seed: u64) -> State {
         hex.object = h.object;
         hex.unit = h.unit.as_ref().map(|u| Unit::new(u.strength, false));
     }
-    new_state(field, data.fractions_quantity, seed)
+    let mut state = new_state(field, data.fractions_quantity, seed);
+    for p in &data.provinces {
+        if let Some(i) = state.province_index_at(Coord::new(p.i1, p.i2)) {
+            state.provinces[i].money = p.money;
+        }
+    }
+    state
 }
 
-/// Bundled campaign levels, by 1-based index.
-pub fn bundled(index: u32) -> Option<LevelData> {
-    let json = match index {
-        1 => include_str!("../data/level-1.json"),
-        _ => return None,
-    };
+/// The campaign level with this number (1-based, as in the manifest).
+pub fn bundled(number: u32) -> Option<LevelData> {
+    let (_, json) = embedded::CAMPAIGN.iter().find(|(n, _)| *n == number)?;
     Some(LevelData::from_json(json).expect("bundled level parses"))
+}
+
+/// One `manifest.json` entry, as `convert-campaign` writes it. Excluded levels carry
+/// `excluded` and no `number` / `file`; a level that failed to parse has only
+/// `javaIndex`, `tier` and `excluded`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ManifestEntry {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub number: Option<u32>,
+    pub java_index: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub file: Option<String>,
+    pub tier: Tier,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub excluded: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub difficulty: Option<Difficulty>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fractions: Option<u8>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hexes: Option<usize>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub width: Option<i32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub height: Option<i32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub encoding: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub notes: Option<Vec<String>>,
+}
+
+/// An included campaign level, for the level select.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct LevelInfo {
+    pub number: u32,
+    pub java_index: u32,
+    pub tier: Tier,
+    pub difficulty: Difficulty,
+    pub fractions: u8,
+    pub hexes: usize,
+}
+
+/// The included campaign levels in order (numbers 1…N, Java-index order).
+pub fn campaign() -> &'static [LevelInfo] {
+    static CAMPAIGN: OnceLock<Vec<LevelInfo>> = OnceLock::new();
+    CAMPAIGN.get_or_init(|| {
+        let entries: Vec<ManifestEntry> =
+            serde_json::from_str(embedded::MANIFEST_JSON).expect("manifest parses");
+        entries
+            .into_iter()
+            .filter_map(|e| {
+                Some(LevelInfo {
+                    number: e.number?,
+                    java_index: e.java_index,
+                    tier: e.tier,
+                    difficulty: e.difficulty.expect("included level has a difficulty"),
+                    fractions: e.fractions.expect("included level has fractions"),
+                    hexes: e.hexes.expect("included level has hexes"),
+                })
+            })
+            .collect()
+    })
+}
+
+/// The included level after `number`, or `None` after the last (or for a number that
+/// is not in the campaign).
+pub fn next_level(number: u32) -> Option<u32> {
+    let levels = campaign();
+    let i = levels.iter().position(|l| l.number == number)?;
+    levels.get(i + 1).map(|l| l.number)
+}
+
+/// The first included level of each tier, in order (always unlocked, as Java's
+/// `CampaignProgressManager.isLevelLocked`).
+pub fn tier_firsts() -> impl Iterator<Item = u32> {
+    let levels = campaign();
+    levels
+        .iter()
+        .enumerate()
+        .filter(move |&(i, l)| i == 0 || levels[i - 1].tier != l.tier)
+        .map(|(_, l)| l.number)
 }
 
 #[cfg(test)]
@@ -162,9 +259,11 @@ mod tests {
         }
     }
 
+    /// The TS port's level 1 is campaign 37 now (Java 71, the same board; docs/decisions.md
+    /// C4), so the `level1_*` cases run on it.
     fn level1() -> (LevelData, State) {
-        let data = bundled(1).unwrap();
-        let state = load_level(&data, 1);
+        let data = bundled(37).unwrap();
+        let state = load_level(&data, 37);
         (data, state)
     }
 
@@ -244,7 +343,10 @@ mod tests {
 
     #[test]
     fn level1_has_3_factions() {
-        assert_eq!(level1().1.game.fractions_quantity, 3);
+        // Java 71's header says 7 fractions; three of them hold land (the TS port said 3).
+        let (_, s) = level1();
+        assert_eq!(s.game.fractions_quantity, 7);
+        assert_eq!(s.alive_fractions(), vec![0, 1, 2]);
     }
 
     #[test]
@@ -284,7 +386,7 @@ mod tests {
 
     #[test]
     fn round_trips_through_json() {
-        let d = bundled(1).unwrap();
+        let d = bundled(37).unwrap();
         let back = LevelData::from_json(&serde_json::to_string(&d).unwrap()).unwrap();
         assert_eq!(d, back);
     }

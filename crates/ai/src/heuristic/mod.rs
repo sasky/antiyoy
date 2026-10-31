@@ -281,7 +281,7 @@ mod tests {
 
     /// Dev level (3 fractions) at fraction 1's turn.
     fn state_at_fraction_1() -> State {
-        let mut s = load_level(&bundled(1).unwrap(), 3);
+        let mut s = load_level(&bundled(37).unwrap(), 3);
         start(&mut s);
         while s.game.current_turn != 1 {
             apply(&mut s, Command::EndTurn).unwrap();

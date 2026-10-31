@@ -15,7 +15,7 @@
 //! (web: `?placeholders`); `ANTIYOY_ZOOM=<f32>` sets the starting zoom (clamped to
 //! 0.7..1.6); `ANTIYOY_LOOK=i1,i2` centres the camera on that hex; `ANTIYOY_SHOWCASE=1`
 //! fills the human's province with units 1-4, tower, fortress, farm, pine, palm and grave
-//! (coordinates go to stderr as `showcase: ...`); `ANTIYOY_STATUS=won|lost` loads level 1
+//! (coordinates go to stderr as `showcase: ...`); `ANTIYOY_STATUS=won|lost` loads `LEVEL`
 //! with every rival (won) or human (lost) hex turned neutral, then ends the first turn
 //! through `UiCommand`, so core's end-of-turn check decides the result (the game-over
 //! overlay; RETRY restarts the real level). `SHOWCASE`, `STATUS`, `SCREENSHOT`, `SELECT`,
@@ -76,7 +76,7 @@ fn main() {
         resolution.set(logical.x, logical.y);
     }
     #[allow(unused_mut)]
-    let mut state = level_state();
+    let mut state = level_state(LEVEL);
     // Dev sessions (the level state replaced, or a scripted screenshot, selection,
     // placement or camera) neither resume nor write a save (docs/decisions.md I10).
     #[allow(unused_mut)]
@@ -102,16 +102,17 @@ fn main() {
         match storage::decode(&json) {
             Some(save) => {
                 note = Some(match save.level {
-                    1 => "save: resumed level 1",
+                    LEVEL => "save: resumed level 37",
                     _ => "save: resumed",
                 });
-                game = Some(GameRes::resume(save, SEED));
+                let seed = seed_for(save.level);
+                game = Some(GameRes::resume(save, seed));
             }
             None => note = Some("save: ignoring unreadable save"),
         }
     }
     let game = game
-        .unwrap_or_else(|| GameRes::new(state, SEED))
+        .unwrap_or_else(|| GameRes::new(state, seed_for(LEVEL)))
         .with_ai(platform.ai_override);
     let sync = SaveSync {
         enabled: !dev_state,
@@ -346,7 +347,7 @@ fn level_without(lost: bool) -> antiyoy_core::State {
         "status: level {LEVEL} without {} land; ending the first turn",
         if lost { "human" } else { "rival" }
     );
-    antiyoy_levels::load_level(&level, SEED)
+    antiyoy_levels::load_level(&level, seed_for(LEVEL))
 }
 
 /// Native-only helpers for screenshots and inspection.
