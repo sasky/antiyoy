@@ -995,6 +995,9 @@ pub struct BoardIndex {
     /// The placement targets last drawn (`None`: not placing).
     seen_placing: Option<Vec<Target>>,
     tiles_spawned: bool,
+    /// The level whose tiles are spawned: a new game of another level (NEXT, while the
+    /// game shows) respawns them before anything syncs against the new field.
+    level: Option<u32>,
 }
 
 /// `OnExit(Screen::Playing)`: despawns the board (tiles, pieces, Light Tents, selection
@@ -1055,7 +1058,12 @@ pub fn sync_board(
         platform.reduced_motion,
     );
     let placing = selection.placing.as_ref().map(|p| p.targets.as_slice());
-    if index.seen == key && index.seen_placing.as_deref() == placing && index.tiles_spawned {
+    let new_board = index.level != Some(game.level);
+    if index.seen == key
+        && index.seen_placing.as_deref() == placing
+        && index.tiles_spawned
+        && !new_board
+    {
         return;
     }
     let lib_changed = index.seen.1 != lib.version;
@@ -1084,7 +1092,7 @@ pub fn sync_board(
         };
         (fraction, v)
     };
-    if !index.tiles_spawned || lib_changed {
+    if !index.tiles_spawned || lib_changed || new_board {
         for (e, _, _) in &tiles {
             commands.entity(e).despawn();
         }
@@ -1106,9 +1114,14 @@ pub fn sync_board(
             });
         }
         index.tiles_spawned = true;
+        index.level = Some(game.level);
     } else {
         for (_, mut tile, children) in &mut tiles {
-            let hex = state.field.hex(tile.coord);
+            // A tile of another field (a path that skipped the respawn) waits a frame
+            // rather than panicking off the board.
+            let Some(hex) = state.field.get(tile.coord) else {
+                continue;
+            };
             let look = look_of(tile.coord, hex.fraction);
             if tile.look == look {
                 continue;

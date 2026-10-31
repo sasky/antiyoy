@@ -455,6 +455,27 @@ impl ModelLibrary {
         self.pending.iter().map(|(_, h)| h)
     }
 
+    /// Every model as its procedural placeholder, nothing pending (tests that spawn the
+    /// board without an asset server).
+    #[cfg(test)]
+    pub fn placeholders(meshes: &mut Assets<Mesh>) -> Self {
+        let models = NAMES
+            .iter()
+            .map(|&name| {
+                let parts = build(name)
+                    .into_meshes()
+                    .into_iter()
+                    .map(|(k, m)| (k, meshes.add(m)))
+                    .collect();
+                (name, Model { parts })
+            })
+            .collect();
+        Self {
+            models,
+            ..Self::empty()
+        }
+    }
+
     /// No models and nothing pending (tests of systems that only read the library).
     #[cfg(test)]
     pub fn empty() -> Self {

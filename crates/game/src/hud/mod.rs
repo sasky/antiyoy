@@ -101,7 +101,12 @@ impl Plugin for HudPlugin {
             // After picking has sent this frame's press, release and click events.
             .add_systems(
                 PreUpdate,
-                widgets::finish_fast_taps.after(bevy::picking::PickingSystems::Last),
+                (
+                    widgets::finish_fast_taps.after(bevy::picking::PickingSystems::Last),
+                    levels::reset_drag_on_press
+                        .after(bevy::picking::PickingSystems::Input)
+                        .before(bevy::picking::PickingSystems::Hover),
+                ),
             )
             .add_systems(
                 Update,

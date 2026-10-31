@@ -13,8 +13,9 @@
 
 use antiyoy_levels::{Difficulty, Tier, campaign};
 use bevy::input::mouse::MouseScrollUnit;
-use bevy::picking::events::{PointerDrag, PointerPress, PointerScroll};
+use bevy::picking::events::{PointerDrag, PointerScroll};
 use bevy::picking::hover::Hovered;
+use bevy::picking::pointer::{PointerAction, PointerButton, PointerInput};
 use bevy::prelude::*;
 use bevy::ui::InteractionDisabled;
 use bevy::ui_widgets::{Activate, observe};
@@ -165,8 +166,22 @@ pub struct AbandonBody;
 
 /// The current press has moved past `DRAG_THRESHOLD`: its release is a scroll, not a
 /// tap on the cell under it (bevy_picking clicks whatever the press and release share).
+/// Cleared by every new press (`reset_drag_on_press`).
 #[derive(Resource, Default, Debug)]
 pub struct LevelDrag(pub bool);
+
+/// Clears `LevelDrag` when any pointer goes down, before picking turns this frame's
+/// input into press, drag and click events (`PreUpdate`, between `PickingSystems::Input`
+/// and `Hover`). Read from the raw input because a button stops its `PointerPress` from
+/// bubbling to the column (bevy_ui_widgets `button_on_pointer_down`).
+pub fn reset_drag_on_press(mut inputs: MessageReader<PointerInput>, mut drag: ResMut<LevelDrag>) {
+    let pressed = inputs
+        .read()
+        .any(|i| matches!(i.action, PointerAction::Press(PointerButton::Primary)));
+    if pressed && drag.0 {
+        drag.0 = false;
+    }
+}
 
 pub fn tier_label(tier: Tier) -> &'static str {
     match tier {
@@ -489,9 +504,6 @@ fn spawn_column(
     // Wheel and drag scroll the column (`scroll.rs` in the Bevy examples, plus drag).
     commands
         .entity(scroll)
-        .observe(|_: On<PointerPress>, mut drag: ResMut<LevelDrag>| {
-            drag.0 = false;
-        })
         .observe(
             move |ev: On<PointerDrag>,
                   mut drag: ResMut<LevelDrag>,
@@ -799,11 +811,92 @@ mod tests {
         );
     }
 
-    /// Every level gets a cell; locked ones are disabled, the rest send `StartLevel`;
-    /// a press that scrolled starts nothing.
+    /// A tap through bevy_ui_widgets' own button path (press, then click on the cell):
+    /// a locked cell's `InteractionDisabled` keeps it from activating, so it sends no
+    /// `StartLevel`; an unlocked one does.
     #[test]
-    fn cells_start_their_level_unless_locked_or_dragged() {
-        let save = SaveInfo::new(3, 5);
+    fn a_locked_cell_sends_nothing_when_tapped() {
+        use bevy::camera::RenderTarget;
+        use bevy::picking::backend::HitData;
+        use bevy::picking::events::{Pointer, PointerClick, PointerPress};
+        use bevy::picking::pointer::{Location, PointerId};
+        use bevy::window::WindowRef;
+        let mut app = levels_app(None);
+        app.add_plugins(bevy::ui_widgets::ButtonPlugin);
+        app.update();
+        let window = app.world_mut().spawn_empty().id();
+        let camera = app.world_mut().spawn_empty().id();
+        let location = Location {
+            target: RenderTarget::Window(WindowRef::Entity(window))
+                .normalize(None)
+                .unwrap(),
+            position: Vec2::new(10.0, 10.0),
+        };
+        let tap = |app: &mut App, entity: Entity| -> Vec<UiCommand> {
+            let pointer = Pointer::new(PointerId::Mouse, location.clone());
+            let hit = HitData::new(camera, 0.0, None, None);
+            app.world_mut().trigger(PointerPress {
+                entity,
+                pointer: pointer.clone(),
+                button: PointerButton::Primary,
+                hit: hit.clone(),
+                count: 1,
+            });
+            app.world_mut().flush();
+            app.world_mut().trigger(PointerClick {
+                entity,
+                pointer,
+                button: PointerButton::Primary,
+                hit,
+                duration: std::time::Duration::from_millis(80),
+                count: 1,
+            });
+            app.world_mut().flush();
+            app.world_mut()
+                .resource_mut::<Messages<UiCommand>>()
+                .drain()
+                .collect()
+        };
+        let cells = cell_entities(&mut app);
+        let cell = |n: u32| cells.iter().find(|c| c.1 == n).unwrap();
+        assert!(cell(2).2, "level 2 is locked");
+        assert_eq!(tap(&mut app, cell(2).0), vec![]);
+        assert!(!cell(5).2);
+        assert_eq!(tap(&mut app, cell(5).0), vec![UiCommand::StartLevel(5)]);
+    }
+
+    /// A drag that scrolled swallows its own click only: the next press clears it.
+    #[test]
+    fn a_new_press_clears_the_drag() {
+        use bevy::camera::RenderTarget;
+        use bevy::picking::pointer::{Location, PointerId};
+        use bevy::window::WindowRef;
+        let mut world = World::new();
+        world.init_resource::<Messages<PointerInput>>();
+        world.insert_resource(LevelDrag(true));
+        let window = world.spawn_empty().id();
+        let location = Location {
+            target: RenderTarget::Window(WindowRef::Entity(window))
+                .normalize(None)
+                .unwrap(),
+            position: Vec2::ZERO,
+        };
+        let system = world.register_system(reset_drag_on_press);
+        world.run_system(system).unwrap();
+        assert!(world.resource::<LevelDrag>().0, "no press, no change");
+        world
+            .resource_mut::<Messages<PointerInput>>()
+            .write(PointerInput::new(
+                PointerId::Touch(1),
+                location,
+                PointerAction::Press(PointerButton::Primary),
+            ));
+        world.run_system(system).unwrap();
+        assert!(!world.resource::<LevelDrag>().0);
+    }
+
+    /// The level select for `save`, built (one update not yet run).
+    fn levels_app(save: Option<SaveInfo>) -> App {
         let mut app = App::new();
         app.add_plugins((MinimalPlugins, bevy::asset::AssetPlugin::default()))
             .init_asset::<Image>()
@@ -811,8 +904,8 @@ mod tests {
             .add_message::<UiCommand>()
             .insert_resource(HudSnapshot {
                 screen: Screen::Levels,
-                levels: level_cells(Some(save)),
-                save: Some(save),
+                levels: level_cells(save),
+                save,
                 total: campaign().len() as u32,
                 ..default()
             })
@@ -825,11 +918,25 @@ mod tests {
             .add_systems(Update, (build_levels, sync_levels).chain());
         app.world_mut().spawn((Window::default(), PrimaryWindow));
         app.world_mut().spawn((HudRoot, Node::default()));
-        app.update();
+        app
+    }
+
+    /// (entity, level, locked) of every cell.
+    fn cell_entities(app: &mut App) -> Vec<(Entity, u32, bool)> {
         let mut q = app
             .world_mut()
             .query::<(Entity, &LevelCellButton, Has<InteractionDisabled>)>();
-        let cells: Vec<_> = q.iter(app.world()).map(|(e, c, d)| (e, c.0, d)).collect();
+        q.iter(app.world()).map(|(e, c, d)| (e, c.0, d)).collect()
+    }
+
+    /// Every level gets a cell; locked ones are disabled, the rest send `StartLevel`;
+    /// a press that scrolled starts nothing.
+    #[test]
+    fn cells_start_their_level_unless_locked_or_dragged() {
+        let save = SaveInfo::new(3, 5);
+        let mut app = levels_app(Some(save));
+        app.update();
+        let cells = cell_entities(&mut app);
         assert_eq!(cells.len(), campaign().len());
         let open: Vec<u32> = cells.iter().filter(|c| !c.2).map(|c| c.1).collect();
         let mut want: Vec<u32> = tier_firsts().chain([3]).collect();

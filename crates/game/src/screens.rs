@@ -231,8 +231,9 @@ fn resume(
 pub struct NewGame(pub bool);
 
 /// Applies the screen commands (`UiCommand::is_screen`) after the game's own
-/// (`apply_ui_commands`), moving to the screen they lead to. Moving to `Playing` with
-/// a new game re-enters it even from `Playing` (NEXT), which despawns the old board.
+/// (`apply_ui_commands`), moving to the screen they lead to. A new game started while
+/// the game shows (NEXT) stays on `Playing`: `sync_board` sees the new level and
+/// respawns the board in the same frame (`BoardIndex` keys its tiles on the level).
 #[allow(clippy::too_many_arguments)]
 pub fn apply_screen_commands(
     mut msgs: MessageReader<UiCommand>,
@@ -243,6 +244,7 @@ pub fn apply_screen_commands(
     screen: Res<State<Screen>>,
     mut next: ResMut<NextState<Screen>>,
     mut new_game: ResMut<NewGame>,
+    mut rig: Option<ResMut<CameraRig>>,
     mut redraw: MessageWriter<RequestRedraw>,
 ) {
     for &msg in msgs.read().filter(|m| m.is_screen()) {
@@ -250,12 +252,19 @@ pub fn apply_screen_commands(
         else {
             continue;
         };
-        if flow.new_game {
-            new_game.0 = true;
-        }
-        if flow.new_game || flow.to != *screen.get() {
+        if flow.to != *screen.get() {
+            // `OnEnter(Playing)` frames a new game.
+            new_game.0 |= flow.new_game;
             info!("screen: {} (level {})", flow.to.name(), game.level);
             next.set(flow.to);
+        } else if flow.new_game {
+            // A new game while it shows (NEXT): no re-entry, which would only land next
+            // frame (`StateTransition` runs before `Update`); `sync_board` respawns the
+            // board for the new level this frame, and the camera frames it now.
+            info!("screen: {} (level {})", flow.to.name(), game.level);
+            if let Some(rig) = rig.as_deref_mut() {
+                rig.frame(&game);
+            }
         }
         // The transition happens next frame; render on demand would wait for input.
         redraw.write(RequestRedraw);
@@ -444,8 +453,96 @@ mod tests {
         assert_eq!(unlocked, tier_firsts().count());
     }
 
+    /// NEXT from inside the game, with the real system order of `main` (commands, then
+    /// `sync_board`): level 9's tiles must not be synced against level 10's field (122 of
+    /// them lie off it), and the new board is spawned whole.
+    #[test]
+    fn next_level_respawns_the_board_before_it_syncs() {
+        use crate::board::sync_board;
+        use crate::materials::MaterialLibrary;
+        use crate::models::ModelLibrary;
+        let mut app = App::new();
+        app.add_plugins((
+            MinimalPlugins,
+            bevy::state::app::StatesPlugin,
+            bevy::asset::AssetPlugin::default(),
+        ))
+        .init_asset::<Mesh>()
+        .init_asset::<StandardMaterial>()
+        .insert_resource(GameRes::start_level(9))
+        .init_resource::<Selection>()
+        .init_resource::<HudSnapshot>()
+        .init_resource::<BoardIndex>()
+        .init_resource::<MaterialLibrary>()
+        .insert_resource(crate::platform::Platform {
+            reduced_motion: false,
+            dpr: 1.0,
+            phone: false,
+            pulse_fps: 30.0,
+            safe_area: [0.0; 4],
+            ai_override: None,
+            ai_instant: true,
+            level: None,
+        })
+        .insert_resource(sync_with(None))
+        .insert_resource(GameStorage(Box::new(MemStorage::default())))
+        .add_message::<UiCommand>()
+        .add_message::<RequestRedraw>()
+        .add_systems(
+            Update,
+            (
+                apply_ui_commands,
+                apply_screen_commands,
+                sync_board.run_if(in_state(Screen::Playing)),
+                sync_screen,
+            )
+                .chain(),
+        );
+        let lib = ModelLibrary::placeholders(&mut app.world_mut().resource_mut::<Assets<Mesh>>());
+        app.insert_resource(lib);
+        add(&mut app, Screen::Playing);
+        // The board's tiles: their coords, which must all be land of the current game.
+        let tiles = |app: &mut App| -> Vec<Coord> {
+            let mut q = app.world_mut().query::<&TileView>();
+            let mut v: Vec<Coord> = q.iter(app.world()).map(|t| t.coord).collect();
+            v.sort_by_key(|c| (c.i1, c.i2));
+            v
+        };
+        let land = |app: &App| -> Vec<Coord> {
+            let g = app.world().resource::<GameRes>();
+            let mut v: Vec<Coord> = g.state.field.active_hexes().map(|h| h.coord).collect();
+            v.sort_by_key(|c| (c.i1, c.i2));
+            v
+        };
+        app.update();
+        app.update();
+        assert_eq!(tiles(&mut app), land(&app), "level 9's board");
+        let old = tiles(&mut app);
+        assert_eq!(next_level(9), Some(10));
+        app.world_mut().write_message(UiCommand::NextLevel);
+        for _ in 0..3 {
+            app.update();
+        }
+        assert_eq!(app.world().resource::<GameRes>().level, 10);
+        assert_eq!(
+            *app.world().resource::<State<Screen>>().get(),
+            Screen::Playing
+        );
+        let new = tiles(&mut app);
+        assert_eq!(new, land(&app), "level 10's board, whole");
+        assert_ne!(new, old);
+        // RESTART replaces the game in place on the same level: the same field, so the
+        // tiles stay and sync against it.
+        app.world_mut().write_message(UiCommand::Restart);
+        for _ in 0..2 {
+            app.update();
+        }
+        assert_eq!(app.world().resource::<GameRes>().level, 10);
+        assert_eq!(tiles(&mut app), land(&app));
+    }
+
     /// The flow through real state transitions: the board's entities go when the game
-    /// is left (the floor stays), a level starts on its own board, NEXT re-enters.
+    /// is left (the floor stays), a level starts on its own board, NEXT stays in it.
     #[test]
     fn leaving_the_game_despawns_the_board_and_keeps_the_floor() {
         let mut app = App::new();
@@ -504,12 +601,11 @@ mod tests {
         assert_eq!(app.world().resource::<GameRes>().level, 5);
         assert_eq!(app.world().resource::<HudSnapshot>().next_level, Some(6));
 
-        // NEXT from the game: the same screen, entered again for the new board.
-        let board = spawn_board(&mut app);
+        // NEXT from the game: the same screen, the next level (`sync_board` respawns
+        // the board: `next_level_respawns_the_board_before_it_syncs`).
         send(&mut app, UiCommand::NextLevel);
         assert_eq!(screen(&app), Screen::Playing);
         assert_eq!(app.world().resource::<GameRes>().level, 6);
-        assert_eq!(alive(&app, &board), 0, "the old board is gone");
         assert_eq!(alive(&app, &[floor]), 1);
     }
 }
