@@ -105,13 +105,10 @@ and icons, everything the first frame waits for and is what the 10 s ceiling jud
   Cam's prompt; the planning session cannot push).
 - AI turn time (< 100 ms, Budget table): measured in M5 Task 5, see M5 notes.
 - Cam: the M5 exit play-through by hand: a Normal win, and a real fight on Balancer.
-- Cam: apply the M5 `CLAUDE.md` lines (the planning session, not the builders): `ANTIYOY_AI=<difficulty>`,
-  `ANTIYOY_AI_INSTANT=1`, `?ai=<name>|instant`, the ladder and `pacing_report` commands, `check.mjs` passing `?ai=instant`,
-  the debug-reduced simulation note, and replacing the stale "`RandomAi` (random legal moves) now; heuristic AI later" line.
-- Cam's decision: the rival pacing cap for Easy (ruling R24 keeps `AI_PACED_COMMANDS` = 60 and `AI_STEP` = 0.12 s for now).
-  Easy rival turns run a median 22–26 / max 44–51 commands, a mean wait of 5.7–6.1 s per round (max 9.73 s). Recommend
-  `AI_PACED_COMMANDS` ≈ 20 (a turn longer than that finishes at once, capping the wait near 2.4 s per rival), or a per-rival-turn
-  time budget (for example 1.5 s, then the rest at once).
+- Done 2026-10-31 on Cam's word: the M5 `CLAUDE.md` lines (`ANTIYOY_AI`, `ANTIYOY_AI_INSTANT`, `?ai=`, the ladder
+  and `pacing_report` commands, the debug-reduced simulation note, the `crates/ai` layout row).
+- Settled 2026-10-31 by Cam: the rival pacing cap is `AI_PACED_COMMANDS` = 20 (was 60; `AI_STEP` stays 0.12 s), so a rival
+  shows at most 2.4 s of moves. Easy (the default) now waits a mean 4.2–4.3 s per round, max 4.87 s (was 5.7–6.1 s, max 9.73 s).
 
 Settled 2026-10-31 by Cam, all as recommended: the budget (above); floor grid lines in the tile gaps stay
 (V8); the floating beacon, tip and crown stay as drawn (V10); the neutral tile top's +3 red is inside a new
@@ -261,8 +258,8 @@ even: Easy vs Easy 7/3 and Normal vs Normal 9/1 favour fraction 1, while from Ha
 ### Rival pacing in the game (M5 Task 6)
 
 The game plays level 1's difficulty (easy) unless overridden (`ANTIYOY_AI=<name>`, web `?ai=<name>`); rivals play one
-command per 0.12 s, the rest of a rival turn at once after 60 commands (decisions A9). Measured 2026-10-31 on level 1, rivals
-overridden to Normal and to Balancer:
+command per 0.12 s, the rest of a rival turn at once after 20 commands (decisions A9; 60 until Cam set 20 on 2026-10-31, see
+the cap re-measure below). Measured 2026-10-31 on level 1, rivals overridden to Normal and to Balancer:
 
 - Headless, through the real seam at a 60 fps frame clock (`cargo test -p antiyoy-game --release pacing_report --
   --ignored --nocapture`, up to 40 rounds). The step clock advances by exactly 0.12 s per command, so frames do not stretch
@@ -283,6 +280,20 @@ overridden to Normal and to Balancer:
 
   No rival turn on level 1 reached the 60-command collapse. Round 0 is 11 commands, 1.33 s, against Normal and 12 commands,
   1.45 s, against Balancer.
+
+  Re-measured with the cap at 20 (same command, 2026-10-31). Command counts are unchanged (the cap only changes what is
+  shown); the waits:
+
+  | Rivals | Human | Wait for the human's turn (mean / max), cap 20 | (cap 60) |
+  |---|---|---|---|
+  | Normal | passive | 1.25 s / 2.17 s | same |
+  | Normal | Normal AI | 1.25 s / 1.93 s | same |
+  | Balancer | passive | 2.39 s / 4.12 s | 2.42 s / 4.45 s |
+  | Balancer | Balancer AI | 1.56 s / 3.48 s | same |
+  | Easy (the default) | passive | 4.27 s / 4.87 s | 6.07 s / 9.73 s |
+  | Easy (the default) | Easy AI | 4.21 s / 4.87 s | 5.72 s / 8.88 s |
+
+  With two rivals a round now shows at most 4.8 s of rival moves (2 × 20 × 0.12 s) plus the step after each burst.
 - In the browser (WebGPU, probe bundle, key E, the game's `ai:` log lines): the first four rounds took 1.33, 1.08, 1.08,
   1.08 s against Normal and 1.45, 1.45, 1.57, 1.57 s against Balancer, the same as the headless figures; an E pressed
   while the rivals moved was refused every round (`… ignored: the rivals are moving`).

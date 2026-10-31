@@ -704,13 +704,14 @@ END TURN no longer plays the rivals inside `handle_ui`. `board::step_rivals` (Up
 current rival's next command each time its step clock falls `AI_STEP` = 0.12 s behind the frame time, bumps `version` (the
 board redraws each step) and keeps frames coming while the rivals move. The clock starts at END TURN and advances by exactly
 0.12 s per command, so frame timing does not stretch the cadence (at 60 fps each step would otherwise land on the 8th
-frame, 0.133 s), but it never lags more than one step behind: after a stall at most one extra command follows. After `AI_PACED_COMMANDS` = 60 commands in one rival
-turn the rest of that turn plays at once; 500 commands per rival turn is the hard stop. `Platform.ai_instant`
+frame, 0.133 s), but it never lags more than one step behind: after a stall at most one extra command follows. After `AI_PACED_COMMANDS` = 20 commands in one rival
+turn the rest of that turn plays at once (60 in the plan; Cam set 20 on 2026-10-31 after the Easy measurements below, so a
+rival shows at most 2.4 s of moves); 500 commands per rival turn is the hard stop. `Platform.ai_instant`
 (`ANTIYOY_AI_INSTANT=1`, `?ai=instant`, always in `check.mjs`) plays every rival turn at once. While the rivals move,
 `Command`, `Undo`, `Tray` and `Strength` are refused (E would otherwise end the rival's turn). When the human's turn starts
 (core's `TurnStarted` for the human, on either path) the unit, province, placement and sheet are dropped (I4). The
 difficulty is the level's (level 1: easy) unless `ANTIYOY_AI=<name>` / `?ai=<name>` overrides it. On level 1 the default rivals (Easy)
-play a median of 22–26 commands per rival turn (max 44–51) and the human waits a mean of 5.7–6.1 s per round (max 9.73 s). The
-median 5–9 / max 23 figures (mean wait 1.25–2.42 s, max 4.45 s) are for Normal and Balancer. The 60-command collapse never
-triggered on level 1 for any of the three. Reduced motion does not change pacing: the steps are discrete board updates with
+play a median of 22–26 commands per rival turn (max 44–51); with the cap at 20 the human waits a mean of 4.2–4.3 s per round
+(max 4.87 s; with 60 it was 5.7–6.1 s, max 9.73 s). Normal and Balancer play a median of 5–9 commands (max 23), mean wait
+1.25–2.39 s, max 4.12 s; the cap only trims Balancer's longest turns. Reduced motion does not change pacing: the steps are discrete board updates with
 no motion tween. `docs/roadmap.md`, M5 notes.

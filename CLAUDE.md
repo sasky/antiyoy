@@ -9,7 +9,9 @@ app-store builds come later, so nothing web-only goes into `core`.
 ```sh
 cargo test                       # core + levels + ai (default members; no Bevy)
 cargo test -p antiyoy-core       # rules only — keep this fast (< 1 s)
-cargo test -p antiyoy-ai --release --test simulation   # 200-turn level-1 sims + invariants
+cargo test -p antiyoy-ai --release --test simulation   # 200-turn level-1 sims + invariants (heuristic sims run reduced under debug: 1 seed, 30 rounds)
+cargo test -p antiyoy-ai --release --test ladder -- --ignored --nocapture       # difficulty ladder report (~46 s; roadmap M5 notes)
+cargo test -p antiyoy-game --release pacing_report -- --ignored --nocapture     # rival pacing report (level 1, Easy/Normal/Balancer; roadmap M5 notes)
 cargo run -p antiyoy-game        # native window (dev loop; fastest way to look at the board)
 pwa/build.sh                     # web build: WebGPU + WebGL2 bundles → pwa/dist (release, wasm-opt, brotli)
 pwa/build.sh webgl2              # one backend only
@@ -41,8 +43,11 @@ resume nor write a save, so a dev run never loads or clobbers the developer's ga
 the bundles ship without the tonemapping LUTs, decisions D4, and without the feature the knob warns and uses `none`),
 `ANTIYOY_AMBIENT`, `ANTIYOY_KEY`, `ANTIYOY_BLOOM`, `ANTIYOY_BLOOM_T`; also
 `ANTIYOY_SAFE_AREA=t,r,b,l` (emulated safe-area insets, css px) and `ANTIYOY_PROBE=1` (`probe:` log lines for
-scripted play-throughs: camera projection, board state, selection, HUD button rects; decisions D3).
-Web: `?backend=webgpu|webgl2`, `?reduced-motion`, `?placeholders`, `?probe` (only on a bundle built with
+scripted play-throughs: camera projection, board state, selection, HUD button rects; decisions D3),
+`ANTIYOY_AI=easy|normal|hard|expert|balancer|master` (rivals play that difficulty instead of the level's; level 1 is easy),
+`ANTIYOY_AI_INSTANT=1` (every rival turn plays at once instead of one command per 0.12 s, collapsing after 20; decisions A9).
+Web: `?backend=webgpu|webgl2`, `?reduced-motion`, `?placeholders`, `?ai=easy|normal|hard|expert|balancer|master`,
+`?ai=instant` (may repeat, e.g. `?ai=balancer&ai=instant`; `check.mjs` always passes `ai=instant`), `?probe` (only on a bundle built with
 `ANTIYOY_PROBE=1 pwa/build.sh`; the default bundles drop the probe). Headless checks use deviceScaleFactor 1
 normally; for DPR 3 use `DPR=3`, where the emulated factor must equal
 `--force-device-scale-factor` (an emulated factor that differs from Chrome's desyncs winit's canvas sizing).
@@ -57,7 +62,7 @@ Setup (once): `rustup` reads `rust-toolchain.toml` (stable + wasm32-unknown-unkn
 |---|---|
 | `crates/core` (`antiyoy-core`) | Rules engine. No Bevy, no web-sys. Deterministic (seeded `GameRng` in the state), serde state, `apply(&mut State, Command) -> Result<Vec<Event>, RuleError>`, undo via `UndoStack` snapshots, `invariants::check`. |
 | `crates/levels` (`antiyoy-levels`) | Loader for the level JSON (format inherited from the former TS port) + bundled levels (`data/level-1.json`). |
-| `crates/ai` (`antiyoy-ai`) | AI over core. `RandomAi` (random legal moves) now; heuristic AI later. Holds the headless simulation test. |
+| `crates/ai` (`antiyoy-ai`) | AI over core. `make_ai(difficulty, fraction, seed)`: `heuristic::HeuristicAi<Brain>`, the Java Generic chain Easy, Normal, Hard, Expert, Balancer (Master → Balancer), planning each turn on a scratch state through `apply` (decisions A1–A9); `RandomAi` for the random simulation. Holds the simulation, determinism, budget and ladder tests. |
 | `crates/game` (`antiyoy-game`) | Bevy app: rendering, camera, input, unit-state animation. Reads core state, sends `Command`s. |
 | `crates/game/src/hud/` | The Bevy UI HUD (M4): reads only `HudSnapshot` (platform facts included: dpr, reduced motion, safe area) and writes only `UiCommand`, so an HTML pivot replaces this directory. Rebuilt whole on a layout or safe-area change (`CurrentLayout`); positions per layout from canvas sheets 08/09/11, sizes from the asset-spec tokens (decisions H1–H12, V11–V16). |
 | `pwa/` | `index.html`, `loader.js` (picks the bundle via `navigator.gpu`), `sw.js`, manifest, icons, `build.sh`, `serve.sh`. Output in `pwa/dist/` (ignored). |

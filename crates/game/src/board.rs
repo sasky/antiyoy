@@ -537,7 +537,7 @@ fn handle(g: &mut GameRes, sel: &mut Selection, msg: UiCommand, now: f32) {
 /// Seconds between two paced rival commands (docs/decisions.md A9).
 pub const AI_STEP: f32 = 0.12;
 /// After this many commands in one rival turn, the rest of that turn plays at once.
-pub const AI_PACED_COMMANDS: u32 = 60;
+pub const AI_PACED_COMMANDS: u32 = 20;
 
 /// Hard stop for one rival turn: the AI caps its plan at 400 commands plus END TURN.
 const AI_GUARD: u32 = 500;
