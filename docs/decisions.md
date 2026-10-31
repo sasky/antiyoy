@@ -32,7 +32,10 @@ and province, on each game change), `probe: sel` (selection, unit moves, placeme
 `probe: ui` (each shown button's rect). The systems are added only when the flag is set. On the web the
 probe also needs a bundle built with `ANTIYOY_PROBE=1 pwa/build.sh` (a compile-time `option_env!`): in the
 default bundles the branch is dead and the optimiser drops the probe, so it costs the shipped wasm nothing. The M4 play-through driver taps only where these
-lines say the hexes and buttons are; it never calls the game.
+lines say the hexes and buttons are; it never calls the game (`pwa/tools/play.mjs`).
+`pwa/build.sh` does not unset an exported `ANTIYOY_PROBE` (that would break the documented `ANTIYOY_PROBE=1 pwa/build.sh`, and
+the shell cannot tell an exported variable from a prefixed one); whenever it is set and not `0` it prints a loud banner
+before and after the build and the `built …` line ends `(DEV PROBE COMPILED IN)` (M4 final review).
 
 ## Rules
 
@@ -191,6 +194,11 @@ front of the face plane.
 ### V6. Render on demand
 `WinitSettings` switch between reactive 30 fps (while any READY ring exists and motion is allowed) and
 low-power 30 s waits otherwise; the selection lift and camera moves request redraws while they run.
+Bevy 0.20.1 sends no winit wake when an asset finishes loading, so a reduced-motion session (no rings pulse) slept from the
+first frame and showed late HUD fonts, icons and `.glb` models only after the first input (seen on the web: placeholders, no
+HUD text or icons, no `models:` line). The app therefore also runs at the pulse rate while any `TextFont` font, `ImageNode`
+image or pending model handle has not settled (loaded with its dependencies, or failed), plus 0.5 s for the GPU uploads
+(`board::redraw_mode`, `Loads`, M4 final review).
 
 ### V7. DPR cap through an offscreen target (applied 2026-10-31)
 The spec caps DPR at 2 on phones. A Bevy window `scale_factor_override` does not do it on the web: winit
@@ -344,7 +352,7 @@ placement (sent as `Strength(2)`, `Tray(Unit)`) switches strength instead of can
 province or off-turn it is ignored. Entering placement with nothing affordable is allowed: no hex lights and
 the hint reads "Nothing affordable there". `Strength` re-computes the targets of an active unit placement.
 `Cancel` (Esc) is layered: it closes an active placement and the sheet first; with neither open it clears the
-selection. The sheet otherwise changes only on `Sheet` and `Restart`, not after a command, except that it
+selection. With the menu open, Esc closes the menu instead (I11). The sheet otherwise changes only on `Sheet` and `Restart`, not after a command, except that it
 closes once it has nothing left to act on (I9).
 
 ### I4. After a command or undo
@@ -567,5 +575,16 @@ that fail (quota, private mode, disk) log once and never panic; an unreadable or
 `save: ignoring unreadable save` once and starts fresh (it is overwritten by the first command).
 A resume starts with a fresh `UndoStack` (R17 already clears undo at end turn; mid-turn undo is lost on reload), a fresh
 `Selection`, and the AI re-seeded from `SEED`, so rival moves after a reload differ from an uninterrupted game.
-Dev sessions that replace the level state (`ANTIYOY_SHOWCASE`, `ANTIYOY_STATUS`) neither resume nor write nor remove a save,
-so they can never clobber or load a real one. `ANTIYOY_SELECT`/`ANTIYOY_PLACE` act on whatever state was loaded and do not count.
+Dev sessions neither resume nor write nor remove a save, so they can never clobber or load a real one: those that replace the
+level state (`ANTIYOY_SHOWCASE`, `ANTIYOY_STATUS`) and, since the M4 final review, those that script a screenshot, selection,
+placement or camera (`ANTIYOY_SCREENSHOT`, `ANTIYOY_SELECT`, `ANTIYOY_PLACE`, `ANTIYOY_LOOK`; set at all counts). They start from
+the bundled level. Platform emulation (`ANTIYOY_SIZE`, `_PHONE`, `_DPR`, `_SAFE_AREA`, `_REDUCED_MOTION`, `_PROBE`) does not count.
+`crates/game/tests/fixtures/save-v1.json` (level 1 after two END TURNs, written by `encode`) must keep decoding, so a serde
+change to `State` fails CI until `SAVE_VERSION` is bumped with a migration (or the break is deliberate).
+
+### I11. Esc and keys under the menu (M4 final review)
+Esc with the menu open sends `Menu(false)` and nothing else: it closes the menu and leaves a placement, the sheet and the
+selection as they were; the next Esc cancels as in I3. While the menu is open every other key (E, Z, 1–4, T, F) does nothing,
+so nothing plays under the panel (`camera::key_commands`). The review asked for `Cancel` itself to close the menu first; it is
+done at the key instead because the phone sheet's CANCEL button also sends `Cancel`, and with the menu open that tap must
+still close the sheet. Board taps and HUD buttons beside the dropdown keep working (the menu is not modal, H5).

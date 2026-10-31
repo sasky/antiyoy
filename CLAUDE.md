@@ -21,6 +21,8 @@ PLAYWRIGHT_DIR=<dir with node_modules/playwright> node pwa/check.mjs <outdir>   
 #   reports firstFrameMs, transferBytes, models, target, targetAfterRotate, layout, layoutAfterRotate; errors on unknown material,
 #   models != 25 glb, target != viewport, HUD layout != expected (desktop 1440×900 and rotated, phone-portrait 390×844,
 #   phone-landscape after the rotate; the last `hud: layout …` line), console errors
+PLAYWRIGHT_DIR=… LAYOUT=desktop|phone|landscape node pwa/tools/play.mjs   # scripted win of level 1 via taps only (M4 acceptance; needs an ANTIYOY_PROBE=1 build; env BACKEND URL OUT MAX_ROUNDS RESUME_ROUND MODELS=1)
+PLAYWRIGHT_DIR=… node pwa/tools/fasttap.mjs      # phone MENU tapped 4× three ways, counts `ui: button MENU` (V16 same-frame taps; env BACKEND URL)
 cargo clippy --workspace --all-targets
 ```
 
@@ -32,7 +34,8 @@ Native dev env vars (`crates/game/src/main.rs`): `ANTIYOY_SCREENSHOT=out.png` (s
 `ANTIYOY_LOOK=i1,i2` (centre on a hex), `ANTIYOY_PLACEHOLDERS=1` (skip the .glb models),
 `ANTIYOY_SHOWCASE=1` (one of each model in the human's province), `ANTIYOY_STATUS=won|lost` (level 1 without
 rival / human land, first END TURN sent: the game-over overlay; RETRY restarts the real level), `ANTIYOY_SAVE_DIR=<dir>` (native autosave folder, default `.antiyoy-save`; the web uses
-`localStorage['antiyoy.save']`; `SHOWCASE` and `STATUS` sessions neither resume nor write a save), and the calibration knobs
+`localStorage['antiyoy.save']`; `SHOWCASE`, `STATUS`, `SCREENSHOT`, `SELECT`, `PLACE` and `LOOK` sessions neither
+resume nor write a save, so a dev run never loads or clobbers the developer's game), and the calibration knobs
 `ANTIYOY_TONEMAP`, `ANTIYOY_AMBIENT`, `ANTIYOY_KEY`, `ANTIYOY_BLOOM`, `ANTIYOY_BLOOM_T`; also
 `ANTIYOY_SAFE_AREA=t,r,b,l` (emulated safe-area insets, css px) and `ANTIYOY_PROBE=1` (`probe:` log lines for
 scripted play-throughs: camera projection, board state, selection, HUD button rects; decisions D3).

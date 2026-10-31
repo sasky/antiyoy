@@ -6,6 +6,7 @@
 #   pwa/build.sh            release build of both backends
 #   pwa/build.sh webgl2     just one backend (faster iteration)
 #   PROFILE=dev pwa/build.sh
+#   ANTIYOY_PROBE=1 pwa/build.sh   bundle with the dev probe compiled in (?probe; decisions D3)
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -16,6 +17,20 @@ BUILD="${ANTIYOY_BUILD:-$(date -u +%Y%m%d%H%M%S)-$(git rev-parse --short HEAD 2>
 export ANTIYOY_BUILD="$BUILD"
 DIST=pwa/dist
 PKG="$DIST/pkg/$BUILD"
+
+# The probe is compiled in whenever ANTIYOY_PROBE is set and not 0 (camera.rs `option_env!`),
+# so one left exported from a native session would leak into a "default" bundle: say so
+# loudly, before and after the build (decisions D3).
+PROBE_NOTE=""
+if [ "${ANTIYOY_PROBE+set}" = set ] && [ "$ANTIYOY_PROBE" != 0 ]; then
+  PROBE_NOTE=" (DEV PROBE COMPILED IN)"
+  probe_warning() {
+    printf '\n%s\n!! ANTIYOY_PROBE=%s: the dev probe is COMPILED IN. This is not a default bundle.\n!! For a default build: unset ANTIYOY_PROBE (or ANTIYOY_PROBE=0).\n%s\n\n' \
+      "$(printf '!%.0s' {1..72})" "$ANTIYOY_PROBE" "$(printf '!%.0s' {1..72})" >&2
+  }
+  probe_warning
+  trap probe_warning EXIT
+fi
 
 for tool in wasm-bindgen wasm-opt brotli; do
   command -v "$tool" >/dev/null || { echo "missing $tool (see CLAUDE.md, Setup)"; exit 1; }
@@ -59,4 +74,4 @@ cp assets/icons/png/*.png "$PKG/assets/icons/png/"
 cp pwa/index.html pwa/loader.js pwa/sw.js pwa/manifest.webmanifest "$DIST/"
 cp -R pwa/icons "$DIST/icons"
 echo "export const BUILD = \"$BUILD\";" > "$DIST/build.js"
-echo "built $BUILD into $DIST"
+echo "built $BUILD into $DIST$PROBE_NOTE"

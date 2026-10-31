@@ -71,13 +71,15 @@ For the MVP-2 decision: keep the Bevy UI HUD or pivot to an HTML overlay (the M7
 Everything below was built and measured on 2026-10-31 (plan Tasks 2–8; decisions H1–H12, I1–I10, V11–V16).
 
 **Acceptance (Task 8).** Level 1 was won against `RandomAi` three times on the WebGPU web build, once per
-layout, by a scripted Playwright driver that only taps the board and the HUD (mouse on desktop 1440×900; CDP
+layout, by a scripted Playwright driver (`pwa/tools/play.mjs`; CLAUDE.md, Commands) that only taps the board and the HUD (mouse on desktop 1440×900; CDP
 touches, finger down 60 ms, in phone emulation 390×844 and 844×390). It reads positions from the dev probe
 (decisions D3) and never calls the game. Each game ran 21–22 turns and exercised recruit (one peasant onto own
 land), build a tower, buy-as-attack (49–50 purchases), moves and attacks (162), END TURN every turn, and closing
 the tab mid-turn on turn 3 and reopening: `save: resumed level 1` and an identical board. Every game ended on
 the VICTORY overlay (`pwa/dist-shots/m4/{desktop,phone,landscape}-end.png`; the landscape one is the overlay
-shot Task 6 lacked). On phones every purchase went through the UNIT button and the RECRUIT sheet's cards. A
+shot Task 6 lacked). The three wins share the same seeded level and AI seed, and the driver is deterministic, so
+they are one game played through three layouts rather than three different games. On phones every purchase went
+through the UNIT button and the RECRUIT sheet's cards. A
 hand-played win by a person is still Cam's to do; the scripted one plays like a player but is not one.
 The five models M3 never showed were seen in play in a fourth, shorter desktop game by the same driver that
 saved up for a fortress (zoom 1.6): `fx_attack_hex` on the targets of a
@@ -109,7 +111,8 @@ selected unit, `tent_crystal` / `tent_offline` on the tower the player builds ne
 - **No group opacity, inset shadow or image drop-shadow**: 40 % states are set per node (`fade_children`),
   END TURN lacks its top highlight, the funds icon and selected icons lack their glow.
 - **`Hovered` follows the mouse only** in Bevy 0.20.1, so the HUD's tap gate reads the picking hover map (H1) and
-  touch never shows hover styling. **Taps within one frame** were lost by bevy_picking; fixed locally (V16).
+  touch never shows hover styling. **Taps within one frame** were lost by bevy_picking; fixed locally (V16;
+  `pwa/tools/fasttap.mjs` counts them).
 - **Icons are PNGs** at 1× and 2× (rasterised from the SVGs), not `currentColor` SVG; the `png` decoder costs
   ≈ 45 KB br (H7).
 - **Layout compromises**: asset-spec tokens over the sheets where they disagree (H2: landscape buttons 56 not 52,
@@ -127,7 +130,8 @@ selected unit, `tent_crystal` / `tent_offline` on the tower the player builds ne
 - First-load bytes now (`pwa/sizes.sh`, two builds of the same code, `20261031033917-1c10649` and
   `20261031035216-056eea2`; brotli varies by ~1.8 KB between them): WebGPU **4,794,479–4,796,325 B, 113–115 KB
   over** the 4,681,055 B budget; WebGL2 **5,260,461–5,262,050 B, on the line** of 5,260,946 B (485 B under to
-  1,104 B over). `sizes.sh` does not count the HUD fonts
+  1,104 B over). After the final-review fixes (build `20261031042551`, +4,212 B raw wasm per bundle): WebGPU
+  4,794,463 B (113,408 B over), WebGL2 5,262,401 B (1,455 B over). `sizes.sh` does not count the HUD fonts
   (Saira variable 484 KB + Michroma 64 KB, served uncompressed) or the icons: the measured Fast 4G transfer is
   5,359,853 B (WebGPU) and 5,825,835 B (WebGL2).
 - Time to first frame, phone emulation, Fast 4G (headless Chrome, service workers blocked, three runs each):
