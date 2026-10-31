@@ -16,6 +16,7 @@ milestone.
 | — | Blender assets: all 25 models | done | `d364117` |
 | M3 | Real models, DPR cap, floor grid, size and load numbers | done | `75288e5` |
 | M4 | Playable loop: buy-as-attack rule, Bevy UI HUD, recruit and build, autosave | done | `e9514a4` |
+| M4b | Budget trims: font subsets, bundles without tonemapping LUTs, asset sidecars, `all_in` size line | not started | |
 | M5 | Heuristic AI (Java Generic chain: Easy, Normal, Hard, Expert, Balancer) | not started | |
 | M6 | Campaign: level converter, menus, progress | not started | |
 | M7 | Polish and performance | not started | |
@@ -27,9 +28,10 @@ milestone.
 |---|---|
 | M3 | `docs/superpowers/plans/2026-10-31-m3-models-dpr-floor-grid.md` |
 | M4 | `docs/superpowers/plans/2026-10-31-m4-playable-loop.md` |
+| M4b | `docs/superpowers/plans/2026-10-31-m4b-budget-trims.md` |
 | M5 | `docs/superpowers/plans/2026-10-31-m5-heuristic-ai.md` |
 | M6 | `docs/superpowers/plans/2026-10-31-m6-campaign.md` |
-| M7 | `docs/superpowers/plans/2026-10-31-m7-polish-performance.md` (written before M4's HUD report; its Task 4 and Task 6 carry an HTML-overlay variant in case of a pivot) |
+| M7 | `docs/superpowers/plans/2026-10-31-m7-polish-performance.md` (Bevy UI stays, so its HTML-overlay notes do not apply; Task 5's LUT trial is done in M4b) |
 | M8 | `docs/superpowers/plans/2026-10-31-m8-ship.md` |
 
 ## Budget (set in M3)
@@ -55,9 +57,15 @@ ceiling rather than a ratio so a slow baseline cannot bless itself. The wait is 
 mitigation is a loader progress bar (M8 plan, Task 1); M7 checks the numbers again after the HUD, AI and
 campaign land.
 
+**Measure** (Cam, 2026-10-31): from M4b on, `pwa/sizes.sh` reports two lines per bundle. `first_load` (shell +
+JS glue + wasm.br + models) is what the byte ceilings apply to, like for like with M3. `all_in` adds the HUD fonts
+and icons, everything the first frame waits for, and is what the 10 s ceiling judges together with `check.mjs`'s
+`transferBytes`.
+
 ## Open decisions
 
-- HUD pivot (Bevy UI → HTML overlay): decide after the M4 report.
+- None open. The HUD pivot (MVP-2) was decided 2026-10-31: Bevy UI stays (`docs/decisions.md` H13; the M4 HUD
+  report below).
 
 Settled 2026-10-31 by Cam, all as recommended: the budget (above); floor grid lines in the tile gaps stay
 (V8); the floating beacon, tip and crown stay as drawn (V10); the neutral tile top's +3 red is inside a new
@@ -65,9 +73,18 @@ Settled 2026-10-31 by Cam, all as recommended: the budget (above); floor grid li
 `tent_crystal_fort`, `fx_attack_hex`) were seen in play on the web in M4 (below; no `ANTIYOY_SHOWCASE` fallback
 was needed).
 
+Settled 2026-10-31 by Cam from the M4 HUD report, all as recommended: Bevy UI stays (H13); the budget overage is
+trimmed before M5 (M4b plan: font subsets, bundles without tonemapping LUTs, brotli sidecars) and `sizes.sh`
+reports `first_load` and `all_in` (Budget, above); the sheet-versus-token differences stand as built (H2, H8, H9,
+H12); the selection clears at the start of the human's turn as in Java (I4, M5); RESTART gets a tap-again
+confirm (I8, M6); the hand-played wins and the real-phone pass are Cam's, the latter after the M8 deploy;
+`rust-bevy` is pushed as a backup and merged at M8; the corrupt-save panic in `invariants::check` is hardened in
+M6 Task 4.
+
 ## M4 HUD report (Bevy UI)
 
-For the MVP-2 decision: keep the Bevy UI HUD or pivot to an HTML overlay (the M7 plan carries both variants).
+For the MVP-2 decision: keep the Bevy UI HUD or pivot to an HTML overlay. **Decided 2026-10-31 by Cam: Bevy UI
+stays (`docs/decisions.md` H13).**
 Everything below was built and measured on 2026-10-31 (plan Tasks 2–8; decisions H1–H12, I1–I10, V11–V16).
 
 **Acceptance (Task 8).** Level 1 was won against `RandomAi` three times on the WebGPU web build, once per
@@ -138,6 +155,10 @@ selected unit, `tent_crystal` / `tent_offline` on the tower the player builds ne
   WebGPU 9.47–9.51 s (M3: 7.35 s), **WebGL2 10.40–10.43 s, over the 10 s ceiling**.
 - Cheap options, not taken (Cam's call): brotli the fonts in `build.sh` (or subset Saira to Latin caps, digits
   and the two weights), icons as one pre-decoded atlas to drop the `png` decoder, then trim Bevy features.
+  Taken in M4b (2026-10-31): font subsets, bundles without the tonemapping lookup tables (681,227 B of zstd data
+  per bundle that `Tonemapping::None` never reads), brotli sidecars for fonts and models. Not taken: pre-decoded
+  or QOI icons, because the ≈ 45 KB decoder saving is smaller than the growth of thirty icon files served
+  uncompressed by a host that does not compress images.
 
 **Recommendation:** keep Bevy UI. Every interaction the MVP needs works in all three layouts (won on WebGPU; on
 WebGL2 a 4-turn phone game ran the same steps, resume included, and the headless check and tap probe passed), and nothing is hover-only; the misses are cosmetic (blur, shadows, linear blending), each with a workaround in
@@ -145,7 +166,7 @@ place. The real cost is bytes and seconds, and the cheapest of those (fonts) is 
 pivot. Pivot to HTML only if frosted glass is a must-have or the size budget cannot be met after the font and
 icon fixes.
 
-**Open for Cam**
+**Open for Cam** (decided 2026-10-31, all as recommended; see Open decisions above)
 - The pivot decision itself (MVP-2), with the recommendation above.
 - Budgets: WebGPU first load over by 113 KB, WebGL2 first load on the line (1,455 B over after the final-review fixes);
   WebGL2 first frame 10.4 s against the 10 s ceiling; whether fonts

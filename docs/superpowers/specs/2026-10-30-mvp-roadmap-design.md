@@ -105,7 +105,7 @@ cheap: the HUD is its own plugin (`crates/game/src/hud/`), it talks to the game 
 through `HudSnapshot` (read) and `UiCommand` (write), it never touches `antiyoy-core`
 directly, and `board.rs` grows no HUD logic. Pivot check: at the end of M4 the builder
 reports how close the tray, bottom sheet and text got to sheets 07–12 and what it cost;
-Cam decides. Fonts are the spec's Michroma and Saira (both OFL licensed), bundled as
+Cam decides. **Decided 2026-10-31 from the M4 report: Bevy UI stays (`docs/decisions.md` H13).** Fonts are the spec's Michroma and Saira (both OFL licensed), bundled as
 TTF under `assets/fonts/`.
 
 Icons [call; Cam: vector would be nice, not a big deal]: the sources are vector. The

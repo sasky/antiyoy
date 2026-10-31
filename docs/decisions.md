@@ -359,6 +359,9 @@ closes once it has nothing left to act on (I9).
 Placement always ends. The selected unit stays selected (moves recomputed) while it is still an own ready
 unit, else it is dropped; the province stays while its hex is still the human's (a coordinate, not an index,
 so a merge or split keeps pointing at the right province).
+**Decided** (2026-10-31, Cam): follow the Java original, whose `GameController.turnStartActions()` calls
+`selectionManager.deselectAll()` at the start of every turn: when the human's turn starts, the unit, province and
+placement are all dropped. Built in M5 Task 6 with the paced rival turns.
 
 ### I5. Tray costs without a province
 `TrayState.cost` shows the prices that do not depend on a province (UNIT at the picked strength, TOWER,
@@ -383,6 +386,8 @@ carried on (old + 1, so every view rebuilds) and resets `Selection`, which also 
 open state lives in `Selection.menu_open`. The native `ANTIYOY_SHOWCASE` setup is not re-applied.
 `BuyUnitAttack.from` is the selected province's hex, not necessarily its capital (core only uses it to find
 the province).
+**Decided** (2026-10-31, Cam): RESTART gets a confirm step. The first tap turns the item into `TAP AGAIN TO RESTART`
+for 3 s, then it reverts; a second tap inside that window sends `Restart`. No extra panel. Built in M6 Task 3.
 
 ### I9. Stale sheets and a finished game (M4 Task 6, controller decision)
 `board::close_stale_sheet` closes the phone sheet (`Selection.sheet = None`) when no province is selected, it is
@@ -432,6 +437,7 @@ Sheet differences, **raised with Cam** (the tokens are what is built):
 - sheets 09 and 11 draw the phone funds chip with radius 16; built at the chip token 18;
 - sheets 08, 09 and 11 draw the END TURN label at 13, 12 and 11 px; built at 12 px everywhere (the plan's
   "Michroma 12", inside the token range 10–13).
+**Decided** (2026-10-31, Cam): the token values as built stand.
 
 ### H3. Text
 Profit reads `+8 / TURN` as on the sheets (U+2212 for a loss; both fonts have the glyph); the turn chip reads
@@ -494,6 +500,8 @@ the icon). Phone bars follow sheets 09 and 11 (icon + cost, bare buttons until s
 phone tray radius 22 (sheet 11 draws 18, raised with Cam) and `PHONE_FILL` (sheets draw 0.78, raised).
 Phone TOWER / FORTRESS / FARM / TREE enter placement directly (and close an open sheet); phone UNIT opens
 the sheet. Every button sends what its key sends (picker `n` = key `n`: `Strength(n)`, `Tray(Unit)`).
+**Decided** (2026-10-31, Cam): the token values as built stand (cost under the label, the cost sizes, radius 22,
+`PHONE_FILL`).
 
 ### H9. The bottom sheet: what Bevy UI matches and what it does not
 `hud/sheet.rs`, sheet 10: grab handle, RECRUIT | BUILD tabs (HUD-local `SheetTab`, never sent to the game),
@@ -517,6 +525,7 @@ backdrop (`theme::sheet_fill()`, `css_over`), about **0.975 linear alpha, effect
 content under it shows at ~2.5 %). Also, while the sheet is open the hint chip, the undo + END TURN row and the tray hide
 (sheet 10 does not draw them either), so nothing bright sits under it. Accent tints use `css_tint`, the H4
 correction per colour (averaged over channels): 10 % CSS accent is ≈ 1.6 % linear.
+**Decided** (2026-10-31, Cam): the token values and the compensated, effectively opaque sheet stand.
 
 ### H10. Keeping the focus above the sheet
 `camera::keep_focus_above_sheet` runs after `apply_ui_commands`. When `Selection.sheet` becomes `Some(h)`, or
@@ -567,6 +576,15 @@ and a fresh round 0 (`TURN 01`) of the real level 1.
 rival (won) or human (lost) hex turned neutral and stripped of buildings and units before the loader detects
 provinces, then the first END TURN goes through `UiCommand` and core's end-of-turn check decides the result.
 RETRY rebuilds the unmodified level.
+**Decided** (2026-10-31, Cam): the accent RETRY, the glass NEXT at 40 % (M6 enables it) and the title tracking stand.
+
+### H13. The HUD stays in Bevy UI (MVP-2, decided by Cam 2026-10-31)
+From the M4 HUD report (`docs/roadmap.md`): every interaction the MVP needs works in all three layouts and won
+level 1 through HUD taps alone; the misses (no backdrop blur, no group opacity or inset shadow, linear-light
+blending, hover for the mouse only) are cosmetic and each has a workaround (H1, H4, H9, H12). The cost is bytes
+and seconds, and it is met by the M4b trims (font subsets, bundles without tonemapping lookup tables, brotli
+sidecars) rather than a pivot. Cam's condition: if M4b leaves either backend outside its ceiling, the pivot is
+reconsidered with those numbers before M5. The HTML-overlay variants in the M7 plan no longer apply.
 
 ### I10. Autosave and resume (M4 Task 7, controller decisions)
 The whole core `State` plus level and human is saved (`SaveGame`, version 1) under `antiyoy.save` after any `UiCommand` that

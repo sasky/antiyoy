@@ -12,7 +12,7 @@
 
 **Depends on:** M4 (`hud/` plugin, `HudSnapshot`, `UiCommand`, `Layout`, `theme.rs`, `PointerOverUi`), M5 (`step_rivals`, `AI_STEP`, `ANTIYOY_AI_INSTANT` / `?ai=instant`), M6 (`Screen { Title, Levels, Playing }`, `?level=N` / `ANTIYOY_LEVEL`). Names below are the ones those plans produce; if a name changed during their execution, use the shipped one and keep this plan's behaviour.
 
-**If Cam pivoted the HUD to an HTML overlay after M4:** Task 4's banner becomes a DOM element with a CSS transition, Task 6's touch audit becomes a `check.mjs` query over `button` bounding boxes and the contrast tests a Node test over the overlay's CSS custom properties. Revise those two tasks before dispatch; Tasks 1–3, 5 and 7 are unaffected.
+**HUD decision (2026-10-31):** Cam kept Bevy UI (`docs/decisions.md` H13), so every task here builds on the Bevy UI HUD as M4 left it; no HTML-overlay variant applies. M4b already shipped the font subsets, the bundles without tonemapping lookup tables and the brotli sidecars, and `pwa/sizes.sh` now reports `first_load` (byte ceilings) and `all_in` (with fonts and icons; the 10 s ceiling, together with `check.mjs`'s `transferBytes`).
 
 ## Global Constraints
 
@@ -211,7 +211,7 @@ Run: `pwa/build.sh 2>&1 | tail -6 && pwa/sizes.sh` and `pwa/serve.sh & PLAYWRIGH
 
 - [ ] **Step 2: If either number is over budget, prune features and re-measure**
 
-Trial order, one at a time, WebGPU bundle only, each measured with `pwa/sizes.sh` and a clean `check.mjs` run: (a) drop `tonemapping_luts` + `zstd_rust` (V1 uses `Tonemapping::None`, so the LUT textures are dead weight; if the build fails because Bevy requires them for the `Tonemapping` component, keep them and record it); (b) `wasm-opt` flags: add `--strip-producers --strip-target-features` to `pwa/build.sh`. `bevy_post_process` stays: Bloom lives there. Keep what passes the check, record every trial's raw/brotli bytes in a D-series decision, rebuild both bundles. If still over budget, stop and report the numbers to Cam in the roadmap (exit criterion: "budget met or Cam has signed off on the overage").
+Trial order, one at a time, WebGPU bundle only, each measured with `pwa/sizes.sh` and a clean `check.mjs` run (the LUT drop and the font subsets were done in M4b and are not trials here; judge `first_load` against the byte ceilings and `all_in` plus `transferBytes` against the 10 s ceiling): (a) `wasm-opt` flags: add `--strip-producers --strip-target-features` to `pwa/build.sh`. `bevy_post_process` stays: Bloom lives there. Keep what passes the check, record every trial's raw/brotli bytes in a D-series decision, rebuild both bundles. If still over budget, stop and report the numbers to Cam in the roadmap (exit criterion: "budget met or Cam has signed off on the overage").
 
 - [ ] **Step 3: Frame rate and idle**
 
