@@ -17,7 +17,7 @@ milestone. Last updated 2026-10-31, after M5.
 | M3 | Real models, DPR cap, floor grid, size and load numbers | done | `75288e5` |
 | M4 | Playable loop: buy-as-attack rule, Bevy UI HUD, recruit and build, autosave | done | `e9514a4` |
 | M4b | Budget trims: font subsets, bundles without tonemapping LUTs, asset sidecars, `all_in` size line | done | `d0ba5e0` |
-| M5 | Heuristic AI (Java Generic chain: Easy, Normal, Hard, Expert, Balancer) | done | `b2f49b6` |
+| M5 | Heuristic AI (Java Generic chain: Easy, Normal, Hard, Expert, Balancer) | done | `ff9fccd` |
 | M6 | Campaign: level converter, menus, progress | not started | |
 | M7 | Polish and performance | not started | |
 | M8 | Ship on sasky.nz (Astro/Netlify) under /antiyoy/ | not started | |
@@ -96,7 +96,7 @@ and icons, everything the first frame waits for and is what the 10 s ceiling jud
 - None open. The HUD pivot (MVP-2) was decided 2026-10-31: Bevy UI stays (`docs/decisions.md` H13; the M4 HUD
   report below).
 
-**Open actions** (not decisions, as of 2026-10-31 after M4b):
+**Open actions** (not decisions, as of 2026-10-31 after M5):
 - Cam: a hand-played win on desktop (`pwa/serve.sh`) and in Chrome phone emulation; the real notched-phone pass
   (V15) after the M8 deploy.
 - Done 2026-10-31 on Cam's word: the four `CLAUDE.md` lines from the M4b plan's Task 3 (`sizes.sh` columns,
