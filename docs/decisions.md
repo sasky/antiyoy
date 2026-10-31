@@ -46,7 +46,7 @@ always `None`. **Decision:** both features left the base list; `antiyoy-game` ha
 (`bevy/tonemapping_luts` + `bevy/zstd_rust`) for the native `ANTIYOY_TONEMAP=agx|tony` knob. Without it those
 two values log `ANTIYOY_TONEMAP=<name>: needs `cargo run --features luts`; using none`; `aces` and `reinhard`
 are analytic and work either way. `pwa/build.sh` passes only the backend feature, so web bundles never carry the
-tables. Measured on the WebGPU bundle: wasm brotli 4,288,669 B to 3,848,734 B (-439,935 B), raw wasm 19,995,078 B.
+tables. Measured on the WebGPU bundle at HEAD with and without `luts`: wasm 4,403,794 → 3,847,582 B brotli (−556,212 B), raw 20,765,138 → 19,995,056 B (−770,082 B).
 
 ## Rules
 
