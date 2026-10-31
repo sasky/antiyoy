@@ -12,7 +12,10 @@
 //! (web: `?placeholders`); `ANTIYOY_ZOOM=<f32>` sets the starting zoom (clamped to
 //! 0.7..1.6); `ANTIYOY_LOOK=i1,i2` centres the camera on that hex; `ANTIYOY_SHOWCASE=1`
 //! fills the human's province with units 1-4, tower, fortress, farm, pine, palm and grave
-//! (coordinates go to stderr as `showcase: ...`).
+//! (coordinates go to stderr as `showcase: ...`); `ANTIYOY_STATUS=won|lost` loads level 1
+//! with every rival (won) or human (lost) hex turned neutral, then ends the first turn
+//! through `UiCommand`, so core's end-of-turn check decides the result (the game-over
+//! overlay; RETRY restarts the real level).
 
 mod board;
 mod camera;
@@ -69,6 +72,10 @@ fn main() {
     #[cfg(not(target_arch = "wasm32"))]
     if std::env::var("ANTIYOY_SHOWCASE").is_ok_and(|v| v != "0") {
         showcase(&mut state);
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    if let Some(lost) = forced_end() {
+        state = level_without(lost);
     }
 
     let mut app = App::new();
@@ -219,6 +226,52 @@ fn showcase(state: &mut antiyoy_core::State) {
     }
 }
 
+/// `ANTIYOY_STATUS`: `Some(false)` for `won`, `Some(true)` for `lost`.
+#[cfg(not(target_arch = "wasm32"))]
+fn forced_end() -> Option<bool> {
+    match std::env::var("ANTIYOY_STATUS").ok()?.as_str() {
+        "won" => Some(false),
+        "lost" => Some(true),
+        other => {
+            eprintln!("ANTIYOY_STATUS: expected won or lost, got {other:?}");
+            None
+        }
+    }
+}
+
+/// Dev level setup (not a game action): the bundled level with every rival hex (or,
+/// with `lost`, every human hex) turned neutral and stripped of its buildings and
+/// units, before the loader detects provinces. The first END TURN then wins (no rival
+/// province left) or loses (no human province) through core's own check.
+#[cfg(not(target_arch = "wasm32"))]
+fn level_without(lost: bool) -> antiyoy_core::State {
+    use antiyoy_core::Object;
+    use antiyoy_core::rules::{NEUTRAL_FRACTION, PLAYER_FRACTION};
+    let mut level = antiyoy_levels::bundled(LEVEL).expect("bundled level");
+    for h in &mut level.hexes {
+        let gone = if lost {
+            h.fraction == PLAYER_FRACTION
+        } else {
+            h.fraction != PLAYER_FRACTION && h.fraction != NEUTRAL_FRACTION
+        };
+        if gone {
+            h.fraction = NEUTRAL_FRACTION;
+            h.unit = None;
+            if matches!(
+                h.object,
+                Object::Town | Object::Tower | Object::StrongTower | Object::Farm
+            ) {
+                h.object = Object::None;
+            }
+        }
+    }
+    eprintln!(
+        "status: level {LEVEL} without {} land; ending the first turn",
+        if lost { "human" } else { "rival" }
+    );
+    antiyoy_levels::load_level(&level, SEED)
+}
+
 /// Native-only helpers for screenshots and inspection.
 mod dev {
     use super::*;
@@ -270,6 +323,11 @@ mod dev {
                 }
                 _ => eprintln!("ANTIYOY_PLACE: expected <item>[:strength], got {spec:?}"),
             }
+        }
+        if forced_end().is_some() {
+            app.add_systems(Startup, |mut out: MessageWriter<UiCommand>| {
+                out.write(UiCommand::Command(antiyoy_core::Command::EndTurn));
+            });
         }
         if let Ok(path) = std::env::var("ANTIYOY_SCREENSHOT") {
             use bevy::render::view::screenshot::{Screenshot, save_to_disk};

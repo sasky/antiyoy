@@ -2,8 +2,11 @@
 //! (so an HTML pivot would replace this directory): the root node, layout
 //! detection, theme tokens and fonts, and the widgets on top (`status`: funds, turn,
 //! menu, hint, undo, END TURN; `tray`: the build tray and strength picker; `sheet`:
-//! the phone RECRUIT / BUILD bottom sheet).
+//! the phone RECRUIT / BUILD bottom sheet; `info`: hex info on hover / long-press;
+//! `gameover`: the win / lose overlay).
 
+pub mod gameover;
+pub mod info;
 pub mod sheet;
 pub mod status;
 pub mod theme;
@@ -73,10 +76,14 @@ impl Plugin for HudPlugin {
                     status::build_status,
                     tray::build_tray,
                     sheet::build_sheet,
+                    info::build_info,
+                    gameover::build_gameover,
                     status::sync_status,
                     tray::sync_tray,
                     tray::sync_unit_icon,
                     sheet::sync_sheet,
+                    info::sync_info,
+                    gameover::sync_gameover,
                     status::pulse_end_turn,
                     widgets::style_buttons,
                 )
@@ -121,8 +128,10 @@ fn update_layout(
 mod tests {
     use super::*;
     use crate::board::{HudSnapshot, ProvinceInfo};
-    use crate::intent::TrayItem;
+    use crate::intent::{HexInfo, TrayItem};
+    use antiyoy_core::{Coord, GameStatus, Object};
     use bevy::ecs::system::RunSystemOnce;
+    use bevy::input::touch::Touches;
     use widgets::{ButtonLook, Tint};
 
     /// Entities, systems and the change counter for the "sync writes only on change" test.
@@ -136,12 +145,26 @@ mod tests {
             }),
             placing: Some(TrayItem::Unit),
             sheet: Some(369.0),
+            status: Some(GameStatus::Playing),
+            hex_info: Some((
+                Coord::new(16, 5),
+                HexInfo {
+                    owner: 1,
+                    defense: 2,
+                    province_money: Some(12),
+                    covered_by: Some(Object::Tower),
+                },
+            )),
             ..default()
         };
         world.insert_resource(hud);
         world.insert_resource(CurrentLayout(Layout::Desktop));
         world.insert_resource(sheet::SheetTab::Recruit);
-        world.spawn((Window::default(), PrimaryWindow));
+        world.init_resource::<Touches>();
+        let mut window = Window::default();
+        // The hovered hex's pointer: the info panel follows it.
+        window.set_cursor_position(Some(Vec2::new(300.0, 200.0)));
+        world.spawn((window, PrimaryWindow));
         let look = ButtonLook::glass(Layout::Desktop);
         let surface = tray::Surface {
             fill: Color::BLACK,
@@ -175,6 +198,19 @@ mod tests {
             Node::default(),
             BoxShadow::new(Color::WHITE, px(0), px(0), px(0), px(30)),
         ));
+        // Hex info: anchor, rows, labels, dot.
+        world.spawn((info::InfoAnchor, Node::default()));
+        world.spawn((info::InfoRow::Funds, Node::default()));
+        world.spawn((
+            info::InfoRow::Cover,
+            info::InfoLabel::Cover,
+            Text::default(),
+        ));
+        world.spawn((info::InfoLabel::Owner, Text::default()));
+        world.spawn((info::InfoDot, BackgroundColor::default()));
+        // Game over: overlay and title.
+        world.spawn((gameover::GameOverOverlay, Node::default()));
+        world.spawn((gameover::GameOverTitle, Text::default()));
         world
     }
 
@@ -182,6 +218,8 @@ mod tests {
         world.run_system_once(status::sync_status).unwrap();
         world.run_system_once(tray::sync_tray).unwrap();
         world.run_system_once(sheet::sync_sheet).unwrap();
+        world.run_system_once(info::sync_info).unwrap();
+        world.run_system_once(gameover::sync_gameover).unwrap();
     }
 
     #[test]
@@ -213,6 +251,43 @@ mod tests {
         sync(&mut world);
         let after = world.run_system(counter).unwrap();
         assert!(after.0 > 0, "the sheet, grid, bar and row toggle");
+        // The hovered hex and the panel's place hold still: nothing changes.
+        sync(&mut world);
+        assert_eq!(world.run_system(counter).unwrap(), (0, 0, 0, 0));
+        // A win shows the overlay and hides the info panel; then it holds.
+        world.resource_mut::<HudSnapshot>().status = Some(GameStatus::Won);
+        sync(&mut world);
+        assert_eq!(world.run_system(counter).unwrap().0, 2, "overlay and info");
+        sync(&mut world);
+        assert_eq!(world.run_system(counter).unwrap(), (0, 0, 0, 0));
+    }
+
+    #[test]
+    fn info_and_overlay_mirror_the_snapshot() {
+        let mut world = hud_world();
+        sync(&mut world);
+        let mut q = world.query::<(&Node, &info::InfoAnchor)>();
+        let anchor = q.single(&world).unwrap().0.clone();
+        assert_eq!(anchor.display, Display::Flex);
+        // Beside the pointer at (300, 200): below and right of it.
+        assert_eq!((anchor.left, anchor.top), (px(316), px(216)));
+        assert_eq!((anchor.right, anchor.bottom), (Val::Auto, Val::Auto));
+        let texts: Vec<String> = world
+            .query::<&Text>()
+            .iter(&world)
+            .map(|t| t.0.clone())
+            .collect();
+        assert!(texts.contains(&"RIVAL".to_string()));
+        assert!(texts.contains(&"COVERED BY TOWER".to_string()));
+        let mut q = world.query::<(&Node, &gameover::GameOverOverlay)>();
+        assert_eq!(q.single(&world).unwrap().0.display, Display::None);
+        world.resource_mut::<HudSnapshot>().status = Some(GameStatus::Lost);
+        sync(&mut world);
+        assert_eq!(q.single(&world).unwrap().0.display, Display::Flex);
+        let mut titles = world.query::<(&Text, &gameover::GameOverTitle)>();
+        assert_eq!(titles.single(&world).unwrap().0.0, "DEFEAT");
+        let mut q = world.query::<(&Node, &info::InfoAnchor)>();
+        assert_eq!(q.single(&world).unwrap().0.display, Display::None);
     }
 
     #[test]

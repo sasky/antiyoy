@@ -15,7 +15,9 @@ use bevy::prelude::*;
 use bevy::render::view::Msaa;
 use bevy::window::{PrimaryWindow, RequestRedraw};
 
-use crate::board::{GameRes, Selection, UiCommand, board_bounds, select_province, select_unit};
+use crate::board::{
+    GameRes, Selection, UiCommand, board_bounds, close_stale_sheet, select_province, select_unit,
+};
 use crate::intent::{TrayItem, tray_command};
 use crate::palette::{VOID, srgb};
 use crate::platform::Platform;
@@ -605,7 +607,8 @@ fn drag(g: &mut Gesture, rig: &mut CameraRig, pos: Vec2) {
 /// Tap logic, in order: while placing, a lit hex places (the command goes out) and
 /// any other hex ends the placement only; with a unit selected, a lit hex moves it;
 /// an own ready unit selects it and its province; other own land (a spent unit, the
-/// selected unit again) selects the province; anything else clears the selection.
+/// selected unit again) selects the province; anything else clears the selection
+/// (which also closes the phone sheet, `close_stale_sheet`).
 pub fn on_tap(c: Coord, game: &GameRes, sel: &mut Selection, now: f32) -> Option<UiCommand> {
     if let Some(p) = &sel.placing {
         let target = p.targets.iter().find(|t| t.at == c).copied();
@@ -638,6 +641,7 @@ pub fn on_tap(c: Coord, game: &GameRes, sel: &mut Selection, now: f32) -> Option
         Some(_) => select_province(sel, c),
         None => sel.clear(),
     }
+    close_stale_sheet(game, sel);
     None
 }
 
@@ -649,7 +653,7 @@ mod tests {
     use crate::board::{GameRes, HudSnapshot, Selection, UiCommand, fill_snapshot, handle_ui};
     use crate::intent::tests::{board, c, set_money};
     use crate::intent::{Target, TrayItem};
-    use antiyoy_core::{Object, Unit};
+    use antiyoy_core::{GameStatus, Object, Unit};
 
     /// The intent test board (human (2,2) town + (2,3) with 20, rival (2,4)…(2,6)),
     /// started, with `money` in the human province.
@@ -938,6 +942,80 @@ mod tests {
         assert!(!g.undo.can_undo());
         assert!(g.version > version, "views must rebuild");
         assert_eq!((sel.strength, sel.menu_open), (1, false));
+    }
+
+    /// docs/decisions.md I9: the sheet closes once no province is selected, off the
+    /// human's turn, or when the game is not running; it survives anything else.
+    #[test]
+    fn the_sheet_closes_with_the_province_the_turn_or_the_game() {
+        let mut g = game(20);
+        let mut sel = Selection::default();
+        on_tap(c(2, 2), &g, &mut sel, 0.0);
+        send(&mut g, &mut sel, UiCommand::Sheet(Some(369.0)));
+        assert_eq!(sel.sheet, Some(369.0));
+        // Picking and placing keep it (I3), as does another hex of own land.
+        send(&mut g, &mut sel, UiCommand::Strength(2));
+        on_tap(c(2, 3), &g, &mut sel, 0.0);
+        assert_eq!(sel.sheet, Some(369.0));
+        // A tap on rival land drops the province: the sheet goes with it.
+        on_tap(c(2, 5), &g, &mut sel, 0.0);
+        assert_eq!((sel.province, sel.sheet), (None, None));
+        // With no province it cannot open at all.
+        send(&mut g, &mut sel, UiCommand::Sheet(Some(369.0)));
+        assert_eq!(sel.sheet, None);
+        // Off the human's turn.
+        on_tap(c(2, 2), &g, &mut sel, 0.0);
+        send(&mut g, &mut sel, UiCommand::Sheet(Some(369.0)));
+        g.state.game.current_turn = 1;
+        send(&mut g, &mut sel, UiCommand::Menu(false));
+        assert_eq!(sel.sheet, None);
+        // Won or lost.
+        g.state.game.current_turn = 0;
+        send(&mut g, &mut sel, UiCommand::Sheet(Some(369.0)));
+        assert_eq!(sel.sheet, Some(369.0));
+        g.state.game.status = GameStatus::Lost;
+        send(&mut g, &mut sel, UiCommand::Menu(false));
+        assert_eq!(sel.sheet, None);
+    }
+
+    /// docs/decisions.md I9: after a win or loss, keys and stray buttons cannot play on,
+    /// undo out of the result or start a placement; RETRY (`Restart`) still works.
+    #[test]
+    fn a_finished_game_refuses_play_and_undo_but_restarts() {
+        let mut g = game(20);
+        let mut sel = Selection::default();
+        on_tap(c(2, 2), &g, &mut sel, 0.0);
+        send(
+            &mut g,
+            &mut sel,
+            UiCommand::Command(Command::BuyUnit {
+                at: c(2, 3),
+                strength: 1,
+            }),
+        );
+        assert!(g.undo.can_undo());
+        g.state.game.status = GameStatus::Won;
+        let (state, version) = (g.state.clone(), g.version);
+        // Z, E, 1–4 / T / F (as the keys send them).
+        for msg in [
+            UiCommand::Undo,
+            UiCommand::Command(Command::EndTurn),
+            UiCommand::Strength(3),
+            UiCommand::Tray(TrayItem::Unit),
+            UiCommand::Tray(TrayItem::Tower),
+        ] {
+            send(&mut g, &mut sel, msg);
+        }
+        assert_eq!(g.state, state, "Z must not undo out of a win");
+        assert_eq!(g.version, version);
+        assert_eq!((sel.strength, sel.placing.is_none()), (1, true));
+        // The overlay and the hint follow the status; RETRY starts the level again.
+        let hud = snapshot(&g, &sel);
+        assert_eq!(hud.status, Some(GameStatus::Won));
+        assert!(!hud.human_turn);
+        send(&mut g, &mut sel, UiCommand::Restart);
+        assert_eq!(g.state.game.status, GameStatus::Playing);
+        assert_eq!(g.state.game.round, 0);
     }
 
     // ------------------------------------------------------------ HUD gate

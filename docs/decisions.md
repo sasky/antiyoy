@@ -274,7 +274,8 @@ placement (sent as `Strength(2)`, `Tray(Unit)`) switches strength instead of can
 province or off-turn it is ignored. Entering placement with nothing affordable is allowed: no hex lights and
 the hint reads "Nothing affordable there". `Strength` re-computes the targets of an active unit placement.
 `Cancel` (Esc) is layered: it closes an active placement and the sheet first; with neither open it clears the
-selection. The sheet otherwise changes only on `Sheet` and `Restart`, not after a command.
+selection. The sheet otherwise changes only on `Sheet` and `Restart`, not after a command, except that it
+closes once it has nothing left to act on (I9).
 
 ### I4. After a command or undo
 Placement always ends. The selected unit stays selected (moves recomputed) while it is still an own ready
@@ -304,6 +305,20 @@ carried on (old + 1, so every view rebuilds) and resets `Selection`, which also 
 open state lives in `Selection.menu_open`. The native `ANTIYOY_SHOWCASE` setup is not re-applied.
 `BuyUnitAttack.from` is the selected province's hex, not necessarily its capital (core only uses it to find
 the province).
+
+### I9. Stale sheets and a finished game (M4 Task 6, controller decision)
+`board::close_stale_sheet` closes the phone sheet (`Selection.sheet = None`) when no province is selected, it is
+not the human's turn, or the status is not `Playing`. It runs after every `UiCommand` (end of `handle_ui`) and
+after every board tap (`on_tap`; a tap on rival, neutral or off-board land clears the province), so a `Sheet(Some)`
+without a province is closed at once. With the synchronous rival AI, `handle_ui` returns on the human's turn, so
+the off-turn case only bites when the game has ended (or a later async AI). Pinned by
+`the_sheet_closes_with_the_province_the_turn_or_the_game`.
+Once the status is Won or Lost, `handle_ui` refuses `Command`, `Undo`, `Tray` and `Strength` (logged
+`… ignored: the game is over`), so keys E, Z, 1–4, T and F do nothing under the game-over overlay; `Restart`,
+`Cancel`, `Menu` and `Sheet` still pass (they only close things or restart). Core already rejects commands after
+the game ends and the end-of-turn that decides it clears the undo stack, so this guards the seam, not core: Z can
+never undo out of a win. Pinned by `a_finished_game_refuses_play_and_undo_but_restarts`; seen natively with
+injected Z/E/1/T after a forced win (all four logged as ignored, state version unchanged).
 
 ## HUD
 
@@ -432,3 +447,45 @@ on desktop `Sheet(None)`), it pans once with `CameraRig::pan_pixels` so the focu
 or above `window height − h − 24` css px. Focus = the selected unit, else the selected province's capital (the
 province hex when it has none). Only lifts, never zooms (V9: `follows_default` stays). Any layout (ruling 4):
 in landscape the capital ends just under the top chips. The pan is clamped by the board bounds like a drag.
+
+### H11. Hex info panel
+`hud/info.rs`, M4 Task 6. No canvas sheet draws it (asset-spec lists it only as an input: "long-press 400 ms /
+hover hex info (owner, defence, province funds, tent cover)"), so the look is built from the tokens: a chip
+(radius 18, 1 px border white 12 %, padding 14/10, rows 8 apart) in the dark phone fill on every layout, as the
+menu panel (H5): without backdrop blur the 4.5 % desktop glass left the tiles legible through the text. Rows: an
+8 px dot in the owner's colour (with a white 30 % rim, or neutral #323D50 vanishes) + `YOU` / `RIVAL` /
+`NEUTRAL` + `DEF n`; the funds icon and the province's funds (U+2212 for a debt) in neutral text colours, since
+they may be a rival's; `COVERED BY TOWN` / `TOWER` / `FORTRESS` (the tray's name for the strong tower). All Saira
+600 caps, 12 (funds 13), +0.16em. `YOU` = `HudSnapshot.human` (new; the human's fraction), `NEUTRAL` = the
+fraction the palette paints neutral.
+Placement: on desktop beside the pointer, 16 px off it, opening toward the window's larger half on each axis
+(so it is always on screen, at least 8 px in); a touch in the desktop layout puts it 48 px above the finger. On
+phones it is docked: portrait centred 12 px above the hint chip (which is above the undo + END TURN row and the
+tray), landscape at the tray's left edge 12 px above it (the landscape hint is at the top), and with a sheet
+open centred 12 px above the sheet. It is `Pickable::IGNORE` and has no `Hovered`, so it never blocks or gates the
+board; `GlobalZIndex(6)` (above the sheet, under the menu panel and the overlay). It hides while the game is
+over. Position writes compare first (the H8/Task 5 change-guard rule), pinned by
+`hud_sync_leaves_unchanged_widgets_unchanged`.
+
+### H12. The win / lose overlay
+`hud/gameover.rs`, M4 Task 6. Not on the canvas (asset-spec "Not yet specified: … victory screens"), so built
+from the brief and the tokens: a full-window dim `#07090D` at CSS 70 %, the title `VICTORY` / `DEFEAT` in
+Michroma 30 with +0.14em (the canvas sheet titles' tracking), 32 px above a row of two buttons 12 apart: RETRY
+in the filled accent of END TURN (`#031317` Michroma 12 +0.2em label; it is the one action) and NEXT as glass at
+40 % (`InteractionDisabled` until level select, M6), both button height 64 / phone 56, radius 16, min width 148,
+32 px side padding. Choices raised with Cam: the accent RETRY, the glass NEXT, the title tracking.
+The dim's alpha is matched to CSS over a white backdrop (`theme::overlay_dim()`, ≈ 0.92 linear), as the sheet
+fill is (H9): a raw 0.70 in linear blending let bright tiles and END TURN through at about twice the CSS
+strength; matched over white, mid and dark tiles come out a few sRGB steps darker than CSS. The NEXT label uses
+`css_tint` at 40 % for the same reason.
+Input: the overlay is `GlobalZIndex(20)` (above the sheet 5, hex info 6, menu panel 10). Its root carries
+`Hovered` and no `Pickable`, so bevy_ui's picking stops at it (a node without `Pickable` blocks lower hits): no
+HUD button under it gets a press or hover, and `camera::pointer_over_ui` counts every pointer over it, so no board
+tap, pan, pinch, wheel zoom, hover info or long-press starts. HUD buttons have no `TabIndex`, so none can take
+keyboard focus. Keys are refused game-side (I9). Seen natively: an injected touch on NEXT sent nothing, a touch
+on the human's capital under the dim left the selection empty, RETRY logged `ui: button RETRY`, `ui: Restart`
+and a fresh round 0 (`TURN 01`) of the real level 1.
+`ANTIYOY_STATUS=won|lost` (native, `main.rs`) reaches the overlay through real state: level 1 is loaded with every
+rival (won) or human (lost) hex turned neutral and stripped of buildings and units before the loader detects
+provinces, then the first END TURN goes through `UiCommand` and core's end-of-turn check decides the result.
+RETRY rebuilds the unmodified level.

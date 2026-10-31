@@ -39,9 +39,7 @@ pub const MARGIN_PHONE: f32 = 16.0;
 
 pub const NUM: f32 = 24.0;
 pub const NUM_PHONE: f32 = 18.0;
-#[allow(dead_code)] // used by the tray, sheet and game-over tasks (M4 Tasks 5–6)
 pub const TITLE: f32 = 30.0;
-#[allow(dead_code)] // used by the tray, sheet and game-over tasks (M4 Tasks 5–6)
 pub const LABEL: f32 = 12.0;
 pub const BODY: f32 = 14.0;
 
@@ -113,6 +111,21 @@ pub fn css_over(color: Color, css_alpha: f32, backdrop: Color) -> Color {
 /// 0.86 let bright content show through at about 4× the CSS strength (decisions H9).
 pub fn sheet_fill() -> Color {
     css_over(PHONE_FILL.with_alpha(1.0), PHONE_FILL.alpha(), Color::WHITE)
+}
+
+/// The game-over dim: the void `#07090D` at 70 % (CSS alpha; see [`overlay_dim`]).
+pub const DIM_ALPHA: f32 = 0.70;
+
+/// The game-over overlay's full-window dim: the void at [`DIM_ALPHA`] matched to CSS over
+/// a white backdrop, as [`sheet_fill`] is. Linear blending lets bright tiles through a
+/// raw 0.70 at about twice the CSS strength; matched over white, mid and dark tiles come
+/// out a few sRGB steps darker than CSS instead (docs/decisions.md H12).
+pub fn overlay_dim() -> Color {
+    css_over(
+        crate::palette::srgb(crate::palette::VOID),
+        DIM_ALPHA,
+        Color::WHITE,
+    )
 }
 
 /// Asset path (relative to the asset root) of an icon's PNG: `@3x` above a pixel

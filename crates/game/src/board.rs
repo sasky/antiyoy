@@ -82,7 +82,6 @@ pub enum UiCommand {
     /// Leave placement mode and close the sheet; with neither open, clear the selection.
     Cancel,
     /// Start the bundled level again.
-    #[allow(dead_code)] // sent by the HUD widgets (M4 Tasks 4–6)
     Restart,
     /// Open (`true`) or close the menu panel.
     #[allow(dead_code)] // sent by the HUD widgets (M4 Tasks 4–6)
@@ -123,6 +122,8 @@ pub struct UnitOption {
 /// Read-only view of the game for the HUD.
 #[derive(Resource, Clone, Debug)]
 pub struct HudSnapshot {
+    /// The fraction the local human plays (hex info says YOU for it).
+    pub human: u8,
     pub current_turn: u8,
     pub round: u32,
     pub status: Option<GameStatus>,
@@ -160,6 +161,7 @@ pub struct HudSnapshot {
 impl Default for HudSnapshot {
     fn default() -> Self {
         Self {
+            human: 0,
             current_turn: 0,
             round: 0,
             status: None,
@@ -274,8 +276,35 @@ pub fn apply_ui_commands(
 }
 
 /// One `UiCommand` against the game and the selection; rivals then play out their
-/// turns. Plain function so the seam is unit-tested.
+/// turns. Plain function so the seam is unit-tested. Once the game is won or lost only
+/// `Restart` and the commands that close things (`Cancel`, `Menu`, `Sheet`) get
+/// through: no key or stray button can play on, undo out of the result or start a
+/// placement under the game-over overlay (docs/decisions.md I9).
 pub fn handle_ui(g: &mut GameRes, sel: &mut Selection, msg: UiCommand, now: f32) {
+    let over = g.state.game.status != GameStatus::Playing;
+    if over
+        && matches!(
+            msg,
+            UiCommand::Command(_) | UiCommand::Undo | UiCommand::Tray(_) | UiCommand::Strength(_)
+        )
+    {
+        warn!("{msg:?} ignored: the game is over");
+    } else {
+        handle(g, sel, msg, now);
+    }
+    close_stale_sheet(g, sel);
+}
+
+/// The phone bottom sheet must not outlive what it was opened for: it closes once no
+/// province is selected, it is not the human's turn, or the game is not running
+/// (docs/decisions.md I9). Runs after every `UiCommand` and every board tap.
+pub fn close_stale_sheet(g: &GameRes, sel: &mut Selection) {
+    if sel.sheet.is_some() && (sel.province.is_none() || !g.is_human_turn()) {
+        sel.sheet = None;
+    }
+}
+
+fn handle(g: &mut GameRes, sel: &mut Selection, msg: UiCommand, now: f32) {
     let result = match msg {
         UiCommand::Undo => {
             if g.undo.undo(&mut g.state) {
@@ -392,6 +421,7 @@ fn revalidate(g: &GameRes, sel: &mut Selection, now: f32) {
 /// Fills everything in the snapshot except `pulse_phase` (the animation clock).
 pub fn fill_snapshot(hud: &mut HudSnapshot, game: &GameRes, sel: &Selection, platform: &Platform) {
     let state = &game.state;
+    hud.human = game.human;
     hud.current_turn = state.game.current_turn;
     hud.round = state.game.round;
     hud.status = Some(state.game.status);
