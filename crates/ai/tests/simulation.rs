@@ -31,8 +31,8 @@ fn play(seed: u64) -> Outcome {
 }
 
 /// `ais[f]` plays fraction `f` (the human seat included).
-fn play_with(ais: &mut [Box<dyn Ai + Send + Sync>], seed: u64) -> Outcome {
-    run(seed, ROUNDS, |f, state| ais[f as usize].next_command(state))
+fn play_with(ais: &mut [Box<dyn Ai + Send + Sync>], seed: u64, rounds: u32) -> Outcome {
+    run(seed, rounds, |f, state| ais[f as usize].next_command(state))
 }
 
 fn run(seed: u64, rounds: u32, mut next: impl FnMut(u8, &State) -> Command) -> Outcome {
@@ -157,12 +157,23 @@ fn heuristic_ais(d: Difficulty, seed: u64) -> Vec<Box<dyn Ai + Send + Sync>> {
         .collect()
 }
 
+/// Debug builds are ~10x slower, so plain `cargo test` plays one seed for 30 rounds;
+/// release plays the full 3 seeds x 200 rounds.
+fn heuristic_scale() -> (&'static [u64], u32) {
+    if cfg!(debug_assertions) {
+        (&[1], 30)
+    } else {
+        (&[1, 2, 42], ROUNDS)
+    }
+}
+
 #[test]
 fn heuristic_play_keeps_every_invariant() {
     use Difficulty::*;
+    let (seeds, rounds) = heuristic_scale();
     for d in [Easy, Normal, Hard, Expert, Balancer] {
-        for seed in [1u64, 2, 42] {
-            let o = play_with(&mut heuristic_ais(d, seed), seed);
+        for &seed in seeds {
+            let o = play_with(&mut heuristic_ais(d, seed), seed, rounds);
             println!(
                 "{d:?} seed {seed:>3}: {:>5} commands, round {:>3}, status {:?}, {} captures, {} deaths, alive {:?}",
                 o.commands,
@@ -180,8 +191,9 @@ fn heuristic_play_keeps_every_invariant() {
 
 #[test]
 fn heuristic_same_seed_replays_identically() {
-    let a = play_with(&mut heuristic_ais(Difficulty::Balancer, 7), 7).state;
-    let b = play_with(&mut heuristic_ais(Difficulty::Balancer, 7), 7).state;
+    let (_, rounds) = heuristic_scale();
+    let a = play_with(&mut heuristic_ais(Difficulty::Balancer, 7), 7, rounds).state;
+    let b = play_with(&mut heuristic_ais(Difficulty::Balancer, 7), 7, rounds).state;
     assert_eq!(a, b);
 }
 

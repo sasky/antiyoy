@@ -11,7 +11,7 @@ use antiyoy_levels::{bundled, load_level};
 const ROUNDS: u32 = 300;
 const SEEDS: u64 = 10;
 
-/// Winner (1 or 2), or None for a draw (nobody won in `ROUNDS`, or the bystander won).
+/// Winner (1 or 2), or None for a draw (both alive at `ROUNDS` with equal hex counts, or both gone; fraction 0 is never consulted).
 fn game(row: Difficulty, col: Difficulty, seed: u64) -> (Option<u8>, [usize; 3]) {
     let mut state = load_level(&bundled(1).unwrap(), seed);
     start(&mut state);

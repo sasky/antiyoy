@@ -246,8 +246,9 @@ cells are row wins / column wins / draws. A winner is the survivor, else the lar
 | Expert | 10/0/0 | 10/0/0 | 7/3/0 | 2/8/0 | 1/9/0 |
 | Balancer | 10/0/0 | 10/0/0 | 7/3/0 | 3/7/0 | 0/10/0 |
 
-The order is Balancer > Expert > Hard > Normal > Easy. Mirror matches lean to fraction 2 (starting
-position or turn order), so compare across the diagonal, not along it.
+The order is Balancer > Expert > Hard > Normal > Easy. Mirror matches (the diagonal) are not
+even: Easy vs Easy 7/3 and Normal vs Normal 9/1 favour fraction 1, while from Hard up fraction 2 wins
+(4/6, 2/8, 0/10, so seat or turn order matters more as the AI gets stronger); compare across the diagonal, not along it.
 
 ## After the MVP
 
