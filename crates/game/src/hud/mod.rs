@@ -1,14 +1,17 @@
 //! The HUD: a Bevy UI plugin that only reads `HudSnapshot` and writes `UiCommand`
-//! (so an HTML pivot would replace this directory). This is the skeleton: the root
-//! node, layout detection, theme tokens and fonts; widgets come on top.
+//! (so an HTML pivot would replace this directory): the root node, layout
+//! detection, theme tokens and fonts, and the widgets on top (`status`: funds, turn,
+//! menu, hint, undo, END TURN).
 
+pub mod status;
 pub mod theme;
+pub mod widgets;
 
 use bevy::picking::Pickable;
 use bevy::prelude::*;
 use bevy::window::PrimaryWindow;
 
-use crate::board::sync_board;
+use crate::board::animate_units;
 
 /// Which HUD arrangement fits the window (docs/asset-spec.md §Layouts & input).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -56,7 +59,20 @@ impl Plugin for HudPlugin {
     fn build(&self, app: &mut App) {
         app.insert_resource(CurrentLayout(Layout::Desktop))
             .add_systems(Startup, setup_hud)
-            .add_systems(Update, update_layout.after(sync_board));
+            // After `animate_units`, which follows `sync_hud`: the snapshot and the
+            // pulse phase are this frame's.
+            .add_systems(
+                Update,
+                (
+                    update_layout,
+                    status::build_status,
+                    status::sync_status,
+                    status::pulse_end_turn,
+                    widgets::style_buttons,
+                )
+                    .chain()
+                    .after(animate_units),
+            );
     }
 }
 

@@ -169,6 +169,14 @@ impl Default for HudSnapshot {
     }
 }
 
+impl HudSnapshot {
+    /// END TURN pulses when it is the human's turn and none of their units can act.
+    /// The redraw policy keeps frames coming for it, as for the ready-unit rings.
+    pub fn end_turn_pulses(&self) -> bool {
+        self.human_turn && !self.any_unit_ready
+    }
+}
+
 /// An active placement: what is being placed and the hexes it can go to.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Placing {
@@ -886,16 +894,17 @@ fn ease_out(x: f32) -> f32 {
 }
 
 /// Render on demand: redraw at ~30 fps only while something animates (ready
-/// pulses, the selection lift); otherwise wait for input.
+/// pulses, the END TURN pulse, the selection lift); otherwise wait for input.
 pub fn redraw_policy(
     time: Res<Time>,
     selection: Res<Selection>,
     platform: Res<Platform>,
     rings: Query<(), With<ReadyRing>>,
+    hud: Res<HudSnapshot>,
     mut winit: ResMut<WinitSettings>,
     mut redraw: MessageWriter<RequestRedraw>,
 ) {
-    let pulsing = !platform.reduced_motion && !rings.is_empty();
+    let pulsing = !platform.reduced_motion && (!rings.is_empty() || hud.end_turn_pulses());
     let lifting =
         selection.unit.is_some() && time.elapsed_secs() - selection.since < LIFT_TIME + 0.05;
     let mode = if pulsing {

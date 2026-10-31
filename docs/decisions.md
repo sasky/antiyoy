@@ -304,3 +304,63 @@ carried on (old + 1, so every view rebuilds) and resets `Selection`, which also 
 open state lives in `Selection.menu_open`. The native `ANTIYOY_SHOWCASE` setup is not re-applied.
 `BuyUnitAttack.from` is the selected province's hex, not necessarily its capital (core only uses it to find
 the province).
+
+## HUD
+
+The Bevy UI HUD (`crates/game/src/hud/`), M4 Task 4 onwards. Sizes come from the canvas sheets 08 (desktop),
+09 (phone portrait) and 11 (phone landscape); the plan's tokens fill the gaps.
+
+### H1. The HUD gate reads the picking hover map, for every pointer
+`camera::pointer_over_ui` sets `PointerOverUi` when any pointer's entry in the picking `HoverMap` is a UI node
+carrying `Hovered`, or a descendant of one. The plan said to read the `Hovered` values, but Bevy 0.20.1's
+`update_is_hovered` only follows `PointerId::Mouse`, so a touch on END TURN never set it and the tap also hit
+the board (seen with injected touches: the selected province was cleared). The gate is held one frame after
+it turns false. `handle_input` uses it per gesture: a press that begins on the HUD stays the HUD's until
+release (no pan, pinch, long-press or tap); a drag that began on the board keeps panning across the HUD but its
+release is not a tap; the wheel is ignored over the HUD; desktop hover info clears over the HUD. Chips (funds,
+turn, hint, menu panel) carry `Hovered` too, so a tap on a chip does not select the hex under it. Layout
+containers and widget children are `Pickable::IGNORE`, so the board still gets taps in the gaps.
+
+### H2. Placement per layout
+Desktop (sheet 08): funds chip top-left; turn chip and menu top-right (the brief said "chips top-left"; the
+sheet puts the turn chip beside the menu); undo + END TURN bottom-right; 32 px margins. The sheets do not draw
+the desktop hint: it is centred 16 px above the bottom row (64 px buttons), clear of the tray. Phone portrait
+(sheet 09): chips top, a full-width `undo … END TURN` row 12 px above the 72 px tray, the hint 12 px above
+that row; 16 px margins (safe area added in Task 8). Phone landscape (sheet 11): corners with 56 px side
+margins, 14 px top and 20 px bottom, the hint top-centre. Sheet 11 values are kept where they differ from the
+tokens: buttons 52 px with radius 14 (token: phone 56), funds number 16 px (token: phone 18). Phone funds chips
+use radius 16 as on sheets 09 and 11.
+
+### H3. Text
+Profit reads `+8 / TURN` as on the sheets (U+2212 for a loss; both fonts have the glyph); the turn chip reads
+`TURN 07` (round + 1, two digits, as drawn) after an 8 px dot in the current fraction's colour. Tracking is
+supported: Bevy 0.20 has `LetterSpacing`, applied as `Px(em × size)`. Line height 1 as in the sheets' CSS.
+
+### H4. Glass alpha compensates for linear blending
+Bevy UI blends in linear space; CSS composites in sRGB. White at 4.5 % over the void came out #3F3E3E instead of
+about #121418. `theme::css_white(a)` returns the linear alpha that matches the CSS result over the void (glass
+fill, glass border, hover and pressed fills). Over bright board content the glass is then slightly fainter than
+CSS would draw it. Backdrop blur does not exist in Bevy UI.
+
+### H5. What shows and when
+The funds chip is `Display::None` while no province is selected (also removes it from picking). The hint chip
+hides when the hint is empty or the game is Won/Lost. The menu panel is a dropdown under the menu button
+(RESTART, CLOSE), `GlobalZIndex(10)`, with the dark phone fill on every layout: without blur the 4.5 % glass
+left towers legible through its labels. The menu button toggles (`Menu(!menu_open)`). Buttons log
+`ui: button <NAME>`; `apply_ui_commands` then logs the command.
+
+### H6. Undo and END TURN
+Undo is `InteractionDisabled` while `!can_undo` (icon at 35 %). END TURN is `InteractionDisabled` off the
+human's turn (fill accent at 35 %, glow off, label and icon at 35 %). The glow is a `BoxShadow` (accent 50 %,
+blur 30/26/24 px by layout); the sheets' inset top highlight is not reproduced (`BoxShadow` has no inset), nor the
+drop-shadow glow on the funds icon. Pulse: `Outline` alpha `0.8 × (1 − phase)`, width `2 + 6 × phase` px on the
+shared clock while `HudSnapshot::end_turn_pulses()` (human turn, no ready unit); reduced motion (the board's
+source, `Platform.reduced_motion`) gives a static alpha 0.5, width 4. `redraw_policy` keeps the ~30 fps redraw
+while END TURN pulses (there are no ready rings then, so it would otherwise freeze). Hover brightens glass to
+8 % and END TURN by 20 % white; pressed is 14 % and 15 % darker; nothing depends on hover.
+
+### H7. PNG decoding on the web
+The `png` Bevy feature was native-only (screenshots), so every HUD icon failed to load in the browser
+("invalid image extension: png"). It is now enabled for all targets. Cost, with the Task 4 HUD: WebGL2 wasm
+4,826,819 B brotli, first load 5,212,033 B (budget ≤ 5.02 MB); WebGPU 4,359,866 B brotli, first load
+4,751,099 B, over the 4,681,055 B budget by 70,044 B (≈ 45 KB of it PNG). Raised with the controller for Cam.

@@ -78,6 +78,7 @@ fn main() {
         .insert_resource(GameRes::new(state, SEED))
         .init_resource::<Selection>()
         .init_resource::<HudSnapshot>()
+        .init_resource::<PointerOverUi>()
         .init_resource::<BoardIndex>()
         .init_resource::<MaterialLibrary>()
         .add_message::<UiCommand>()
@@ -114,6 +115,7 @@ fn main() {
             (
                 present::resize_target,
                 models::load_gltf_models,
+                pointer_over_ui,
                 handle_input,
                 follow_window_zoom,
                 apply_ui_commands,
