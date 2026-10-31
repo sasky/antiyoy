@@ -3,7 +3,7 @@
 Living tracker for the Rust/Bevy rebuild. The design behind it is
 `docs/superpowers/specs/2026-10-30-mvp-roadmap-design.md`; each milestone gets a plan
 in `docs/superpowers/plans/` when it starts. Update this file at the end of every
-milestone. Last updated 2026-10-31, after M5.
+milestone. Last updated 2026-11-01, M6 started.
 
 ## Milestones
 
@@ -18,7 +18,7 @@ milestone. Last updated 2026-10-31, after M5.
 | M4 | Playable loop: buy-as-attack rule, Bevy UI HUD, recruit and build, autosave | done | `e9514a4` |
 | M4b | Budget trims: font subsets, bundles without tonemapping LUTs, asset sidecars, `all_in` size line | done | `d0ba5e0` |
 | M5 | Heuristic AI (Java Generic chain: Easy, Normal, Hard, Expert, Balancer) | done | `ff9fccd` |
-| M6 | Campaign: level converter, menus, progress | not started | |
+| M6 | Campaign: level converter, menus, progress | in progress (started 2026-11-01) | |
 | M7 | Polish and performance | not started | |
 | M8 | Ship on sasky.nz (Astro/Netlify) under /antiyoy/ | not started | |
 
@@ -30,7 +30,7 @@ milestone. Last updated 2026-10-31, after M5.
 | M4 | `docs/superpowers/plans/2026-10-31-m4-playable-loop.md` |
 | M4b | `docs/superpowers/plans/2026-10-31-m4b-budget-trims.md` |
 | M5 | `docs/superpowers/plans/2026-10-31-m5-heuristic-ai.md` |
-| M6 | `docs/superpowers/plans/2026-10-31-m6-campaign.md` |
+| M6 | `docs/superpowers/plans/2026-10-31-m6-campaign.md` (refreshed 2026-11-01 at the start: seven decisions, the approved screen mockup `docs/superpowers/specs/2026-11-01-m6-screens-mockup.html`, drift fixes after M4b and M5) |
 | M7 | `docs/superpowers/plans/2026-10-31-m7-polish-performance.md` (Bevy UI stays, so its HTML-overlay notes do not apply; Task 5's LUT trial is done in M4b) |
 | M8 | `docs/superpowers/plans/2026-10-31-m8-ship.md` |
 
@@ -306,6 +306,6 @@ the cap re-measure below). Measured 2026-10-31 on level 1, rivals overridden to 
 
 ## After the MVP
 
-Sound; random maps (port `MapGeneratorGeneric`); the tutorial level; iPhone / Safari
+A difficulty selector (play any level at a chosen difficulty; until then each level plays its own header difficulty, as Java does; Cam, 2026-11-01); sound; random maps (port `MapGeneratorGeneric`); the tutorial level; iPhone / Safari
 pass; native builds via Tauri 2 or Bevy native; level editor; model-thumbnail icons on
 the recruit cards; remote saves and accounts; multiplayer; a standalone domain.

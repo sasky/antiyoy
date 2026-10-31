@@ -9,3 +9,6 @@ coverage/
 /target
 pwa/dist-shots/
 .antiyoy-save/
+
+# brainstorming mockups (superpowers visual companion)
+.superpowers/

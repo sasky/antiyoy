@@ -1,0 +1,266 @@
+<link href="https://fonts.googleapis.com/css2?family=Michroma&family=Saira:wght@400;600&display=swap" rel="stylesheet">
+<style>
+  .ay { --void:#07090D; --accent:#8FF3FF; --text:#EEF6FF; --muted:#B4C0CF; --dim:#8693A5;
+        --glass:rgba(255,255,255,0.045); --edge:rgba(255,255,255,0.12);
+        --easy:#3DFF8F; --normal:#4D8DFF; --hard:#FFB04A; --expert:#FF4D5E; --balancer:#A879FF; --master:#FFE45C; }
+  .ay * { box-sizing:border-box; }
+  .frame { position:relative; overflow:hidden; background:var(--void); color:var(--text); font-family:'Saira',sans-serif; border-radius:6px; }
+  .frame.desktop { width:1440px; height:900px; }
+  .frame.phone { width:390px; height:844px; }
+  .scale { position:relative; overflow:hidden; border-radius:6px; box-shadow:0 2px 12px rgba(0,0,0,.35); }
+  .scale > .frame { transform-origin:top left; }
+  .scale.d { width:792px; height:495px; } .scale.d > .frame { transform:scale(0.55); }
+  .scale.p { width:234px; height:506px; } .scale.p > .frame { transform:scale(0.6); }
+  .floor { position:absolute; inset:0; pointer-events:none; opacity:.9;
+    background:
+      repeating-linear-gradient(0deg,  rgba(143,243,255,.10) 0 1px, transparent 1px 42px),
+      repeating-linear-gradient(60deg, rgba(143,243,255,.10) 0 1px, transparent 1px 42px),
+      repeating-linear-gradient(120deg,rgba(143,243,255,.10) 0 1px, transparent 1px 42px);
+    -webkit-mask-image:linear-gradient(to top, rgba(0,0,0,1) 0%, rgba(0,0,0,0) 55%);
+            mask-image:linear-gradient(to top, rgba(0,0,0,1) 0%, rgba(0,0,0,0) 55%); }
+  .mich { font-family:'Michroma',sans-serif; }
+  .word { font-family:'Michroma',sans-serif; font-size:30px; letter-spacing:.22em; color:var(--text); text-align:center; line-height:1.35; }
+  .word small { display:block; font-size:12px; letter-spacing:.3em; color:var(--muted); margin-top:10px; font-family:'Saira',sans-serif; font-weight:600; }
+  .btn { display:flex; align-items:center; justify-content:center; height:64px; padding:0 40px; border-radius:16px;
+         background:var(--glass); border:1px solid var(--edge); font-family:'Michroma',sans-serif; font-size:12px; letter-spacing:.2em; color:var(--text); }
+  .btn.fill { background:var(--accent); color:#031317; border-color:transparent; box-shadow:0 0 24px rgba(143,243,255,.35); }
+  .btn.sm { height:56px; padding:0 24px; }
+  .btn.chip { height:48px; width:48px; padding:0; border-radius:24px; }
+  .btn.faded { opacity:.4; }
+  .phone .btn { height:56px; } .phone .btn.chip { height:44px; width:44px; border-radius:22px; }
+  .phone .glass, .phone .btn:not(.fill) { background:rgba(10,13,19,.86); }
+  .lab { font-weight:600; font-size:12px; letter-spacing:.2em; color:var(--muted); text-transform:uppercase; }
+  .muted { color:var(--muted); } .dimt { color:var(--dim); }
+  .ver { position:absolute; font-size:12px; letter-spacing:.12em; color:var(--dim); font-weight:600; }
+  .cell { position:relative; width:64px; height:64px; border-radius:16px; background:var(--glass); border:1px solid var(--edge);
+          display:flex; align-items:center; justify-content:center; font-family:'Michroma',sans-serif; font-size:18px; color:#F4FBFF; }
+  .phone .cell { width:56px; height:56px; font-size:16px; border-radius:14px; }
+  .cell i { position:absolute; top:8px; right:8px; width:8px; height:8px; border-radius:50%; }
+  .phone .cell i { top:6px; right:6px; width:7px; height:7px; }
+  .cell.locked { opacity:.4; }
+  .cell.done { border-color:rgba(143,243,255,.6); color:var(--accent); }
+  .cell.saved { background:rgba(143,243,255,.10); border-color:rgba(143,243,255,.6); }
+  .grid { display:flex; flex-wrap:wrap; gap:16px; }
+  .phone .grid { gap:18px; }
+  .tier { display:flex; align-items:center; gap:12px; margin:22px 0 12px; }
+  .tier .lab { color:var(--text); } .tier .n { color:var(--dim); font-size:12px; font-weight:600; letter-spacing:.1em; }
+  .tier hr { flex:1; border:0; border-top:1px solid var(--edge); margin:0; }
+  .glass { background:var(--glass); border:1px solid var(--edge); border-radius:18px; }
+  .menu-item { height:48px; display:flex; align-items:center; padding:0 22px; font-family:'Michroma',sans-serif; font-size:11px; letter-spacing:.2em; color:var(--text); border-top:1px solid var(--edge); white-space:nowrap; }
+  .btn, .mich { white-space:nowrap; }
+  .menu-item:first-child { border-top:0; }
+  .dot-leg { display:inline-block; width:10px; height:10px; border-radius:50%; margin-right:6px; vertical-align:middle; }
+  .legend { display:flex; flex-wrap:wrap; gap:14px 22px; font-size:13px; color:#555; margin:8px 0 0; }
+  .note { font-size:13px; color:#666; margin:6px 0 0; }
+  .row { display:flex; gap:24px; align-items:flex-start; flex-wrap:wrap; }
+</style>
+
+<div class="ay">
+<h2>M6 screens: title, level select, menus</h2>
+<p class="subtitle">Glass style from the HUD tokens (asset-spec §HUD): white 4.5 % fill, 12 % border, Michroma titles 30, button labels 12 at +0.2em, Saira 600 labels. Desktop 1440×900 at 55 %, phone 390×844 at 60 %. The board is gone on these screens; the floor grid stays as the backdrop.</p>
+
+<div class="section">
+<h3>1 · Title</h3>
+<div class="row">
+  <div class="scale d"><div class="frame desktop">
+    <div class="floor"></div>
+    <div style="position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:56px">
+      <div class="word">ANTIYOY<br>GRID<small>A REMAKE IN RUST AND BEVY</small></div>
+      <div style="display:flex;gap:16px">
+        <div class="btn fill" style="width:220px">CONTINUE</div>
+        <div class="btn" style="width:220px">CAMPAIGN</div>
+      </div>
+      <div class="lab" style="margin-top:-36px">LEVEL 4 · TURN 12 · HARD</div>
+    </div>
+    <div class="ver" style="right:32px;bottom:28px">BUILD 20261101 · INSTALL (M8)</div>
+  </div></div>
+  <div class="scale p"><div class="frame phone">
+    <div class="floor"></div>
+    <div style="position:absolute;left:16px;right:16px;top:0;bottom:0;display:flex;flex-direction:column">
+      <div style="flex:1 1 0;display:flex;flex-direction:column;align-items:center;justify-content:center">
+        <div class="word">ANTIYOY<br>GRID<small>A REMAKE IN RUST AND BEVY</small></div>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:12px;padding-bottom:48px">
+        <div class="btn fill">CONTINUE</div>
+        <div class="lab" style="text-align:center;margin:-2px 0 2px">LEVEL 4 · TURN 12 · HARD</div>
+        <div class="btn">CAMPAIGN</div>
+      </div>
+    </div>
+    <div class="ver" style="left:0;right:0;bottom:18px;text-align:center">BUILD 20261101</div>
+  </div></div>
+</div>
+<p class="note">CONTINUE is only there while a game save exists and carries the level, turn and difficulty of that save. Without a save CAMPAIGN sits alone, centred. The bottom-right line is where M8 puts the build id and the INSTALL button.</p>
+</div>
+
+<div class="section">
+<h3>2 · Level select</h3>
+<div class="row">
+  <div class="scale d"><div class="frame desktop">
+    <div class="floor"></div>
+    <div style="position:absolute;left:32px;top:32px;display:flex;align-items:center;gap:16px">
+      <div class="btn chip">←</div>
+      <div class="mich" style="font-size:18px;letter-spacing:.22em">CAMPAIGN</div>
+      <div class="lab" style="margin-left:8px">3 / 118</div>
+    </div>
+    <div style="position:absolute;left:248px;right:248px;top:110px;bottom:0;overflow:hidden">
+      <div class="tier"><span class="lab">Easy</span><span class="n">JAVA 3–8</span><hr></div>
+      <div class="grid">
+        <div class="cell done">1<i style="background:var(--easy)"></i></div>
+        <div class="cell done">2<i style="background:var(--easy)"></i></div>
+        <div class="cell done">3<i style="background:var(--easy)"></i></div>
+        <div class="cell saved">4<i style="background:var(--easy)"></i></div>
+      </div>
+      <div class="tier"><span class="lab">Normal</span><span class="n">JAVA 11–22</span><hr></div>
+      <div class="grid">
+        <div class="cell">5<i style="background:var(--normal)"></i></div>
+        <div class="cell locked">6<i style="background:var(--normal)"></i></div>
+        <div class="cell locked">7<i style="background:var(--normal)"></i></div>
+        <div class="cell locked">8<i style="background:var(--normal)"></i></div>
+        <div class="cell locked">9<i style="background:var(--normal)"></i></div>
+        <div class="cell locked">10<i style="background:var(--normal)"></i></div>
+      </div>
+      <div class="tier"><span class="lab">Hard</span><span class="n">JAVA 24–59</span><hr></div>
+      <div class="grid">
+        <div class="cell">11<i style="background:var(--hard)"></i></div>
+        <div class="cell locked">12<i style="background:var(--hard)"></i></div>
+        <div class="cell locked">13<i style="background:var(--hard)"></i></div>
+        <div class="cell locked">14<i style="background:var(--hard)"></i></div>
+        <div class="cell locked">15<i style="background:var(--hard)"></i></div>
+        <div class="cell locked">16<i style="background:var(--hard)"></i></div>
+        <div class="cell locked">17<i style="background:var(--hard)"></i></div>
+        <div class="cell locked">18<i style="background:var(--hard)"></i></div>
+        <div class="cell locked">19<i style="background:var(--hard)"></i></div>
+        <div class="cell locked">20<i style="background:var(--hard)"></i></div>
+        <div class="cell locked">21<i style="background:var(--hard)"></i></div>
+        <div class="cell locked">22<i style="background:var(--hard)"></i></div>
+        <div class="cell locked">23<i style="background:var(--hard)"></i></div>
+        <div class="cell locked">24<i style="background:var(--hard)"></i></div>
+        <div class="cell locked">25<i style="background:var(--hard)"></i></div>
+        <div class="cell locked">26<i style="background:var(--hard)"></i></div>
+        <div class="cell locked">27<i style="background:var(--hard)"></i></div>
+        <div class="cell locked">28<i style="background:var(--hard)"></i></div>
+        <div class="cell locked">29<i style="background:var(--hard)"></i></div>
+        <div class="cell locked">30<i style="background:var(--hard)"></i></div>
+        <div class="cell locked">31<i style="background:var(--hard)"></i></div>
+      </div>
+      <div class="tier"><span class="lab">Expert</span><span class="n">JAVA 60–155</span><hr></div>
+      <div class="grid">
+        <div class="cell">32<i style="background:var(--expert)"></i></div>
+        <div class="cell locked">33<i style="background:var(--expert)"></i></div>
+        <div class="cell locked">34<i style="background:var(--expert)"></i></div>
+        <div class="cell locked">35<i style="background:var(--expert)"></i></div>
+        <div class="cell locked">36<i style="background:var(--expert)"></i></div>
+        <div class="cell locked">37<i style="background:var(--balancer)"></i></div>
+        <div class="cell locked">38<i style="background:var(--balancer)"></i></div>
+        <div class="cell locked">39<i style="background:var(--balancer)"></i></div>
+        <div class="cell locked">40<i style="background:var(--balancer)"></i></div>
+        <div class="cell locked">41<i style="background:var(--balancer)"></i></div>
+        <div class="cell locked">42<i style="background:var(--balancer)"></i></div>
+        <div class="cell locked">43<i style="background:var(--balancer)"></i></div>
+        <div class="cell locked">44<i style="background:var(--balancer)"></i></div>
+        <div class="cell locked">45<i style="background:var(--balancer)"></i></div>
+        <div class="cell locked">46<i style="background:var(--balancer)"></i></div>
+        <div class="cell locked">47<i style="background:var(--balancer)"></i></div>
+        <div class="cell locked">48<i style="background:var(--balancer)"></i></div>
+      </div>
+    </div>
+    <div style="position:absolute;left:0;right:0;bottom:0;height:140px;background:linear-gradient(to bottom, rgba(7,9,13,0), rgba(7,9,13,.95));pointer-events:none"></div>
+    <div class="lab" style="position:absolute;left:0;right:0;bottom:28px;text-align:center;color:#8693A5">SCROLL ↓ · 118 LEVELS</div>
+  </div></div>
+  <div class="scale p"><div class="frame phone">
+    <div class="floor"></div>
+    <div style="position:absolute;left:16px;right:16px;top:16px;display:flex;align-items:center;gap:12px">
+      <div class="btn chip">←</div>
+      <div class="mich" style="font-size:16px;letter-spacing:.2em">CAMPAIGN</div>
+      <div class="lab" style="margin-left:auto">3 / 118</div>
+    </div>
+    <div style="position:absolute;left:16px;right:16px;top:80px;bottom:0;overflow:hidden">
+      <div class="tier"><span class="lab">Easy</span><hr></div>
+      <div class="grid">
+        <div class="cell done">1<i style="background:var(--easy)"></i></div>
+        <div class="cell done">2<i style="background:var(--easy)"></i></div>
+        <div class="cell done">3<i style="background:var(--easy)"></i></div>
+        <div class="cell saved">4<i style="background:var(--easy)"></i></div>
+      </div>
+      <div class="tier"><span class="lab">Normal</span><hr></div>
+      <div class="grid">
+        <div class="cell">5<i style="background:var(--normal)"></i></div>
+        <div class="cell locked">6<i style="background:var(--normal)"></i></div>
+        <div class="cell locked">7<i style="background:var(--normal)"></i></div>
+        <div class="cell locked">8<i style="background:var(--normal)"></i></div>
+        <div class="cell locked">9<i style="background:var(--normal)"></i></div>
+        <div class="cell locked">10<i style="background:var(--normal)"></i></div>
+      </div>
+      <div class="tier"><span class="lab">Hard</span><hr></div>
+      <div class="grid">
+        <div class="cell">11<i style="background:var(--hard)"></i></div>
+        <div class="cell locked">12<i style="background:var(--hard)"></i></div>
+        <div class="cell locked">13<i style="background:var(--hard)"></i></div>
+        <div class="cell locked">14<i style="background:var(--hard)"></i></div>
+        <div class="cell locked">15<i style="background:var(--hard)"></i></div>
+        <div class="cell locked">16<i style="background:var(--hard)"></i></div>
+        <div class="cell locked">17<i style="background:var(--hard)"></i></div>
+        <div class="cell locked">18<i style="background:var(--hard)"></i></div>
+        <div class="cell locked">19<i style="background:var(--hard)"></i></div>
+        <div class="cell locked">20<i style="background:var(--hard)"></i></div>
+        <div class="cell locked">21<i style="background:var(--hard)"></i></div>
+        <div class="cell locked">22<i style="background:var(--hard)"></i></div>
+        <div class="cell locked">23<i style="background:var(--hard)"></i></div>
+        <div class="cell locked">24<i style="background:var(--hard)"></i></div>
+        <div class="cell locked">25<i style="background:var(--hard)"></i></div>
+        <div class="cell locked">26<i style="background:var(--hard)"></i></div>
+        <div class="cell locked">27<i style="background:var(--hard)"></i></div>
+        <div class="cell locked">28<i style="background:var(--hard)"></i></div>
+        <div class="cell locked">29<i style="background:var(--hard)"></i></div>
+        <div class="cell locked">30<i style="background:var(--hard)"></i></div>
+        <div class="cell locked">31<i style="background:var(--hard)"></i></div>
+      </div>
+      <div class="tier"><span class="lab">Expert</span><hr></div>
+      <div class="grid">
+        <div class="cell">32<i style="background:var(--expert)"></i></div>
+        <div class="cell locked">33<i style="background:var(--expert)"></i></div>
+        <div class="cell locked">34<i style="background:var(--expert)"></i></div>
+        <div class="cell locked">35<i style="background:var(--expert)"></i></div>
+        <div class="cell locked">36<i style="background:var(--expert)"></i></div>
+      </div>
+    </div>
+    <div style="position:absolute;left:0;right:0;bottom:0;height:120px;background:linear-gradient(to bottom, rgba(7,9,13,0), rgba(7,9,13,.95));pointer-events:none"></div>
+  </div></div>
+</div>
+<div class="legend">
+  <span><span class="dot-leg" style="background:#3DFF8F"></span>easy</span>
+  <span><span class="dot-leg" style="background:#4D8DFF"></span>normal</span>
+  <span><span class="dot-leg" style="background:#FFB04A"></span>hard</span>
+  <span><span class="dot-leg" style="background:#FF4D5E"></span>expert</span>
+  <span><span class="dot-leg" style="background:#A879FF"></span>balancer</span>
+  <span><span class="dot-leg" style="background:#FFE45C"></span>master</span>
+  <span style="margin-left:12px">cell states: <b>completed</b> accent border + accent number · <b>in progress</b> (the saved game) accent tint · <b>unlocked</b> glass · <b>locked</b> 40 %</span>
+</div>
+<p class="note">Tiers are Java's index ranges (its level select opens Normal, Hard and Expert at their first level). The dot is each level's own header difficulty, which is why Expert turns violet from level 37 (Java 71, the dev map) on: 67 of the 118 are Balancer and 16 Master. Desktop grid 12 across in a centred column, phone 5 across; both scroll by wheel or drag. Tapping a locked cell does nothing; tapping an unlocked one starts it (with the abandon check below if another level's save exists).</p>
+</div>
+
+<div class="section">
+<h3>3 · In-game menu and the abandon check</h3>
+<div class="row">
+  <div class="glass" style="width:260px;overflow:hidden;background:#0d1118">
+    <div class="menu-item">RESUME</div>
+    <div class="menu-item">RESTART</div>
+    <div class="menu-item">QUIT TO LEVELS</div>
+  </div>
+  <div class="glass" style="width:320px;overflow:hidden;background:#0d1118">
+    <div class="menu-item">RESUME</div>
+    <div class="menu-item" style="color:#8FF3FF">TAP AGAIN TO RESTART</div>
+    <div class="menu-item">QUIT TO LEVELS</div>
+  </div>
+  <div class="glass" style="width:420px;padding:28px 28px 24px;background:#0d1118;text-align:center">
+    <div class="mich" style="font-size:14px;letter-spacing:.2em;color:#EEF6FF">ABANDON CURRENT GAME?</div>
+    <div style="font-size:14px;color:#B4C0CF;margin:12px 0 22px">Level 4, turn 12 will be lost.</div>
+    <div style="display:flex;gap:12px;justify-content:center">
+      <div class="btn sm" style="font-size:11px">ABANDON</div>
+      <div class="btn sm fill" style="font-size:11px">KEEP PLAYING</div>
+    </div>
+  </div>
+</div>
+<p class="note">Left: the panel under the menu button, as M4 built it, with RESUME replacing CLOSE and QUIT TO LEVELS added (the save is kept, so CONTINUE on the title resumes it). Middle: after one RESTART tap, for 3 s. Right: shown over the level select when you tap a level while a different level's save exists; KEEP PLAYING resumes that save, ABANDON starts the tapped level. Starting the same level as the save asks nothing.</p>
+</div>
+</div>
