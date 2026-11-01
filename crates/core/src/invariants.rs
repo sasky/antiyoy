@@ -12,6 +12,19 @@ use crate::state::State;
 pub fn check(state: &State) -> Result<(), Vec<String>> {
     let mut v = Vec::new();
     let f = &state.field;
+    // model: the field holds width × height hexes (a corrupt save may not); every check
+    // below indexes it, so a wrong size is the only message
+    let cells = usize::try_from(f.width)
+        .ok()
+        .zip(usize::try_from(f.height).ok())
+        .and_then(|(w, h)| w.checked_mul(h));
+    let held = f.iter().count();
+    if cells != Some(held) {
+        return Err(vec![format!(
+            "model: field holds {held} hexes, not {} × {}",
+            f.width, f.height
+        )]);
+    }
 
     // hex-grid: HexFractionRange
     for h in f.active_hexes() {
@@ -173,5 +186,21 @@ mod tests {
         let errors = check(&s).expect_err("an off-board hex is invalid");
         let want = format!("model: {off:?} is off the board");
         assert!(errors.contains(&want), "{errors:?}");
+    }
+
+    /// A corrupt save can also hold a field whose hex list does not match its size:
+    /// `check` refuses it with one message before it indexes anything (a negative or
+    /// overflowing size included).
+    #[test]
+    fn check_rejects_a_field_of_the_wrong_size() {
+        let s = started();
+        for (width, height) in [(7, 4), (6, 3), (-6, -4), (6, -4), (i32::MAX, 3)] {
+            let mut bad = s.clone();
+            bad.field.width = width;
+            bad.field.height = height;
+            let errors = check(&bad).expect_err("a field of the wrong size is invalid");
+            let want = format!("model: field holds 24 hexes, not {width} × {height}");
+            assert_eq!(errors, [want]);
+        }
     }
 }

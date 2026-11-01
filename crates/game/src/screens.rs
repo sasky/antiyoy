@@ -99,14 +99,15 @@ pub fn level_cells(save: Option<SaveInfo>, progress: &Progress) -> Vec<LevelCell
         .collect()
 }
 
-/// A cell's state (I12): completed if the progress has it, in progress if it is the
-/// saved game's level (tappable: it resumes), unlocked by `progress::is_unlocked` (the
-/// tier firsts and the level after a completed one), else locked.
+/// A cell's state (I12): in progress if it is the saved game's level (its tap resumes
+/// the save, so this wins over completed), completed if the progress has it, unlocked
+/// by `progress::is_unlocked` (the tier firsts and the level after a completed one),
+/// else locked.
 pub fn cell_state(number: u32, save: Option<SaveInfo>, progress: &Progress) -> CellState {
-    if progress.completed.contains(&number) {
-        CellState::Completed
-    } else if save.is_some_and(|s| s.level == number) {
+    if save.is_some_and(|s| s.level == number) {
         CellState::InProgress
+    } else if progress.completed.contains(&number) {
+        CellState::Completed
     } else if is_unlocked(progress, number) {
         CellState::Unlocked
     } else {
@@ -634,6 +635,35 @@ mod tests {
         assert_eq!(level_cells(None, &reloaded), cells);
     }
 
+    /// I12: a win can land inside a rival turn (with 7 fractions, as on level 37, the
+    /// rivals can wipe each other out and leave the human alone): `step_and_save` then
+    /// marks the level complete, removes the save and NEXT is offered, as after the
+    /// human's own END TURN.
+    #[test]
+    fn a_win_during_the_rivals_turn_completes_the_level() {
+        let (mut g, mut sel, mut sync, mem) = saved_game();
+        // The human ends the turn while rivals still hold land, so nothing is decided.
+        end_turn(&mut g, &mut sel, &mem, &mut sync);
+        assert!(g.rivals_moving());
+        assert!(mem.load(SAVE_KEY).is_some(), "the rival turn starts saved");
+        // The rivals are gone before the current rival's turn ends (as if eliminated
+        // by each other): its END TURN decides the game for the human.
+        decide_on_end_turn(&mut g, false);
+        assert!(step_and_save(&mut g, &mut sel, 0.0, true, &mem, &mut sync));
+        assert_eq!(g.state.game.status, GameStatus::Won);
+        assert_eq!(sync.progress.completed, vec![1]);
+        assert_eq!(load_progress(&mem), sync.progress, "stored");
+        assert!(mem.load(SAVE_KEY).is_none(), "no save of a finished game");
+        assert_eq!(sync.info, None);
+        assert!(crate::hud::gameover::next_enabled(
+            Some(g.state.game.status),
+            next_level(g.level)
+        ));
+        let flow = screen_command(&mut g, &mut sel, UiCommand::NextLevel, &mem, &mut sync);
+        assert_eq!(flow, Flow::play(true));
+        assert_eq!((g.level, g.state.game.round), (2, 0));
+    }
+
     /// I12: a loss removes the save too and completes nothing; QUIT TO LEVELS after a
     /// finished game leaves no save, so CONTINUE never reopens it.
     #[test]
@@ -719,15 +749,29 @@ mod tests {
         assert_eq!(state(3), CellState::InProgress);
         assert_eq!(state(4), CellState::Locked);
         assert_eq!(state(5), CellState::Unlocked);
-        let cells = level_cells(Some(SaveInfo::new(2, 0)), &progress);
-        assert_eq!(
-            cells.iter().find(|c| c.number == 2).unwrap().state,
-            CellState::Completed
-        );
         assert_eq!(completed_count(&progress), 2);
         // A number that is not in the campaign does not count.
         crate::progress::mark_complete(&mut progress, 9999);
         assert_eq!(completed_count(&progress), 2);
+    }
+
+    /// I12: a completed level that is also the save's level (replayed after the win)
+    /// shows InProgress, because its tap resumes the save; once that game ends it is
+    /// Completed again.
+    #[test]
+    fn a_replayed_completed_level_shows_in_progress() {
+        let mut progress = Progress::default();
+        crate::progress::mark_complete(&mut progress, 2);
+        let state = |save: Option<SaveInfo>| {
+            level_cells(save, &progress)
+                .into_iter()
+                .find(|c| c.number == 2)
+                .unwrap()
+                .state
+        };
+        assert_eq!(state(Some(SaveInfo::new(2, 4))), CellState::InProgress);
+        assert_eq!(state(Some(SaveInfo::new(3, 0))), CellState::Completed);
+        assert_eq!(state(None), CellState::Completed);
     }
 
     #[test]

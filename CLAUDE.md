@@ -45,7 +45,9 @@ the bundles ship without the tonemapping LUTs, decisions D4, and without the fea
 `ANTIYOY_SAFE_AREA=t,r,b,l` (emulated safe-area insets, css px) and `ANTIYOY_PROBE=1` (`probe:` log lines for
 scripted play-throughs: camera projection, board state, selection, HUD button rects; decisions D3),
 `ANTIYOY_AI=easy|normal|hard|expert|balancer|master` (rivals play that difficulty instead of the level's; level 1 is easy),
-`ANTIYOY_AI_INSTANT=1` (every rival turn plays at once instead of one command per 0.12 s, collapsing after 20; decisions A9).
+`ANTIYOY_AI_INSTANT=1` (every rival turn plays at once instead of one command per 0.12 s, collapsing after 20; decisions A9),
+`ANTIYOY_LEVEL=N` (web `?level=N`: a dev and test deep link that starts campaign level N fresh, straight in the game,
+ignoring locks; its first command overwrites any current save; an unknown N opens the title).
 Web: `?backend=webgpu|webgl2`, `?reduced-motion`, `?placeholders`, `?ai=easy|normal|hard|expert|balancer|master`,
 `?ai=instant` (may repeat, e.g. `?ai=balancer&ai=instant`; `check.mjs` always passes `ai=instant`), `?probe` (only on a bundle built with
 `ANTIYOY_PROBE=1 pwa/build.sh`; the default bundles drop the probe). Headless checks use deviceScaleFactor 1

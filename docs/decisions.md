@@ -645,12 +645,15 @@ still close the sheet. Board taps and HUD buttons beside the dropdown keep worki
 each once; `crates/game/src/progress.rs`). Missing, unreadable or another version reads as nothing completed. It is loaded
 at launch in every session; only an enabled `SaveSync` writes it, so dev sessions (I10) never record a win.
 **Unlocks** follow Java's `CampaignProgressManager.isLevelLocked`: a level is open when it is its tier's first (1, 5, 11, 32;
-C1), is completed, or the level before it in campaign order is completed. Locked cells cannot be tapped; a deep link
-(`?level=`, `ANTIYOY_LEVEL`) ignores locks. Cells read completed (progress has it, even if a replay of it is saved), in
-progress (the save's level), unlocked or locked, in that order.
+C1), is completed, or the level before it in campaign order is completed. Locks are enforced by the HUD only: a locked
+cell is `InteractionDisabled`, and `StartLevel` itself does not check them; deep links (`?level=`, `ANTIYOY_LEVEL`) bypass
+them by design (a dev and test tool, which also starts fresh and replaces any save). Cells read in progress (the save's
+level, even if completed: its tap resumes the save, so the cell says so; planning ruling after Task 5), completed
+(progress has it), unlocked or locked, in that order (`a_replayed_completed_level_shows_in_progress`).
 **The end of a game**: when the status turns Won, `board::autosave` marks the level complete and writes the progress, and
 for Won or Lost it removes the game save; this runs in the same frame, before the snapshot, so both are on disk before the
-overlay shows. CONTINUE therefore never reopens a finished game, QUIT TO LEVELS after one leaves no save, and NEXT (enabled
+overlay shows. A win can also land inside a rival turn (on a 7-fraction map the rivals can wipe each other out), where
+`step_and_save` runs the same `autosave` (`a_win_during_the_rivals_turn_completes_the_level`). CONTINUE therefore never reopens a finished game, QUIT TO LEVELS after one leaves no save, and NEXT (enabled
 only after a win) starts the next level with nothing to ask about.
 **Starting a level** from the level select (`screens::screen_command`):
 - no save: the level starts fresh at once;
