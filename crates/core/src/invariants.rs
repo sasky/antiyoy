@@ -143,13 +143,9 @@ pub fn check(state: &State) -> Result<(), Vec<String>> {
                 group.len()
             ));
         }
-        // provinces: OrphanHex — no buildings on an owned hex outside any province
-        if group.len() < MINIMUM_PROVINCE_SIZE && h.contains_building() {
-            v.push(format!(
-                "OrphanHex: building {:?} on orphan {:?}",
-                h.object, h.coord
-            ));
-        }
+        // provinces: no lone-hex check (the former OrphanHex rule, decision R20). A
+        // building authored on a lone hex stays; only a split clears the hex it leaves
+        // alone (`split_province`), and the state alone cannot tell the two apart.
     }
 
     if v.is_empty() { Ok(()) } else { Err(v) }

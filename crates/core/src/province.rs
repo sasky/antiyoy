@@ -71,7 +71,8 @@ pub fn flood_fill(field: &Field, start: Coord, visited: &mut HashSet<Coord>) -> 
 }
 
 /// Detect every province on the field, give each starting money, and place a
-/// capital wherever one is missing.
+/// capital wherever one is missing. A lone hex forms no province and keeps whatever
+/// stands on it (decision R20, Java `detectProvinces`).
 pub fn detect_provinces(field: &mut Field, rng: &mut GameRng) -> Vec<Province> {
     let mut visited = HashSet::new();
     let mut provinces = Vec::new();

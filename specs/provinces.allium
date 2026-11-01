@@ -27,6 +27,14 @@ entity Province {
 -- Detection uses flood-fill: start from any unvisited active hex, follow
 -- same-fraction neighbours until no more are found. If the group has
 -- fewer than 2 hexes, those hexes are not part of any province.
+--
+-- A lone hex keeps whatever stands on it: a building authored on a lone hex in a
+-- level stays (Java FieldManager.detectProvinces, FieldManager.java 366-394, forms
+-- no province from it and clears nothing). It earns and costs nothing (income and
+-- upkeep are summed per province, economy.allium), a lone tower still defends its
+-- hex (combat.allium reads the field), and a join picks the hex up with its
+-- building (ProvincesJoin). Only a split clears a lone hex, the one it leaves alone
+-- (ProvincesSplit; Java FieldManager.splitProvince, FieldManager.java 1234-1245).
 
 invariant ProvinceMinimumSize {
     for p in Provinces:
@@ -74,7 +82,9 @@ rule HexChangesFraction {
 
 -- Province split after losing a hex.
 -- Each connected component of the old fraction becomes its own province.
--- Components with <2 hexes lose their buildings (become orphans).
+-- Components with <2 hexes lose their buildings (become orphans): the only
+-- place a lone hex is cleared (Java splitProvince destroyBuildingsOnHex in the
+-- else of tempList.size() >= 2, FieldManager.java 1234-1245).
 -- The largest fragment inherits the old province's money.
 -- If the capital was on the lost hex, money is lost.
 rule ProvincesSplit {
@@ -82,8 +92,11 @@ rule ProvincesSplit {
     -- Implementation: flood-fill from each neighbour of lost_hex
     -- that still belongs to old_fraction.
     -- Each flood-fill result with 2+ hexes becomes a new province.
-    -- Single orphan hexes have buildings destroyed.
+    -- Single orphan hexes have buildings destroyed (below).
     -- Largest new province gets old province's money (unless capital was destroyed).
+    for hex in lost_hex.adjacent where hex.active and hex.fraction = old_fraction and hex.friendly_neighbours.count = 0:
+        if hex.contains_building:
+            ensures: hex.object_inside = none
 
     @guidance
         -- Flood-fill from each direction of the lost hex.
@@ -105,7 +118,9 @@ rule ProvincesJoin {
 
     @guidance
         -- Also pick up orphan hexes (single hexes of same fraction
-        -- adjacent to the gained hex that now form a province).
+        -- adjacent to the gained hex that now form a province), with
+        -- whatever stands on them: a lone farm then earns, a lone tower
+        -- then costs upkeep.
 }
 
 -- Capital auto-placement: when a province has no capital,
@@ -113,17 +128,6 @@ rule ProvincesJoin {
 rule PlaceCapital {
     when: province: Province where not province.has_capital
     ensures: province.hexes.any(h => h.object_inside = town)
-}
-
--- Orphan hex: a single hex that lost its province (split left <2 connected).
--- Buildings on orphan hexes are destroyed.
-rule OrphanHex {
-    when: hex: grid/Hex where hex.active
-        and hex.fraction != grid/config.neutral_fraction
-        and hex.friendly_neighbours.count = 0
-    -- No friendly neighbours = not part of any province
-    if hex.contains_building:
-        ensures: hex.object_inside = none
 }
 
 deferred connected  -- flood-fill reachability check

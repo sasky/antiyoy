@@ -1162,3 +1162,167 @@ fn legal_commands_include_purchase_attacks_and_undo_restores_them() {
     assert!(undo.undo(&mut s));
     assert_eq!(s, before);
 }
+
+// Buildings on lone hexes (decision R20, Java over spec). Java's `detectProvinces`
+// (FieldManager.java 366–394) forms provinces from groups of 2+ and clears nothing on a
+// lone hex; only `splitProvince` destroys the building on a one-hex fragment it leaves
+// (FieldManager.java 1234–1245, `destroyBuildingsOnHex` 857–865).
+
+/// Strip of three for fraction 0 (town at (0,2)) and a two-hex fraction-1 province in the
+/// far corner (town at (9,0)), so the game goes on.
+fn with_rival(b: Board) -> Board {
+    b.own(1, &[(8, 0), (9, 0)]).obj((9, 0), Object::Town)
+}
+
+#[test]
+fn lone_buildings_authored_in_a_level_stay() {
+    // R20: a lone tower and a lone farm of fraction 0 and a lone tower of fraction 1
+    // survive the load (`new_state`), `start` and a full round (FieldManager.java
+    // 366–394; GameController.turnStartActions 497–532 removes nothing).
+    let mut s = with_rival(strip(3))
+        .own(0, &[(4, 4), (6, 0)])
+        .obj((4, 4), Object::Tower)
+        .obj((6, 0), Object::Farm)
+        .own(1, &[(8, 4)])
+        .obj((8, 4), Object::Tower)
+        .state();
+    let lone = [
+        (c(4, 4), Object::Tower),
+        (c(6, 0), Object::Farm),
+        (c(8, 4), Object::Tower),
+    ];
+    let mut events = start(&mut s);
+    invariants::check(&s).unwrap();
+    events.extend(ok(&mut s, Command::EndTurn));
+    events.extend(ok(&mut s, Command::EndTurn));
+    assert_eq!((s.game.current_turn, s.game.round), (0, 1));
+    for (at, object) in lone {
+        assert_eq!(s.field.hex(at).object, object, "{at:?}");
+        assert!(s.province_at(at).is_none(), "{at:?} is in no province");
+    }
+    assert!(
+        !events
+            .iter()
+            .any(|e| matches!(e, Event::BuildingDestroyed { .. })),
+        "{events:?}"
+    );
+    // The rival's lone tower costs no upkeep: its province earns its two hexes
+    // (Province.getTaxes counts `hexList` only, Province.java 177–185).
+    assert!(events.contains(&Event::Income {
+        capital: Some(c(9, 0)),
+        profit: 2,
+        money: STARTING_MONEY + 2
+    }));
+}
+
+#[test]
+fn lone_farm_earns_nothing_until_joined() {
+    // R20 + R8: a lone farm is in no province, so it earns nothing (Province.getIncome
+    // sums `hexList`, Province.java 137–143); capturing the hex between it and the
+    // province joins it (`joinHexToAdjacentProvince`, FieldManager.java 1285–1299) and it
+    // then earns and counts toward the farm price.
+    let mut s = with_rival(strip(3))
+        .own(0, &[(4, 2)])
+        .obj((4, 2), Object::Farm)
+        .unit((2, 2), 1, true)
+        .state();
+    let events = start(&mut s);
+    let before = 3 - unit_tax(1);
+    assert!(
+        events.contains(&Event::Income {
+            capital: Some(c(0, 2)),
+            profit: before,
+            money: STARTING_MONEY + before
+        }),
+        "{events:?}"
+    );
+    ok(
+        &mut s,
+        Command::Move {
+            from: c(2, 2),
+            to: c(3, 2),
+        },
+    );
+    let p = s.province_at(c(0, 2)).unwrap();
+    assert!(p.contains(c(4, 2)), "the farm hex joined");
+    assert_eq!(s.field.hex(c(4, 2)).object, Object::Farm);
+    let after = 4 + (FARM_INCOME + 1) - unit_tax(1);
+    assert_eq!(antiyoy_core::economy::province_profit(&s.field, p), after);
+    assert_eq!(
+        antiyoy_core::economy::current_farm_cost(&s.field, p),
+        PRICE_FARM + FARM_COST_INCREMENT
+    );
+    ok(&mut s, Command::EndTurn);
+    let events = ok(&mut s, Command::EndTurn);
+    assert!(
+        events.iter().any(|e| matches!(
+            e,
+            Event::Income { capital: Some(at), profit, .. } if *at == c(0, 2) && *profit == after
+        )),
+        "{events:?}"
+    );
+}
+
+#[test]
+fn lone_tower_defends_its_hex() {
+    // R20: defence reads the field, not provinces (Hex.getDefenseNumber, Hex.java
+    // 221–242), so a lone tower still holds off a spearman; a baron takes it.
+    let board = || {
+        with_rival(strip(3))
+            .own(1, &[(3, 2)])
+            .obj((3, 2), Object::Tower)
+    };
+    let mut s = board().unit((2, 2), 2, true).state();
+    assert!(!reachable_hexes(&s, c(2, 2)).contains(&c(3, 2)));
+    assert_eq!(
+        apply(
+            &mut s,
+            Command::Move {
+                from: c(2, 2),
+                to: c(3, 2),
+            },
+        ),
+        Err(RuleError::TooWeak {
+            strength: 2,
+            defense: 2
+        })
+    );
+    let mut s = board().unit((2, 2), 3, true).state();
+    let ev = ok(
+        &mut s,
+        Command::Move {
+            from: c(2, 2),
+            to: c(3, 2),
+        },
+    );
+    assert!(ev.contains(&Event::BuildingDestroyed {
+        at: c(3, 2),
+        object: Object::Tower
+    }));
+}
+
+#[test]
+fn split_leaving_a_lone_hex_destroys_its_building() {
+    // ProvincesSplit (R20 keeps this): capturing (3,2) leaves (2,3) alone, and its
+    // tower goes (FieldManager.splitProvince 1234–1245 → destroyBuildingsOnHex).
+    let mut s = strip(3)
+        .own(1, &[(2, 3), (3, 2), (4, 2), (5, 2)])
+        .obj((2, 3), Object::Tower)
+        .obj((5, 2), Object::Town)
+        .unit((2, 2), 3, true)
+        .state();
+    let ev = ok(
+        &mut s,
+        Command::Move {
+            from: c(2, 2),
+            to: c(3, 2),
+        },
+    );
+    assert_eq!(s.field.hex(c(2, 3)).object, Object::None);
+    assert!(s.province_at(c(2, 3)).is_none());
+    assert!(ev.contains(&Event::BuildingDestroyed {
+        at: c(2, 3),
+        object: Object::Tower
+    }));
+    assert_eq!(s.province_at(c(5, 2)).unwrap().size(), 2);
+}
