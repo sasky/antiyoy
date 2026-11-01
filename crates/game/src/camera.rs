@@ -870,6 +870,45 @@ mod tests {
         assert_eq!((sel.province, sel.unit), (None, None));
     }
 
+    /// R20: a building on a lone hex stays (levels 72, Java 107: lone towers; 111,
+    /// Java 148: the human's lone farms). A tap on one, own or rival, selects nothing
+    /// (it is in no province) and its hex info shows the owner with no province money.
+    #[test]
+    fn a_tap_on_a_lone_building_selects_nothing() {
+        let (mut own, mut rival) = (0, 0);
+        for level in [72, 111] {
+            let g = GameRes::start_level(level);
+            assert!(g.is_human_turn());
+            let lone: Vec<_> = g
+                .state
+                .field
+                .active_hexes()
+                .filter(|h| !h.is_neutral() && h.contains_building())
+                .filter(|h| g.state.province_at(h.coord).is_none())
+                .map(|h| (h.coord, h.fraction))
+                .collect();
+            for (at, fraction) in lone {
+                if fraction == g.human {
+                    own += 1;
+                } else {
+                    rival += 1;
+                }
+                // A province selected before: the tap clears it.
+                let mut sel = Selection {
+                    province: Some(g.state.provinces[0].hexes[0]),
+                    ..Default::default()
+                };
+                assert_eq!(on_tap(at, &g, &mut sel, 0.0), None, "level {level} {at:?}");
+                assert_eq!((sel.province, sel.unit), (None, None), "{at:?}");
+                sel.info = Some(at);
+                let (shown, info) = snapshot(&g, &sel).hex_info.expect("hex info");
+                assert_eq!(shown, at);
+                assert_eq!((info.owner, info.province_money), (fraction, None));
+            }
+        }
+        assert!(own > 0 && rival > 0, "own {own}, rival {rival}");
+    }
+
     #[test]
     fn a_tap_on_a_move_target_moves_and_keeps_the_province() {
         let mut g = game(20);

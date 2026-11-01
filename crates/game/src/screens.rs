@@ -6,6 +6,7 @@
 //! `HudSnapshot` only. Starting a level over another level's save asks first (the
 //! abandon panel, `ConfirmAbandon`; docs/decisions.md I12).
 
+use antiyoy_core::GameStatus;
 use antiyoy_levels::{Difficulty, Tier, campaign, next_level};
 use bevy::prelude::*;
 use bevy::window::RequestRedraw;
@@ -203,7 +204,8 @@ impl Flow {
 /// - `QuitToLevels` writes the save first (a quit during the rivals' turn included), so
 ///   CONTINUE resumes exactly this game; a finished game has no save (`autosave`).
 /// - `NextLevel` starts the campaign level after the current one fresh (the win's save
-///   is already gone).
+///   is already gone), on a won game only: a second NEXT in the same frame meets the
+///   new level in play and does nothing, instead of skipping a level.
 pub fn screen_command(
     g: &mut GameRes,
     sel: &mut Selection,
@@ -240,6 +242,10 @@ pub fn screen_command(
             autosave(storage, g, sync, false);
             *sel = Selection::default();
             Flow::show(Screen::Levels)
+        }
+        UiCommand::NextLevel if g.state.game.status != GameStatus::Won => {
+            warn!("{msg:?} ignored: level {} is not won", g.level);
+            None
         }
         UiCommand::NextLevel => match next_level(g.level) {
             Some(n) => start(g, sel, n, storage, sync),
@@ -416,7 +422,7 @@ mod tests {
     use crate::progress::{PROGRESS_KEY, load_progress};
     use crate::storage::MemStorage;
     use antiyoy_core::rules::{NEUTRAL_FRACTION, PLAYER_FRACTION};
-    use antiyoy_core::{Command, Coord, GameStatus, Object};
+    use antiyoy_core::{Command, Coord, Object};
     use antiyoy_levels::tier_firsts;
 
     fn sync_with(info: Option<SaveInfo>) -> SaveSync {
@@ -448,6 +454,13 @@ mod tests {
         }
         g.state.provinces.retain(|p| !gone(p.fraction));
         antiyoy_core::invariants::check(&g.state).expect("still valid");
+    }
+
+    /// Level `n` fresh, marked won (NEXT acts on a won game only).
+    fn won(n: u32) -> GameRes {
+        let mut g = GameRes::start_level(n);
+        g.state.game.status = GameStatus::Won;
+        g
     }
 
     fn end_turn(g: &mut GameRes, sel: &mut Selection, mem: &MemStorage, sync: &mut SaveSync) {
@@ -707,13 +720,17 @@ mod tests {
         let mut sel = Selection::default();
         let mut sync = sync_with(None);
         let mem = MemStorage::default();
+        // Not won yet: NEXT does nothing.
+        let flow = screen_command(&mut g, &mut sel, UiCommand::NextLevel, &mem, &mut sync);
+        assert_eq!((flow, g.level), (None, 4));
+        g.state.game.status = GameStatus::Won;
         let flow = screen_command(&mut g, &mut sel, UiCommand::NextLevel, &mem, &mut sync);
         assert_eq!(flow, Flow::play(true));
         assert_eq!(Some(g.level), next_level(4));
         assert_eq!(g.level, 5);
         // The last level has no next.
         let last = campaign().last().unwrap().number;
-        let mut g = GameRes::start_level(last);
+        let mut g = won(last);
         let flow = screen_command(&mut g, &mut sel, UiCommand::NextLevel, &mem, &mut sync);
         assert_eq!((flow, g.level), (None, last));
     }
@@ -860,6 +877,41 @@ mod tests {
         assert!(saved(&app).is_none(), "the old save is gone");
     }
 
+    /// I12: NEXT acts on a won game only. Two NEXT activations in one frame (a double
+    /// tap on a slow frame) start the next level once: the second meets level 2 in play
+    /// and does nothing, rather than skipping to level 3 (still locked).
+    #[test]
+    fn two_nexts_in_one_frame_start_only_the_next_level() {
+        let (mut g, mut sel, mut sync, mem) = saved_game();
+        decide_on_end_turn(&mut g, false);
+        end_turn(&mut g, &mut sel, &mem, &mut sync);
+        assert_eq!(g.state.game.status, GameStatus::Won);
+        let mut app = App::new();
+        app.add_plugins((MinimalPlugins, bevy::state::app::StatesPlugin))
+            .insert_resource(g)
+            .insert_resource(sel)
+            .init_resource::<HudSnapshot>()
+            .init_resource::<BoardIndex>()
+            .insert_resource(sync)
+            .insert_resource(GameStorage(Box::new(mem)))
+            .add_message::<UiCommand>()
+            .add_message::<RequestRedraw>()
+            .add_systems(
+                Update,
+                (apply_ui_commands, apply_screen_commands, sync_screen).chain(),
+            );
+        add(&mut app, Screen::Playing);
+        app.update();
+        app.world_mut().write_message(UiCommand::NextLevel);
+        app.world_mut().write_message(UiCommand::NextLevel);
+        app.update();
+        let g = app.world().resource::<GameRes>();
+        assert_eq!((g.level, g.state.game.round), (2, 0));
+        assert_eq!(g.state.game.status, GameStatus::Playing);
+        let progress = &app.world().resource::<SaveSync>().progress;
+        assert_eq!(cell_state(3, None, progress), CellState::Locked);
+    }
+
     /// NEXT from inside the game, with the real system order of `main` (commands, then
     /// `sync_board`): level 9's tiles must not be synced against level 10's field (122 of
     /// them lie off it), and the new board is spawned whole.
@@ -876,7 +928,7 @@ mod tests {
         ))
         .init_asset::<Mesh>()
         .init_asset::<StandardMaterial>()
-        .insert_resource(GameRes::start_level(9))
+        .insert_resource(won(9))
         .init_resource::<Selection>()
         .init_resource::<HudSnapshot>()
         .init_resource::<BoardIndex>()
@@ -1008,8 +1060,9 @@ mod tests {
         assert_eq!(app.world().resource::<GameRes>().level, 5);
         assert_eq!(app.world().resource::<HudSnapshot>().next_level, Some(6));
 
-        // NEXT from the game: the same screen, the next level (`sync_board` respawns
-        // the board: `next_level_respawns_the_board_before_it_syncs`).
+        // NEXT from the won game: the same screen, the next level (`sync_board`
+        // respawns the board: `next_level_respawns_the_board_before_it_syncs`).
+        app.world_mut().resource_mut::<GameRes>().state.game.status = GameStatus::Won;
         send(&mut app, UiCommand::NextLevel);
         assert_eq!(screen(&app), Screen::Playing);
         assert_eq!(app.world().resource::<GameRes>().level, 6);
