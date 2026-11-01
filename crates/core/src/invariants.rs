@@ -36,12 +36,18 @@ pub fn check(state: &State) -> Result<(), Vec<String>> {
         }
     }
     // hex-grid: HexCoordinatesUnique (the grid stores one hex per cell; check each
-    // cell knows its own coordinate)
+    // cell knows its own coordinate). A hex off its cell (a corrupt save) ends the
+    // check here: the checks below seed flood fills on `h.coord`, which would panic.
     let mut seen = HashSet::new();
+    let mut misplaced = false;
     for h in f.iter() {
         if !seen.insert(h.coord) || f.get(h.coord).map(|g| g.coord) != Some(h.coord) {
             v.push(format!("HexCoordinatesUnique: {:?}", h.coord));
+            misplaced = true;
         }
+    }
+    if misplaced {
+        return Err(v);
     }
     // units: UnitStrengthRange; OneUnitPerHex holds by construction (Option<Unit>).
     for h in f.iter() {
@@ -181,6 +187,20 @@ mod tests {
         s.provinces[0].hexes[0] = off;
         let errors = check(&s).expect_err("an off-board hex is invalid");
         let want = format!("model: {off:?} is off the board");
+        assert!(errors.contains(&want), "{errors:?}");
+    }
+
+    /// A corrupt save can hold a hex whose own `coord` is off the board (M6 final
+    /// review): `check` names it (`HexCoordinatesUnique`) and stops there, before the
+    /// ownership flood fill seeds on that coordinate and panics.
+    #[test]
+    fn check_rejects_a_hex_whose_coord_is_not_its_cell() {
+        let json = serde_json::to_string(&started()).unwrap();
+        let mut s: State = serde_json::from_str(&json).unwrap();
+        let off = Coord::new(99, 99);
+        s.field.iter_mut().next().unwrap().coord = off;
+        let errors = check(&s).expect_err("a hex off its cell is invalid");
+        let want = format!("HexCoordinatesUnique: {off:?}");
         assert!(errors.contains(&want), "{errors:?}");
     }
 
