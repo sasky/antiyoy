@@ -18,7 +18,7 @@ milestone. Last updated 2026-11-01, M6 done.
 | M4 | Playable loop: buy-as-attack rule, Bevy UI HUD, recruit and build, autosave | done | `e9514a4` |
 | M4b | Budget trims: font subsets, bundles without tonemapping LUTs, asset sidecars, `all_in` size line | done | `d0ba5e0` |
 | M5 | Heuristic AI (Java Generic chain: Easy, Normal, Hard, Expert, Balancer) | done | `ff9fccd` |
-| M6 | Campaign: level converter, menus, progress | done | |
+| M6 | Campaign: level converter, menus, progress | done | `72ba2d6` |
 | M7 | Polish and performance | not started | |
 | M8 | Ship on sasky.nz (Astro/Netlify) under /antiyoy/ | not started | |
 
