@@ -1295,10 +1295,63 @@ fn lone_tower_defends_its_hex() {
             to: c(3, 2),
         },
     );
-    assert!(ev.contains(&Event::BuildingDestroyed {
-        at: c(3, 2),
-        object: Object::Tower
-    }));
+    // The lone hex was in no province, so nothing splits (FieldManager.java 1206–1207):
+    // its own tower is the only building lost.
+    let destroyed: Vec<&Event> = ev
+        .iter()
+        .filter(|e| matches!(e, Event::BuildingDestroyed { .. }))
+        .collect();
+    assert_eq!(
+        destroyed,
+        [&Event::BuildingDestroyed {
+            at: c(3, 2),
+            object: Object::Tower
+        }]
+    );
+}
+
+#[test]
+fn capturing_around_a_neutral_tower_keeps_it() {
+    // R20 / ProvincesSplit requires the lost hex to be in a province: Java's
+    // `splitProvince` returns at once otherwise (`if (oldProvince == null) return;`,
+    // FieldManager.java 1206–1207), so taking the neutral land around a neutral tower
+    // until it stands alone leaves the tower standing.
+    let mut s = strip(3)
+        .own(0, &[(2, 3)])
+        .obj((4, 2), Object::Tower)
+        .water((5, 2))
+        .water((4, 3))
+        .water((4, 1))
+        .water((5, 1))
+        .unit((2, 2), 3, true)
+        .unit((2, 3), 3, true)
+        .state();
+    ok(
+        &mut s,
+        Command::Move {
+            from: c(2, 2),
+            to: c(3, 2),
+        },
+    );
+    let ev = ok(
+        &mut s,
+        Command::Move {
+            from: c(2, 3),
+            to: c(3, 3),
+        },
+    );
+    let tower = s.field.hex(c(4, 2));
+    assert_eq!((tower.fraction, tower.object), (N, Object::Tower));
+    assert_eq!(
+        s.field.friendly_neighbours(c(4, 2)).count(),
+        0,
+        "the tower stands alone"
+    );
+    assert!(
+        !ev.iter()
+            .any(|e| matches!(e, Event::BuildingDestroyed { .. })),
+        "{ev:?}"
+    );
 }
 
 #[test]

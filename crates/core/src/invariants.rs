@@ -143,10 +143,10 @@ pub fn check(state: &State) -> Result<(), Vec<String>> {
                 group.len()
             ));
         }
-        // provinces: no lone-hex check (the former OrphanHex rule, decision R20). A
-        // building authored on a lone hex stays; only a split clears the hex it leaves
-        // alone (`split_province`), and the state alone cannot tell the two apart.
     }
+    // provinces: no lone-hex check (the former OrphanHex rule, decision R20). A building
+    // authored on a lone hex stays; only a split clears the hex it leaves alone
+    // (`split_province`), and the state alone cannot tell the two apart.
 
     if v.is_empty() { Ok(()) } else { Err(v) }
 }

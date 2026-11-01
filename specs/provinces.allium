@@ -80,7 +80,9 @@ rule HexChangesFraction {
     ensures: ProvincesJoin(hex, new_fraction)
 }
 
--- Province split after losing a hex.
+-- Province split after losing a hex (only when the lost hex was in a province:
+-- Java splitProvince returns early otherwise, FieldManager.java 1206-1207, so
+-- conquering neutral land or a lone hex splits nothing and clears nothing).
 -- Each connected component of the old fraction becomes its own province.
 -- Components with <2 hexes lose their buildings (become orphans): the only
 -- place a lone hex is cleared (Java splitProvince destroyBuildingsOnHex in the
@@ -89,6 +91,8 @@ rule HexChangesFraction {
 -- If the capital was on the lost hex, money is lost.
 rule ProvincesSplit {
     when: ProvincesSplit(lost_hex, old_fraction)
+    -- Neutral land never forms a province, so this also keeps neutral hexes out.
+    requires: Provinces.any(p => lost_hex in p.hexes)
     -- Implementation: flood-fill from each neighbour of lost_hex
     -- that still belongs to old_fraction.
     -- Each flood-fill result with 2+ hexes becomes a new province.
