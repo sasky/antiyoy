@@ -91,8 +91,13 @@ rule HexChangesFraction {
 -- If the capital was on the lost hex, money is lost.
 rule ProvincesSplit {
     when: ProvincesSplit(lost_hex, old_fraction)
+    -- Provinces here is the set from before the capture (HexChangesFraction has set
+    -- lost_hex.fraction, but no province is rebuilt until this rule and ProvincesJoin
+    -- run): the lost hex was in a province of old_fraction. It never reads the
+    -- attacker's provinces (core units.rs, province_index_at before split_province;
+    -- Java splitProvince's getProvinceByHex, FieldManager.java 1206-1207).
     -- Neutral land never forms a province, so this also keeps neutral hexes out.
-    requires: Provinces.any(p => lost_hex in p.hexes)
+    requires: Provinces.any(p => p.fraction = old_fraction and lost_hex in p.hexes)
     -- Implementation: flood-fill from each neighbour of lost_hex
     -- that still belongs to old_fraction.
     -- Each flood-fill result with 2+ hexes becomes a new province.

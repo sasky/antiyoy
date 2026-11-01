@@ -2137,8 +2137,9 @@ mod ai_tests {
 
 /// Pacing report for docs/roadmap.md (M5 notes), never asserted:
 /// `cargo test -p antiyoy-game --release pacing_report -- --ignored --nocapture`.
-/// Level 1 through the real seam at a 60 fps frame clock; the human is either passive
-/// (END TURN only) or a heuristic AI of the same difficulty sending `UiCommand`s.
+/// The dev map (`LEVEL`, 37: Java 71, the former level 1) through the real seam at a
+/// 60 fps frame clock; the human is either passive (END TURN only) or a heuristic AI
+/// of the same difficulty sending `UiCommand`s.
 #[cfg(test)]
 mod pacing_report {
     use super::*;

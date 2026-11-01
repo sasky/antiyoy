@@ -12,6 +12,8 @@
 
 **Depends on:** M4 (`hud/` plugin, `HudSnapshot`, `UiCommand`, `Layout`, `theme.rs`, `PointerOverUi`), M5 (`step_rivals`, `AI_STEP`, `ANTIYOY_AI_INSTANT` / `?ai=instant`), M6 (`Screen { Title, Levels, Playing }`, `?level=N` / `ANTIYOY_LEVEL`). Names below are the ones those plans produce; if a name changed during their execution, use the shipped one and keep this plan's behaviour.
 
+**Carried from M6:** three small items (a LEVELS exit on the game-over overlay, rebuilding the title and level select when the save or level list changes under them, one `level_difficulty`) are listed in `docs/roadmap.md`, M6 notes, "Carried to M7".
+
 **HUD decision (2026-10-31):** Cam kept Bevy UI (`docs/decisions.md` H13), so every task here builds on the Bevy UI HUD as M4 left it; no HTML-overlay variant applies. M4b already shipped the font subsets, the bundles without tonemapping lookup tables and the brotli sidecars, and `pwa/sizes.sh` now reports `first_load` (byte ceilings) and `all_in` (with fonts and icons; the 10 s ceiling, together with `check.mjs`'s `transferBytes`).
 
 ## Global Constraints

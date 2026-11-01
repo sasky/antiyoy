@@ -51,8 +51,9 @@ scripted play-throughs: camera projection, board state, selection, HUD button re
 `ANTIYOY_AI=easy|normal|hard|expert|balancer|master` (rivals play that difficulty instead of the level's header one; the dev map, level 37 = Java 71 with 7 fractions, is Balancer),
 `ANTIYOY_AI_INSTANT=1` (every rival turn plays at once instead of one command per 0.12 s, collapsing after 20; decisions A9),
 `ANTIYOY_LEVEL=N` (web `?level=N`: a dev and test deep link that starts campaign level N fresh, straight in the game,
-ignoring locks; its first command overwrites any current save; an unknown N opens the title; a plain run opens on the
-title), `ANTIYOY_SCREEN=title|levels` (open on that screen for screenshots; reads the save for CONTINUE, never writes).
+ignoring locks; its first command overwrites any current save; without a dev knob it writes both the save and the
+campaign progress, so a deep-linked win counts as a real win and unlocks the next level; an unknown N opens the title; a
+plain run opens on the title), `ANTIYOY_SCREEN=title|levels` (open on that screen for screenshots; reads the save for CONTINUE, never writes).
 Web: `?level=N`, `?backend=webgpu|webgl2`, `?reduced-motion`, `?placeholders`, `?ai=easy|normal|hard|expert|balancer|master`,
 `?ai=instant` (may repeat, e.g. `?ai=balancer&ai=instant`; `check.mjs` always passes `ai=instant`), `?probe` (only on a bundle built with
 `ANTIYOY_PROBE=1 pwa/build.sh`; the default bundles drop the probe). Headless checks use deviceScaleFactor 1
@@ -71,7 +72,7 @@ Setup (once): `rustup` reads `rust-toolchain.toml` (stable + wasm32-unknown-unkn
 | `crates/levels` (`antiyoy-levels`) | Loader for the level JSON (format inherited from the former TS port), the Java campaign parsers and the `convert-campaign` bin, and the converted campaign (`data/campaign/NNN.json` + `manifest.json`, embedded: `campaign()`, `bundled(n)`; 118 levels, decisions C1–C5, D5). |
 | `crates/ai` (`antiyoy-ai`) | AI over core. `make_ai(difficulty, fraction, seed)`: `heuristic::HeuristicAi<Brain>`, the Java Generic chain Easy, Normal, Hard, Expert, Balancer (Master → Balancer), planning each turn on a scratch state through `apply` (decisions A1–A9); `RandomAi` for the random simulation. Holds the simulation, determinism, budget and ladder tests. |
 | `crates/game` (`antiyoy-game`) | Bevy app: rendering, camera, input, unit-state animation. Reads core state, sends `Command`s. Screens (`screens.rs`: title, level select, playing; M6), campaign progress (`progress.rs`), autosave (`storage.rs`; decisions I10, I12). |
-| `crates/game/src/hud/` | The Bevy UI HUD (M4): reads only `HudSnapshot` (platform facts included: dpr, reduced motion, safe area) and writes only `UiCommand`, so an HTML pivot replaces this directory. Rebuilt whole on a layout or safe-area change (`CurrentLayout`); positions per layout from canvas sheets 08/09/11, sizes from the asset-spec tokens (decisions H1–H12, V11–V16). |
+| `crates/game/src/hud/` | The Bevy UI HUD (M4): reads only `HudSnapshot` (platform facts included: dpr, reduced motion, safe area) and writes only `UiCommand`, so an HTML pivot replaces this directory. Rebuilt whole on a layout, safe-area or screen change (`CurrentLayout`); positions per layout from canvas sheets 08/09/11, sizes from the asset-spec tokens (decisions H1–H12, V11–V16). |
 | `pwa/` | `index.html`, `loader.js` (picks the bundle via `navigator.gpu`), `sw.js`, manifest, icons, `build.sh`, `serve.sh`. Output in `pwa/dist/` (ignored). |
 | `assets/models/` | Blender `.glb` files named as in asset-spec.md; the game loads `<name>.glb` if present, else a procedural placeholder. |
 | `docs/` | Design docs (asset-spec, design-concepts, tech-stack, kickoff-prompt), `decisions.md` (rule + visual interpretations), `blender-agent-prompt.md` (the .glb contract). |

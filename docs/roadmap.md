@@ -144,7 +144,7 @@ dominates. The default `check.mjs` run (no throttling) is clean on both backends
   | 1 (3) | 112 hexes, 14×17, 7 fractions (2 rivals on the board) | Easy | **won**, round 19 (20 END TURNs) | open map with lots of neutral land (63 hexes at the start); a steady push, one rival collapses around round 14 |
   | 2 (5) | 100 hexes, 17×22, 1 rival on the board | Easy | **won**, round 17 (18 END TURNs) | the rival starts with 42 hexes to the player's 8, but sits still; a straightforward sweep |
   | 3 (6) | 126 hexes, 16×23, 1 rival | Easy | **won**, round 24 (25 END TURNs) | 95 neutral hexes at the start; a race for land, then the rival (50 hexes at its peak) falls |
-  | 4 (8) | 70 hexes, 14×10, 4 rivals | Easy | **not won**: still playing at the 80-round cap (round 80; player 23 hexes, rivals 17 / 9 / 11 / 10) | a cramped map where every rival is covered by towers by round 3; the board froze from about round 19. The driver never clears trees on its own land, builds farms or saves for strength-3 units, so its income stays small (+12 a turn at round 4) and it cannot break the towers. A driver limit, not a game fault as far as the run shows; the game is deterministic, so a retry plays the same game, and none was made |
+  | 4 (8) | 70 hexes, 14×10, 4 rivals | Easy | **not won by the driver** (frozen behind towers from round 19, 4 rivals; still playing at the 80-round cap: round 80, player 23 hexes, rivals 17 / 9 / 11 / 10); hand play is Cam's (open actions) | a cramped map where every rival is covered by towers by round 3; the board froze from about round 19. The driver never clears trees on its own land, builds farms or saves for strength-3 units, so its income stays small (+12 a turn at round 4) and it cannot break the towers. A driver limit, not a game fault as far as the run shows; the game is deterministic, so a retry plays the same game, and none was made |
   | 5 (11) | 150 hexes, 20×23, 3 rivals | Normal | **won**, round 30 (31 END TURNs), in its own run from the level select (it is a tier first, open from the start) | the player starts with the largest share (54 hexes); a longer grind against three rivals |
 
   After each win the stored progress gained the level (`progress: level n complete`) and the level select after the
@@ -154,6 +154,21 @@ dominates. The default `check.mjs` run (no throttling) is clean on both backends
   progress. Since level 4 was not won, NEXT 4 → 5 and the unlock of 5 by completion were not exercised (5 is open anyway). `errors: []`
   in every run. Judging size, difficulty and feel by hand is Cam's (open actions).
 
+**Final fixes** (after the whole-branch review and Task 7): `invariants::check` stops at a hex whose `coord` is not its
+own cell (a tampered save panicked on load, `33a54ce`); NEXT acts only on a won game, so a double tap on a slow frame no
+longer skips to a locked level; a tap on a lone building (R20, levels 72 and 111) selects nothing (regression test);
+ProvincesSplit's `requires` reads the pre-capture provinces of `old_fraction`. Native screenshots of levels 72 (lone rival
+towers with their Light Tents) and 111 (the human's lone farms) in `pwa/dist-shots/m6/level072.png`, `level111.png`.
+
+**Carried to M7:**
+- A LEVELS exit on the game-over overlay: today DEFEAT, and VICTORY on the last level, offer only RETRY, so leaving
+  takes RETRY → MENU → QUIT TO LEVELS.
+- Rebuild the title and the level select when `hud.save` / `hud.levels` change underneath them: a failed resume
+  (`save: nothing to resume`) leaves CONTINUE, or the in-progress cell, visible until the screen is rebuilt.
+- Merge the two `level_difficulty` functions: `board.rs` (~139) re-parses the level JSON (`bundled`) for the AI's
+  `Difficulty`; `screens.rs` (~65) reads the manifest (`campaign()`); keep the manifest one and map it to the AI crate's
+  type.
+
 ## Open decisions
 
 - None open. The HUD pivot (MVP-2) was decided 2026-10-31: Bevy UI stays (`docs/decisions.md` H13; the M4 HUD
@@ -162,6 +177,11 @@ dominates. The default `check.mjs` run (no throttling) is clean on both backends
 **Open actions** (not decisions, as of 2026-11-01 after M6):
 - Cam: the M6 hand-played sequence: from the title with fresh storage, CAMPAIGN → levels 1 to 5 in order (NEXT after
   each win, a reload in between), judging size, difficulty and feel against the scripted run in the M6 notes.
+- Cam: check by hand that level 4 (Java 8) is winnable on Easy (the scripted driver froze behind its towers), and NEXT
+  4 → 5 end to end (the scripted run never reached it), with the other hand-played checks.
+- Install the allium CLI and run `allium check specs/provinces.allium` (R20 added a `for … where …: if …: ensures` block
+  inside ProvincesSplit that no checker has parsed; the M6 final fixes also changed its `requires` guard to
+  `Provinces.any(p => p.fraction = old_fraction and lost_hex in p.hexes)`).
 - Cam: a hand-played win on desktop (`pwa/serve.sh`) and in Chrome phone emulation; the real notched-phone pass
   (V15) after the M8 deploy.
 - Done 2026-10-31 on Cam's word: the four `CLAUDE.md` lines from the M4b plan's Task 3 (`sizes.sh` columns,
@@ -187,7 +207,7 @@ reports `first_load` and `all_in` (Budget, above); the sheet-versus-token differ
 H12); the selection clears at the start of the human's turn as in Java (I4, M5); RESTART gets a tap-again
 confirm (I8, M6); the hand-played wins and the real-phone pass are Cam's, the latter after the M8 deploy;
 `rust-bevy` is pushed as a backup and merged at M8; the corrupt-save panic in `invariants::check` is hardened in
-M6 Task 4.
+M6 Task 4 (field shape, off-board province hexes) and the M6 final fixes (a hex off its own cell).
 
 ## M4 HUD report (Bevy UI)
 
