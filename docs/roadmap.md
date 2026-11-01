@@ -3,7 +3,7 @@
 Living tracker for the Rust/Bevy rebuild. The design behind it is
 `docs/superpowers/specs/2026-10-30-mvp-roadmap-design.md`; each milestone gets a plan
 in `docs/superpowers/plans/` when it starts. Update this file at the end of every
-milestone. Last updated 2026-11-01, M6 started.
+milestone. Last updated 2026-11-01, M6 done.
 
 ## Milestones
 
@@ -18,7 +18,7 @@ milestone. Last updated 2026-11-01, M6 started.
 | M4 | Playable loop: buy-as-attack rule, Bevy UI HUD, recruit and build, autosave | done | `e9514a4` |
 | M4b | Budget trims: font subsets, bundles without tonemapping LUTs, asset sidecars, `all_in` size line | done | `d0ba5e0` |
 | M5 | Heuristic AI (Java Generic chain: Easy, Normal, Hard, Expert, Balancer) | done | `ff9fccd` |
-| M6 | Campaign: level converter, menus, progress | in progress (started 2026-11-01) | |
+| M6 | Campaign: level converter, menus, progress | done | |
 | M7 | Polish and performance | not started | |
 | M8 | Ship on sasky.nz (Astro/Netlify) under /antiyoy/ | not started | |
 
@@ -105,15 +105,62 @@ and icons, everything the first frame waits for and is what the 10 s ceiling jud
 Levels embedded (decisions D5). Build `20261031235956-28527d1` (`pwa/build.sh`, `pwa/sizes.sh`; HEAD at Task 4, 115 levels).
 The whole delta is wasm: the first_load and all_in deltas equal the wasm_br deltas to the byte (shell, glue, models, fonts and icons did not move). The wasm delta covers the 115 embedded levels (about 65 KB brotli,
 Task 2's estimate) and the Task 3 and 4 menu, level-select and progress code (M5's AI and the HUD work since M4b are also in
-it); this build was not split further, since both ceilings hold with room. `check.mjs` and the 10 s time to first frame were
-not re-run for this task (the title-screen deep link lands in Task 6, which re-measures both).
+it); this build was not split further, since both ceilings hold with room.
+
+**Campaign.** 115 levels ship (Java's campaign converted, decisions C1–C5); three more (Java 107, 148, 151) are excluded for
+`OrphanHex` pending Cam's call (C3, open actions). Each level plays its own header difficulty, as Java does.
+
+**Time to first frame** (Task 6; phone 390×844, `THROTTLE=fast4g`, service workers blocked, `errors: []` every run, 25 glb;
+default build `20261101001432-ddefb7f`; three runs per backend and page with `PAGES`):
+
+| Page | WebGPU | WebGL2 | transferBytes (WebGPU / WebGL2) | Budget |
+|---|---|---|---|---|
+| `?level=37` (the game; like-for-like with M4b) | 8.59–8.61 s (8,609 / 8,593 / 8,608 ms) | 9.53–9.57 s (9,544 / 9,565 / 9,527 ms) | 4,227,543 / 4,692,728 B | ≤ 10 s: **met** |
+| the root (title) | 8.56–8.62 s (8,562 / 8,564 / 8,615 ms) | 9.51–9.54 s (9,544 / 9,533 / 9,514 ms) | 4,215,693 / 4,680,878 B | ≤ 10 s: **met** |
+
+Against M4b (WebGPU 8.39 s, WebGL2 9.27–9.29 s) both backends are about 0.2–0.3 s slower, in line with the +118–120 KB of
+wasm at 4 Mbit/s. WebGL2 keeps about 0.45 s under the ceiling, so M7 has little room to add to the WebGL2 download. The title
+transfers 11,850 B less than the game (it fetches no HUD icons); its first frame is no faster, because the wasm download
+dominates. The default `check.mjs` run (no throttling) is clean on both backends × desktop/phone × title/level: `errors: []`,
+25 glb, target = viewport, HUD layouts as expected (desktop, phone-portrait → phone-landscape after the rotate).
+
+**Scripted runs** (`pwa/tools/play.mjs`, probe build `20261101002604-ddefb7f`, desktop 1440×900, WebGPU, taps only):
+- Level 37 (the M4 acceptance board), `?level=37&ai=easy`, paced rivals: **won** after 22 END TURNs (final round 21,
+  161 attacks by move, 51 purchase attacks, one tower); the round-2 reload opened the title, CONTINUE resumed it
+  (`save: resumed level 37`, same board). `?ai=easy` is ruling 7: the board's own header is now Balancer (C4), but the M4
+  acceptance and the M5 runs played it against Random and Easy (and Normal) rivals, so this run stays like-for-like with
+  them; M5 already recorded a loss on this board against Balancer.
+- Campaign levels 1–5 (`CAMPAIGN=1-5`, then `CAMPAIGN=5-5`), each at its own header difficulty, rivals `?ai=instant`.
+  Fresh storage, the root: the title offered CAMPAIGN only, the level select showed `0 / 115` with the tier firsts
+  open. Cell 1, then per level: a reload at round 2 (title → CONTINUE → same board), play to the end, NEXT on the
+  VICTORY overlay (started the next level in place), a reload (no save, so CAMPAIGN only), the level select (screenshot),
+  a tap on the locked cell two ahead (nothing started) and a tap on the next cell (started it).
+
+  | Level (Java) | Size | Rivals | Outcome | Feel |
+  |---|---|---|---|---|
+  | 1 (3) | 112 hexes, 14×17, 7 fractions (2 rivals on the board) | Easy | **won**, round 19 (20 END TURNs) | open map with lots of neutral land (63 hexes at the start); a steady push, one rival collapses around round 14 |
+  | 2 (5) | 100 hexes, 17×22, 1 rival on the board | Easy | **won**, round 17 (18 END TURNs) | the rival starts with 42 hexes to the player's 8, but sits still; a straightforward sweep |
+  | 3 (6) | 126 hexes, 16×23, 1 rival | Easy | **won**, round 24 (25 END TURNs) | 95 neutral hexes at the start; a race for land, then the rival (50 hexes at its peak) falls |
+  | 4 (8) | 70 hexes, 14×10, 4 rivals | Easy | **not won**: still playing at the 80-round cap (round 80; player 23 hexes, rivals 17 / 9 / 11 / 10) | a cramped map where every rival is covered by towers by round 3; the board froze from about round 19. The driver never clears trees on its own land, builds farms or saves for strength-3 units, so its income stays small (+12 a turn at round 4) and it cannot break the towers. A driver limit, not a game fault as far as the run shows; the game is deterministic, so a retry plays the same game, and none was made |
+  | 5 (11) | 150 hexes, 20×23, 3 rivals | Normal | **won**, round 30 (31 END TURNs), in its own run from the level select (it is a tier first, open from the start) | the player starts with the largest share (54 hexes); a longer grind against three rivals |
+
+  After each win the stored progress gained the level (`progress: level n complete`) and the level select after the
+  reload showed it completed and the next one open: `1 / 115` … `3 / 115` with 2, 3, 4 unlocked in turn, and `1 / 115` with 6
+  unlocked after level 5 (`pwa/dist-shots/m6/campaign/levels-after-{1,2,3}.png`, `campaign-5/levels-after-5.png`). Level 4's
+  unfinished game stayed saved, so the phone level select (`levels-phone.png`, the same storage) shows 1–3 completed and 4 in
+  progress. Since level 4 was not won, NEXT 4 → 5 and the unlock of 5 by completion were not exercised (5 is open anyway). `errors: []`
+  in every run. Judging size, difficulty and feel by hand is Cam's (open actions).
 
 ## Open decisions
 
 - None open. The HUD pivot (MVP-2) was decided 2026-10-31: Bevy UI stays (`docs/decisions.md` H13; the M4 HUD
   report below).
 
-**Open actions** (not decisions, as of 2026-10-31 after M5):
+**Open actions** (not decisions, as of 2026-11-01 after M6):
+- Cam: the M6 hand-played sequence: from the title with fresh storage, CAMPAIGN → levels 1 to 5 in order (NEXT after
+  each win, a reload in between), judging size, difficulty and feel against the scripted run in the M6 notes.
+- Cam: decision C3 on the three levels excluded for `OrphanHex` (Java 107, 148, 151): keep them out (now), have the
+  converter strip the lone buildings (spec over Java; 118 ship), or let core accept them (a core change).
 - Cam: a hand-played win on desktop (`pwa/serve.sh`) and in Chrome phone emulation; the real notched-phone pass
   (V15) after the M8 deploy.
 - Done 2026-10-31 on Cam's word: the four `CLAUDE.md` lines from the M4b plan's Task 3 (`sizes.sh` columns,

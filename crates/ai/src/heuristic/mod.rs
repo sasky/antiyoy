@@ -279,7 +279,7 @@ mod tests {
         }
     }
 
-    /// Dev level (3 fractions) at fraction 1's turn.
+    /// The dev level (campaign 37, Java 71: 7 fractions) at fraction 1's turn.
     fn state_at_fraction_1() -> State {
         let mut s = load_level(&bundled(37).unwrap(), 3);
         start(&mut s);

@@ -1,15 +1,29 @@
-// Scripted play-through of level 1 against RandomAi through HUD/board taps only.
-// Reads positions from the game's `?probe` log lines; never calls the game directly.
-// Needs a probe bundle (`ANTIYOY_PROBE=1 pwa/build.sh`) served by pwa/serve.sh.
+// Scripted play-through through HUD/board taps only. Reads positions from the game's
+// `?probe` log lines; never calls the game directly. Needs a probe bundle
+// (`ANTIYOY_PROBE=1 pwa/build.sh`) served by pwa/serve.sh.
 //
 //   PLAYWRIGHT_DIR=<dir with node_modules/playwright> LAYOUT=desktop|phone|landscape node pwa/tools/play.mjs
+//   PLAYWRIGHT_DIR=… CAMPAIGN=1-5 node pwa/tools/play.mjs     # campaign mode (below)
+//
+// Level mode (default): plays campaign level LEVEL (default 37, the dev map: Java 71, 7 fractions) through the
+// `?level=` deep link, which starts it fresh. On level 37 the rivals play `?ai=easy` unless AI is set: the
+// level's own header is Balancer, but the M4 acceptance and the M5 runs played this board against Random/Easy
+// (and Normal), so the acceptance run stays like-for-like with them (M6 ruling 7). Other levels play their own
+// difficulty unless AI is set. On RESUME_ROUND the page is closed and the root reopened: the title must offer
+// CONTINUE, which resumes the autosave (same board).
+// Campaign mode (CAMPAIGN=<from>-<to>, e.g. 1-5): fresh storage, the root (title) → CAMPAIGN → cell <from> →
+// play to a win → NEXT → reload the root → CAMPAIGN (level select screenshot; the next cell must start a
+// game, a locked cell two ahead must not) → the next level … through <to>, each at its own header difficulty,
+// with the mid-level reload + CONTINUE on RESUME_ROUND. Stops at the first level not won (reported as is).
+// Ends with the level select in phone emulation (`levels-phone.png`, the same storage).
 //
 // Optional env: BACKEND=webgpu|webgl2 (default webgpu), URL (default http://127.0.0.1:8080/),
-// OUT (default pwa/dist-shots/m4), MAX_ROUNDS (80), RESUME_ROUND (2: close and reopen the
-// page on that round to check the autosave), MODELS=1 (desktop: model close-ups instead of
-// a full game). Writes <OUT>/<LAYOUT>-{play,resumed,end}.png and <LAYOUT>-play.json (or
-// models.json). The game is deterministic (seeded level and AI, deterministic driver), so
-// every run of a layout plays the same game.
+// OUT (default pwa/dist-shots/m4), MAX_ROUNDS (80, per level), RESUME_ROUND (2), AI (a difficulty name for
+// `?ai=`; empty = the level's own), INSTANT=1 (`?ai=instant`; the campaign mode's default, INSTANT=0 paces it),
+// MODELS=1 (level mode, desktop: model close-ups instead of a full game). Writes <OUT>/<LAYOUT>-{play,resumed,end}.png
+// and <LAYOUT>-play.json (or models.json); campaign mode writes level-<n>-{play,resumed,end}.png,
+// levels-start.png, levels-after-<n>.png, levels-phone.png and campaign.json. The game is deterministic (seeded
+// level and AI, deterministic driver), so every run of a layout plays the same game.
 import { createRequire } from "node:module";
 import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
@@ -21,10 +35,15 @@ const BACKEND = process.env.BACKEND || "webgpu";
 const OUT = process.env.OUT || "pwa/dist-shots/m4";
 const MAX_ROUNDS = Number(process.env.MAX_ROUNDS || 80);
 const RESUME_ROUND = Number(process.env.RESUME_ROUND || 2);
+const LEVEL = Number(process.env.LEVEL || 37);
+const CAMPAIGN = process.env.CAMPAIGN ? process.env.CAMPAIGN.split("-").map(Number) : null;
+// Level 37 plays easy rivals by default (ruling 7, above); campaign levels their own difficulty.
+const AI = process.env.AI ?? (!CAMPAIGN && LEVEL === 37 ? "easy" : "");
+const INSTANT = process.env.INSTANT ? process.env.INSTANT === "1" : !!CAMPAIGN;
 mkdirSync(OUT, { recursive: true });
 const sizes = { desktop: [1440, 900], phone: [390, 844], landscape: [844, 390] };
 const [W, H] = sizes[LAYOUT];
-const touch = LAYOUT !== "desktop";
+let touch = LAYOUT !== "desktop";
 // Board area clear of every HUD widget per layout (x0, y0, x1, y1).
 const SAFE = { desktop: [60, 130, 1380, 730], phone: [30, 95, 360, 600], landscape: [60, 72, 784, 290] }[LAYOUT];
 const NEUTRAL = 7, HUMAN = 0;
@@ -34,10 +53,13 @@ const ctx = await browser.newContext({ viewport: { width: W, height: H }, device
 let page, cdp;
 let logs = [];
 const errors = [];
-const stats = { layout: LAYOUT, backend: BACKEND, attacksByMove: 0, purchaseAttacks: 0, recruits: 0, towers: 0, endTurns: 0, resumed: null, rounds: 0, status: null, timeline: [], hudButtons: {} };
+const newStats = (level) => ({ level, layout: LAYOUT, backend: BACKEND, ai: [AI, INSTANT ? "instant" : ""].filter(Boolean).join("+") || "level's own, paced", attacksByMove: 0, purchaseAttacks: 0, recruits: 0, towers: 0, endTurns: 0, resumed: null, rounds: 0, status: null, timeline: [], hudButtons: {} });
+let stats = newStats(LEVEL);
 
-async function open() {
-  page = await ctx.newPage();
+// Opens the page (`params`: extra query, e.g. `{ level: 37 }`; none = the root, the title) and waits for the
+// probe's first screen and HUD lines.
+async function open(params = {}, context = ctx) {
+  page = await context.newPage();
   logs = [];
   page.on("console", (m) => {
     const t = m.text().replace(/ color:.*$/s, "");
@@ -49,11 +71,30 @@ async function open() {
   const url = new URL(BASE);
   url.searchParams.set("backend", BACKEND);
   url.searchParams.set("probe", "");
+  if (AI) url.searchParams.append("ai", AI);
+  if (INSTANT) url.searchParams.append("ai", "instant");
+  for (const [k, v] of Object.entries(params)) url.searchParams.set(k, String(v));
   await page.goto(url.href);
   await page.waitForFunction(() => window.__antiyoy && window.__antiyoy.started, null, { timeout: 60000 });
-  cdp = await ctx.newCDPSession(page);
-  await waitFor(() => last("probe: ui") && last("probe: view") && last("probe: state"), 20000);
+  cdp = await context.newCDPSession(page);
+  await waitFor(() => last("probe: screen") && last("probe: ui") && last("probe: view") && last("probe: state"), 20000);
   await page.waitForTimeout(1500);
+}
+// Reload: close the tab, open the root (the title).
+async function reopen() {
+  await page.close();
+  await open();
+}
+const screenIs = (name, level) => () => {
+  const s = last("probe: screen");
+  return s && s.screen === name && (level == null || s.level === level) ? s : null;
+};
+// Playing `level`, with a board state logged after `mark` (a new game moves the version; `fresh = false`
+// accepts the current one, for a resume of the game the title already holds).
+async function waitPlaying(level, mark, fresh = true) {
+  const ok = await waitFor(() => screenIs("playing", level)() && (!fresh || (lastLine("probe: state")?.i ?? -1) > mark), 20000);
+  await sleep(1500);
+  return !!ok;
 }
 
 const sleep = (ms) => page.waitForTimeout(ms);
@@ -428,50 +469,128 @@ async function buildFortress() {
 }
 
 // ---- play
-await open();
-let resumedDone = false;
-for (let round = 0; round < MAX_ROUNDS; round++) {
-  let st = readState();
-  if (st.status !== "Playing") break;
-  await moveUnits();
-  if (stats.towers === 0 && round >= 1) {
-    await buildTower();
-    if (MODELS && stats.towerAt) await closeup(stats.towerAt, [["tent-crystal", APEX], ["tent-offline", TENT]]);
+// One game from the current playing screen to its end or MAX_ROUNDS; `tag` prefixes the screenshots.
+async function playGame(tag) {
+  let resumedDone = false;
+  for (let round = 0; round < MAX_ROUNDS; round++) {
+    let st = readState();
+    if (st.status !== "Playing") break;
+    await moveUnits();
+    if (stats.towers === 0 && round >= 1) {
+      await buildTower();
+      if (MODELS && stats.towerAt) await closeup(stats.towerAt, [["tent-crystal", APEX], ["tent-offline", TENT]]);
+    }
+    if (MODELS && stats.towers && !stats.fortressAt && (await buildFortress())) {
+      await closeup(stats.fortressAt, [["tent-crystal-fort", APEX], ["tent-offline-fort", TENT]]);
+    }
+    // Save up for the fortress in the close-up run.
+    if (!(MODELS && stats.towers && !stats.fortressAt && round >= 2)) await buyUnits(round);
+    await moveUnits();
+    st = readState();
+    stats.timeline.push({ round: st.round, census: census(st), money: st.provinces.filter((p) => p[0] === HUMAN).map((p) => p[1]) });
+    if (MODELS && stats.fortressAt && shots["attack-hex"]) break;
+    if (round === 3 && !MODELS) await page.screenshot({ path: path.join(OUT, `${tag}-play.png`) });
+    if (!resumedDone && round === RESUME_ROUND && !MODELS) {
+      // Close the tab mid-turn and reopen the root: the title offers CONTINUE, which resumes this turn.
+      const before = JSON.stringify(readState().hexes);
+      await reopen();
+      const title = last("probe: screen");
+      const resumedLine = logs.find((l) => /save: resumed/.test(l));
+      const cont = await tapButton("CONTINUE");
+      const playing = cont && (await waitPlaying(stats.level, 0, false));
+      const after = JSON.stringify(readState().hexes);
+      stats.resumed = { title: title && title.screen, continueTapped: cont, playing, line: resumedLine || null, sameBoard: before === after, round: readState().round, turn: readState().turn };
+      await page.screenshot({ path: path.join(OUT, `${tag}-resumed.png`) });
+      resumedDone = true;
+    }
+    if (readState().status !== "Playing") break;
+    if (!(await endTurn())) { errors.push(`level ${stats.level}: end turn ${round} did not come back`); break; }
+    stats.rounds = round + 1;
   }
-  if (MODELS && stats.towers && !stats.fortressAt && (await buildFortress())) {
-    await closeup(stats.fortressAt, [["tent-crystal-fort", APEX], ["tent-offline-fort", TENT]]);
-  }
-  // Save up for the fortress in the close-up run.
-  if (!(MODELS && stats.towers && !stats.fortressAt && round >= 2)) await buyUnits(round);
-  await moveUnits();
-  st = readState();
-  stats.timeline.push({ round: st.round, census: census(st), money: st.provinces.filter((p) => p[0] === HUMAN).map((p) => p[1]) });
-  if (MODELS && stats.fortressAt && shots["attack-hex"]) break;
-  if (round === 3 && !MODELS) await page.screenshot({ path: path.join(OUT, `${LAYOUT}-play.png`) });
-  if (!resumedDone && round === RESUME_ROUND && !MODELS) {
-    // Close the tab mid-turn and reopen: the autosave resumes this turn.
-    const before = JSON.stringify(readState().hexes);
-    await page.close();
-    await open();
-    const resumedLine = logs.find((l) => /save: resumed/.test(l));
-    const after = JSON.stringify(readState().hexes);
-    stats.resumed = { line: resumedLine || null, sameBoard: before === after, round: readState().round, turn: readState().turn };
-    await page.screenshot({ path: path.join(OUT, `${LAYOUT}-resumed.png`) });
-    resumedDone = true;
-  }
-  if (readState().status !== "Playing") break;
-  if (!(await endTurn())) { errors.push(`end turn ${round} did not come back`); break; }
-  stats.rounds = round + 1;
+  const fin = readState();
+  stats.status = fin.status;
+  stats.finalCensus = census(fin);
+  stats.finalRound = fin.round;
+  stats.hexes = fin.land.size;
+  await sleep(1500);
+  if (!MODELS) await page.screenshot({ path: path.join(OUT, `${tag}-end.png`) });
 }
-const fin = readState();
-stats.status = fin.status;
-stats.finalCensus = census(fin);
-stats.finalRound = fin.round;
-await sleep(1500);
-if (!MODELS) await page.screenshot({ path: path.join(OUT, `${LAYOUT}-end.png`) });
-stats.errors = errors.slice(0, 10);
-stats.logTail = logs.filter((l) => /ui: |save: |hud: layout/.test(l)).slice(-12);
-stats.shots = shots;
-writeFileSync(path.join(OUT, MODELS ? "models.json" : `${LAYOUT}-play.json`), JSON.stringify(stats, null, 2));
-console.log(JSON.stringify({ ...stats, timeline: stats.timeline.slice(-5) }, null, 2));
+
+// The title → CAMPAIGN → the level select; returns whether it got there.
+async function toLevels(shot) {
+  if (!(await tapButton("CAMPAIGN"))) return false;
+  const ok = await waitFor(screenIs("levels"), 5000);
+  await sleep(700);
+  if (shot) await page.screenshot({ path: path.join(OUT, shot) });
+  return !!ok;
+}
+// Taps a level cell; true when that level starts.
+async function startCell(n) {
+  const mark = logs.length;
+  if (!(await tapButton(`LEVEL ${n}`))) return false;
+  return waitPlaying(n, mark);
+}
+
+const TIER_FIRSTS = [1, 5, 11, 32];
+if (CAMPAIGN) {
+  const [from, to] = CAMPAIGN;
+  const games = [];
+  const run = { from, to, backend: BACKEND, layout: LAYOUT, ai: stats.ai, steps: [] };
+  const step = (s) => { run.steps.push(s); console.log(JSON.stringify(s)); };
+  await open();
+  const ui0 = last("probe: ui");
+  step({ at: "start", screen: last("probe: screen"), continueOffered: !!ui0.CONTINUE });
+  await page.screenshot({ path: path.join(OUT, "campaign-title.png") });
+  step({ at: "levels-start", ok: await toLevels("levels-start.png") });
+  step({ at: `cell ${from}`, started: await startCell(from) });
+  for (let n = from; n <= to; n++) {
+    stats = newStats(n);
+    await playGame(`level-${n}`);
+    stats.progressLine = logs.find((l) => l.includes(`progress: level ${n} complete`)) || null;
+    games.push(stats);
+    step({ at: `level ${n}`, status: stats.status, rounds: stats.rounds, finalRound: stats.finalRound, hexes: stats.hexes, census: stats.finalCensus, resumed: stats.resumed, progress: !!stats.progressLine });
+    if (stats.status !== "Won") break;
+    if (n < to) {
+      // NEXT on the VICTORY overlay starts the next level in place.
+      const mark = logs.length;
+      const tapped = await tapButton("NEXT");
+      step({ at: `NEXT after ${n}`, tapped, playing: tapped && (await waitPlaying(n + 1, mark)) });
+    }
+    // Reload: progress must survive it; the level select must open the next level.
+    await reopen();
+    const ui = last("probe: ui");
+    const levels = await toLevels(`levels-after-${n}.png`);
+    const check = { at: `levels after ${n}`, screen: last("probe: screen"), continueOffered: !!ui.CONTINUE, levels };
+    const locked = n + 2;
+    if (n < to && !TIER_FIRSTS.includes(locked) && last("probe: ui")[`LEVEL ${locked}`]) {
+      // A locked cell (two ahead) must not start anything.
+      const mark = logs.length;
+      await tapButton(`LEVEL ${locked}`);
+      await sleep(1000);
+      check.lockedCell = { level: locked, stayed: !!screenIs("levels")(), started: logs.slice(mark).some((l) => l.includes('"screen":"playing"')) };
+    }
+    if (n < to) check.nextStarted = await startCell(n + 1);
+    step(check);
+    if (n < to && !check.nextStarted) break;
+  }
+  // The level select in phone emulation, on the same storage (progress).
+  const phone = await browser.newContext({ storageState: await ctx.storageState(), viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, isMobile: true, hasTouch: true });
+  await page.close();
+  touch = true;
+  await open({}, phone);
+  step({ at: "levels-phone", ok: await toLevels("levels-phone.png") });
+  run.games = games.map((g) => ({ ...g, timeline: g.timeline.slice(-3) }));
+  run.errors = errors.slice(0, 10);
+  writeFileSync(path.join(OUT, "campaign.json"), JSON.stringify({ ...run, games }, null, 2));
+  console.log(JSON.stringify({ ...run, steps: undefined }, null, 2));
+} else {
+  await open({ level: LEVEL });
+  stats.started = !!screenIs("playing", LEVEL)();
+  await playGame(LAYOUT);
+  stats.errors = errors.slice(0, 10);
+  stats.logTail = logs.filter((l) => /ui: |save: |hud: layout|progress: /.test(l)).slice(-12);
+  stats.shots = shots;
+  writeFileSync(path.join(OUT, MODELS ? "models.json" : `${LAYOUT}-play.json`), JSON.stringify(stats, null, 2));
+  console.log(JSON.stringify({ ...stats, timeline: stats.timeline.slice(-5) }, null, 2));
+}
 await browser.close();

@@ -753,8 +753,9 @@ rival shows at most 2.4 s of moves); 500 commands per rival turn is the hard sto
 (`ANTIYOY_AI_INSTANT=1`, `?ai=instant`, always in `check.mjs`) plays every rival turn at once. While the rivals move,
 `Command`, `Undo`, `Tray` and `Strength` are refused (E would otherwise end the rival's turn). When the human's turn starts
 (core's `TurnStarted` for the human, on either path) the unit, province, placement and sheet are dropped (I4). The
-difficulty is the level's (level 1: easy) unless `ANTIYOY_AI=<name>` / `?ai=<name>` overrides it. On level 1 the default rivals (Easy)
-play a median of 22–26 commands per rival turn (max 44–51); with the cap at 20 the human waits a mean of 4.2–4.3 s per round
+difficulty is the level's header difficulty (campaign 37, the dev map: Balancer; C4) unless `ANTIYOY_AI=<name>` /
+`?ai=<name>` overrides it. Measured in M5 on the pre-M6 dev map (the same Java 71 board under the TS port's header: 3
+fractions, easy; C4): the default rivals then (Easy) play a median of 22–26 commands per rival turn (max 44–51); with the cap at 20 the human waits a mean of 4.2–4.3 s per round
 (max 4.87 s; with 60 it was 5.7–6.1 s, max 9.73 s). Normal and Balancer play a median of 5–9 commands (max 23), mean wait
 1.25–2.39 s, max 4.12 s; the cap only trims Balancer's longest turns. Reduced motion does not change pacing: the steps are discrete board updates with
 no motion tween. `docs/roadmap.md`, M5 notes.
