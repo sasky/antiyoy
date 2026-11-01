@@ -186,7 +186,7 @@ towers with their Light Tents) and 111 (the human's lone farms) in `pwa/dist-sho
   (V15) after the M8 deploy.
 - Done 2026-10-31 on Cam's word: the four `CLAUDE.md` lines from the M4b plan's Task 3 (`sizes.sh` columns,
   `assets/fonts/subset.sh`, `--features luts` for `ANTIYOY_TONEMAP=agx|tony`, `uv` in Setup).
-- `rust-bevy` was pushed through `f915ddd` on 2026-10-31 (after M4b). Push after each milestone (`git push` from
+- `rust-bevy` was pushed through `b0aa162` on 2026-11-01 (after M6). Push after each milestone (`git push` from
   Cam's prompt; the planning session cannot push).
 - AI turn time (< 100 ms, Budget table): measured in M5 Task 5, see M5 notes.
 - Cam: the M5 exit play-through by hand: a Normal win, and a real fight on Balancer.
