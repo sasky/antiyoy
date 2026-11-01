@@ -107,8 +107,11 @@ The whole delta is wasm: the first_load and all_in deltas equal the wasm_br delt
 Task 2's estimate) and the Task 3 and 4 menu, level-select and progress code (M5's AI and the HUD work since M4b are also in
 it); this build was not split further, since both ceilings hold with room.
 
-**Campaign.** 115 levels ship (Java's campaign converted, decisions C1–C5); three more (Java 107, 148, 151) are excluded for
-`OrphanHex` pending Cam's call (C3, open actions). Each level plays its own header difficulty, as Java does.
+**Campaign.** 118 levels ship (Java's campaign converted, decisions C1–C5). Java 107, 148 and 151, first excluded for
+`OrphanHex`, came back in Task 7 on Cam's C3 call (follow Java: buildings on lone hexes stay unless a split creates the lone
+hex, R20) as levels 72, 111 and 114; Java 109 … 155 moved up by one to three (73–118), levels 1–71 did not move. The size
+and first-frame measurements in these notes were taken with 115 and were not re-run. Each level plays its own header
+difficulty, as Java does.
 
 **Time to first frame** (Task 6; phone 390×844, `THROTTLE=fast4g`, service workers blocked, `errors: []` every run, 25 glb;
 default build `20261101001432-ddefb7f`; three runs per backend and page with `PAGES`):
@@ -159,8 +162,6 @@ dominates. The default `check.mjs` run (no throttling) is clean on both backends
 **Open actions** (not decisions, as of 2026-11-01 after M6):
 - Cam: the M6 hand-played sequence: from the title with fresh storage, CAMPAIGN → levels 1 to 5 in order (NEXT after
   each win, a reload in between), judging size, difficulty and feel against the scripted run in the M6 notes.
-- Cam: decision C3 on the three levels excluded for `OrphanHex` (Java 107, 148, 151): keep them out (now), have the
-  converter strip the lone buildings (spec over Java; 118 ship), or let core accept them (a core change).
 - Cam: a hand-played win on desktop (`pwa/serve.sh`) and in Chrome phone emulation; the real notched-phone pass
   (V15) after the M8 deploy.
 - Done 2026-10-31 on Cam's word: the four `CLAUDE.md` lines from the M4b plan's Task 3 (`sizes.sh` columns,

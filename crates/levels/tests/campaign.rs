@@ -12,8 +12,8 @@ use antiyoy_levels::{
 };
 use std::collections::BTreeMap;
 
-/// Java 3 … 155 minus the six exclusions (C3).
-const INCLUDED: u32 = 115;
+/// Java 3 … 155 with an authored string, minus the three exclusions (C3).
+const INCLUDED: u32 = 118;
 
 fn check(state: &State, ctx: &str) {
     if let Err(v) = invariants::check(state) {
@@ -68,9 +68,9 @@ fn every_campaign_level_loads_and_is_valid() {
     }
 }
 
-/// Every tenth level, the largest and one with 11 fractions play 50 rounds of
-/// random legal moves with the invariants checked after every command (5 rounds
-/// under debug).
+/// Every tenth level, the largest, one with 11 fractions and the three with buildings
+/// on lone hexes (Java 107, 148, 151; decision R20) play 50 rounds of random legal moves
+/// with the invariants checked after every command (5 rounds under debug).
 #[test]
 fn campaign_sample_plays_fifty_rounds() {
     let rounds = if cfg!(debug_assertions) { 5 } else { 50 };
@@ -78,6 +78,9 @@ fn campaign_sample_plays_fifty_rounds() {
     let mut sample: Vec<&LevelInfo> = levels.iter().filter(|l| l.number % 10 == 0).collect();
     sample.push(levels.iter().max_by_key(|l| l.hexes).unwrap());
     sample.push(levels.iter().find(|l| l.fractions == 11).unwrap());
+    for java_index in [107, 148, 151] {
+        sample.push(levels.iter().find(|l| l.java_index == java_index).unwrap());
+    }
     for info in sample {
         let (_, mut state) = loaded(info);
         let mut ai = RandomAi::new(info.number as u64 ^ 0x5EED);

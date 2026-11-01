@@ -1,0 +1,289 @@
+{
+  "name": "Level 117",
+  "description": "Antiyoy campaign level 154",
+  "width": 15,
+  "height": 7,
+  "fractionsQuantity": 11,
+  "difficulty": "balancer",
+  "fogOfWar": false,
+  "hexes": [
+    {
+      "i1": 5,
+      "i2": 1,
+      "fraction": 9,
+      "object": "town"
+    },
+    {
+      "i1": 4,
+      "i2": 2,
+      "fraction": 9,
+      "object": "farm"
+    },
+    {
+      "i1": 5,
+      "i2": 2,
+      "fraction": 9,
+      "object": "farm"
+    },
+    {
+      "i1": 9,
+      "i2": 5,
+      "fraction": 4,
+      "object": "town"
+    },
+    {
+      "i1": 9,
+      "i2": 4,
+      "fraction": 4,
+      "object": "farm"
+    },
+    {
+      "i1": 10,
+      "i2": 4,
+      "fraction": 4,
+      "object": "farm"
+    },
+    {
+      "i1": 9,
+      "i2": 0,
+      "fraction": 2,
+      "object": "farm"
+    },
+    {
+      "i1": 10,
+      "i2": 0,
+      "fraction": 2,
+      "object": "none"
+    },
+    {
+      "i1": 11,
+      "i2": 0,
+      "fraction": 2,
+      "object": "none"
+    },
+    {
+      "i1": 12,
+      "i2": 0,
+      "fraction": 2,
+      "object": "none"
+    },
+    {
+      "i1": 13,
+      "i2": 0,
+      "fraction": 2,
+      "object": "none"
+    },
+    {
+      "i1": 14,
+      "i2": 0,
+      "fraction": 2,
+      "object": "town"
+    },
+    {
+      "i1": 0,
+      "i2": 6,
+      "fraction": 0,
+      "object": "town"
+    },
+    {
+      "i1": 1,
+      "i2": 6,
+      "fraction": 0,
+      "object": "none"
+    },
+    {
+      "i1": 2,
+      "i2": 6,
+      "fraction": 0,
+      "object": "none"
+    },
+    {
+      "i1": 3,
+      "i2": 6,
+      "fraction": 0,
+      "object": "none"
+    },
+    {
+      "i1": 4,
+      "i2": 6,
+      "fraction": 0,
+      "object": "none"
+    },
+    {
+      "i1": 5,
+      "i2": 6,
+      "fraction": 0,
+      "object": "farm"
+    },
+    {
+      "i1": 9,
+      "i2": 1,
+      "fraction": 7,
+      "object": "none"
+    },
+    {
+      "i1": 10,
+      "i2": 1,
+      "fraction": 7,
+      "object": "tower"
+    },
+    {
+      "i1": 11,
+      "i2": 1,
+      "fraction": 7,
+      "object": "none"
+    },
+    {
+      "i1": 12,
+      "i2": 1,
+      "fraction": 7,
+      "object": "tower"
+    },
+    {
+      "i1": 13,
+      "i2": 1,
+      "fraction": 7,
+      "object": "none"
+    },
+    {
+      "i1": 1,
+      "i2": 5,
+      "fraction": 7,
+      "object": "none"
+    },
+    {
+      "i1": 2,
+      "i2": 5,
+      "fraction": 7,
+      "object": "tower"
+    },
+    {
+      "i1": 3,
+      "i2": 5,
+      "fraction": 7,
+      "object": "none"
+    },
+    {
+      "i1": 4,
+      "i2": 5,
+      "fraction": 7,
+      "object": "tower"
+    },
+    {
+      "i1": 5,
+      "i2": 5,
+      "fraction": 7,
+      "object": "none"
+    },
+    {
+      "i1": 9,
+      "i2": 3,
+      "fraction": 7,
+      "object": "none"
+    },
+    {
+      "i1": 10,
+      "i2": 3,
+      "fraction": 7,
+      "object": "tower"
+    },
+    {
+      "i1": 11,
+      "i2": 3,
+      "fraction": 7,
+      "object": "palm"
+    },
+    {
+      "i1": 3,
+      "i2": 3,
+      "fraction": 7,
+      "object": "palm"
+    },
+    {
+      "i1": 4,
+      "i2": 3,
+      "fraction": 7,
+      "object": "tower"
+    },
+    {
+      "i1": 5,
+      "i2": 3,
+      "fraction": 7,
+      "object": "none"
+    },
+    {
+      "i1": 11,
+      "i2": 2,
+      "fraction": 10,
+      "object": "none"
+    },
+    {
+      "i1": 12,
+      "i2": 2,
+      "fraction": 10,
+      "object": "none"
+    },
+    {
+      "i1": 10,
+      "i2": 2,
+      "fraction": 10,
+      "object": "farm"
+    },
+    {
+      "i1": 9,
+      "i2": 2,
+      "fraction": 10,
+      "object": "town"
+    },
+    {
+      "i1": 2,
+      "i2": 4,
+      "fraction": 3,
+      "object": "none"
+    },
+    {
+      "i1": 3,
+      "i2": 4,
+      "fraction": 3,
+      "object": "none"
+    },
+    {
+      "i1": 4,
+      "i2": 4,
+      "fraction": 3,
+      "object": "farm"
+    },
+    {
+      "i1": 5,
+      "i2": 4,
+      "fraction": 3,
+      "object": "town"
+    },
+    {
+      "i1": 6,
+      "i2": 4,
+      "fraction": 7,
+      "object": "palm"
+    },
+    {
+      "i1": 8,
+      "i2": 2,
+      "fraction": 7,
+      "object": "palm"
+    },
+    {
+      "i1": 7,
+      "i2": 3,
+      "fraction": 7,
+      "object": "tower"
+    }
+  ],
+  "source": {
+    "javaIndex": 154,
+    "encoding": "level_code",
+    "notes": [
+      "map_name: 154",
+      "real_money_ignored"
+    ]
+  }
+}

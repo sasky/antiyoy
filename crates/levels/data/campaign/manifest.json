@@ -939,9 +939,10 @@
     "notes": []
   },
   {
+    "number": 72,
     "javaIndex": 107,
+    "file": "072.json",
     "tier": "expert",
-    "excluded": "invariants: OrphanHex: building Tower on orphan Coord { i1: 2, i2: 12 }; OrphanHex: building Tower on orphan Coord { i1: 5, i2: 6 }; OrphanHex: building Tower on orphan Coord { i1: 6, i2: 16 }; OrphanHex: building Tower on orphan Coord { i1: 12, i2: 13 }; OrphanHex: building Tower on orphan Coord { i1: 13, i2: 2 }; OrphanHex: building Tower on orphan Coord { i1: 16, i2: 5 }",
     "difficulty": "balancer",
     "fractions": 7,
     "hexes": 118,
@@ -963,9 +964,9 @@
     "notes": []
   },
   {
-    "number": 72,
+    "number": 73,
     "javaIndex": 109,
-    "file": "072.json",
+    "file": "073.json",
     "tier": "expert",
     "difficulty": "balancer",
     "fractions": 7,
@@ -976,9 +977,9 @@
     "notes": []
   },
   {
-    "number": 73,
+    "number": 74,
     "javaIndex": 110,
-    "file": "073.json",
+    "file": "074.json",
     "tier": "expert",
     "difficulty": "balancer",
     "fractions": 7,
@@ -989,9 +990,9 @@
     "notes": []
   },
   {
-    "number": 74,
+    "number": 75,
     "javaIndex": 111,
-    "file": "074.json",
+    "file": "075.json",
     "tier": "expert",
     "difficulty": "balancer",
     "fractions": 7,
@@ -1002,9 +1003,9 @@
     "notes": []
   },
   {
-    "number": 75,
+    "number": 76,
     "javaIndex": 112,
-    "file": "075.json",
+    "file": "076.json",
     "tier": "expert",
     "difficulty": "balancer",
     "fractions": 7,
@@ -1015,9 +1016,9 @@
     "notes": []
   },
   {
-    "number": 76,
+    "number": 77,
     "javaIndex": 113,
-    "file": "076.json",
+    "file": "077.json",
     "tier": "expert",
     "difficulty": "balancer",
     "fractions": 7,
@@ -1028,9 +1029,9 @@
     "notes": []
   },
   {
-    "number": 77,
+    "number": 78,
     "javaIndex": 114,
-    "file": "077.json",
+    "file": "078.json",
     "tier": "expert",
     "difficulty": "balancer",
     "fractions": 7,
@@ -1041,9 +1042,9 @@
     "notes": []
   },
   {
-    "number": 78,
+    "number": 79,
     "javaIndex": 115,
-    "file": "078.json",
+    "file": "079.json",
     "tier": "expert",
     "difficulty": "balancer",
     "fractions": 7,
@@ -1054,9 +1055,9 @@
     "notes": []
   },
   {
-    "number": 79,
+    "number": 80,
     "javaIndex": 116,
-    "file": "079.json",
+    "file": "080.json",
     "tier": "expert",
     "difficulty": "balancer",
     "fractions": 7,
@@ -1067,9 +1068,9 @@
     "notes": []
   },
   {
-    "number": 80,
+    "number": 81,
     "javaIndex": 117,
-    "file": "080.json",
+    "file": "081.json",
     "tier": "expert",
     "difficulty": "balancer",
     "fractions": 7,
@@ -1080,9 +1081,9 @@
     "notes": []
   },
   {
-    "number": 81,
+    "number": 82,
     "javaIndex": 118,
-    "file": "081.json",
+    "file": "082.json",
     "tier": "expert",
     "difficulty": "balancer",
     "fractions": 7,
@@ -1093,9 +1094,9 @@
     "notes": []
   },
   {
-    "number": 82,
+    "number": 83,
     "javaIndex": 119,
-    "file": "082.json",
+    "file": "083.json",
     "tier": "expert",
     "difficulty": "balancer",
     "fractions": 7,
@@ -1106,9 +1107,9 @@
     "notes": []
   },
   {
-    "number": 83,
+    "number": 84,
     "javaIndex": 120,
-    "file": "083.json",
+    "file": "084.json",
     "tier": "expert",
     "difficulty": "balancer",
     "fractions": 7,
@@ -1121,9 +1122,9 @@
     ]
   },
   {
-    "number": 84,
+    "number": 85,
     "javaIndex": 121,
-    "file": "084.json",
+    "file": "085.json",
     "tier": "expert",
     "difficulty": "balancer",
     "fractions": 7,
@@ -1136,9 +1137,9 @@
     ]
   },
   {
-    "number": 85,
+    "number": 86,
     "javaIndex": 122,
-    "file": "085.json",
+    "file": "086.json",
     "tier": "expert",
     "difficulty": "balancer",
     "fractions": 7,
@@ -1151,9 +1152,9 @@
     ]
   },
   {
-    "number": 86,
+    "number": 87,
     "javaIndex": 123,
-    "file": "086.json",
+    "file": "087.json",
     "tier": "expert",
     "difficulty": "balancer",
     "fractions": 7,
@@ -1166,9 +1167,9 @@
     ]
   },
   {
-    "number": 87,
+    "number": 88,
     "javaIndex": 124,
-    "file": "087.json",
+    "file": "088.json",
     "tier": "expert",
     "difficulty": "balancer",
     "fractions": 8,
@@ -1181,9 +1182,9 @@
     ]
   },
   {
-    "number": 88,
+    "number": 89,
     "javaIndex": 125,
-    "file": "088.json",
+    "file": "089.json",
     "tier": "expert",
     "difficulty": "balancer",
     "fractions": 7,
@@ -1196,9 +1197,9 @@
     ]
   },
   {
-    "number": 89,
+    "number": 90,
     "javaIndex": 126,
-    "file": "089.json",
+    "file": "090.json",
     "tier": "expert",
     "difficulty": "balancer",
     "fractions": 11,
@@ -1211,9 +1212,9 @@
     ]
   },
   {
-    "number": 90,
+    "number": 91,
     "javaIndex": 127,
-    "file": "090.json",
+    "file": "091.json",
     "tier": "expert",
     "difficulty": "balancer",
     "fractions": 11,
@@ -1226,9 +1227,9 @@
     ]
   },
   {
-    "number": 91,
+    "number": 92,
     "javaIndex": 128,
-    "file": "091.json",
+    "file": "092.json",
     "tier": "expert",
     "difficulty": "balancer",
     "fractions": 11,
@@ -1241,9 +1242,9 @@
     ]
   },
   {
-    "number": 92,
+    "number": 93,
     "javaIndex": 129,
-    "file": "092.json",
+    "file": "093.json",
     "tier": "expert",
     "difficulty": "balancer",
     "fractions": 11,
@@ -1256,9 +1257,9 @@
     ]
   },
   {
-    "number": 93,
+    "number": 94,
     "javaIndex": 130,
-    "file": "093.json",
+    "file": "094.json",
     "tier": "expert",
     "difficulty": "balancer",
     "fractions": 11,
@@ -1271,9 +1272,9 @@
     ]
   },
   {
-    "number": 94,
+    "number": 95,
     "javaIndex": 131,
-    "file": "094.json",
+    "file": "095.json",
     "tier": "expert",
     "difficulty": "balancer",
     "fractions": 11,
@@ -1286,9 +1287,9 @@
     ]
   },
   {
-    "number": 95,
+    "number": 96,
     "javaIndex": 132,
-    "file": "095.json",
+    "file": "096.json",
     "tier": "expert",
     "difficulty": "balancer",
     "fractions": 11,
@@ -1315,9 +1316,9 @@
     ]
   },
   {
-    "number": 96,
+    "number": 97,
     "javaIndex": 134,
-    "file": "096.json",
+    "file": "097.json",
     "tier": "expert",
     "difficulty": "balancer",
     "fractions": 11,
@@ -1330,9 +1331,9 @@
     ]
   },
   {
-    "number": 97,
+    "number": 98,
     "javaIndex": 135,
-    "file": "097.json",
+    "file": "098.json",
     "tier": "expert",
     "difficulty": "balancer",
     "fractions": 11,
@@ -1345,9 +1346,9 @@
     ]
   },
   {
-    "number": 98,
+    "number": 99,
     "javaIndex": 136,
-    "file": "098.json",
+    "file": "099.json",
     "tier": "expert",
     "difficulty": "master",
     "fractions": 11,
@@ -1361,9 +1362,9 @@
     ]
   },
   {
-    "number": 99,
+    "number": 100,
     "javaIndex": 137,
-    "file": "099.json",
+    "file": "100.json",
     "tier": "expert",
     "difficulty": "master",
     "fractions": 11,
@@ -1377,9 +1378,9 @@
     ]
   },
   {
-    "number": 100,
+    "number": 101,
     "javaIndex": 138,
-    "file": "100.json",
+    "file": "101.json",
     "tier": "expert",
     "difficulty": "master",
     "fractions": 11,
@@ -1393,9 +1394,9 @@
     ]
   },
   {
-    "number": 101,
+    "number": 102,
     "javaIndex": 139,
-    "file": "101.json",
+    "file": "102.json",
     "tier": "expert",
     "difficulty": "balancer",
     "fractions": 11,
@@ -1409,9 +1410,9 @@
     ]
   },
   {
-    "number": 102,
+    "number": 103,
     "javaIndex": 140,
-    "file": "102.json",
+    "file": "103.json",
     "tier": "expert",
     "difficulty": "master",
     "fractions": 11,
@@ -1425,9 +1426,9 @@
     ]
   },
   {
-    "number": 103,
+    "number": 104,
     "javaIndex": 141,
-    "file": "103.json",
+    "file": "104.json",
     "tier": "expert",
     "difficulty": "master",
     "fractions": 11,
@@ -1441,9 +1442,9 @@
     ]
   },
   {
-    "number": 104,
+    "number": 105,
     "javaIndex": 142,
-    "file": "104.json",
+    "file": "105.json",
     "tier": "expert",
     "difficulty": "master",
     "fractions": 11,
@@ -1457,9 +1458,9 @@
     ]
   },
   {
-    "number": 105,
+    "number": 106,
     "javaIndex": 143,
-    "file": "105.json",
+    "file": "106.json",
     "tier": "expert",
     "difficulty": "master",
     "fractions": 11,
@@ -1473,9 +1474,9 @@
     ]
   },
   {
-    "number": 106,
+    "number": 107,
     "javaIndex": 144,
-    "file": "106.json",
+    "file": "107.json",
     "tier": "expert",
     "difficulty": "master",
     "fractions": 11,
@@ -1489,9 +1490,9 @@
     ]
   },
   {
-    "number": 107,
+    "number": 108,
     "javaIndex": 145,
-    "file": "107.json",
+    "file": "108.json",
     "tier": "expert",
     "difficulty": "balancer",
     "fractions": 11,
@@ -1505,9 +1506,9 @@
     ]
   },
   {
-    "number": 108,
+    "number": 109,
     "javaIndex": 146,
-    "file": "108.json",
+    "file": "109.json",
     "tier": "expert",
     "difficulty": "master",
     "fractions": 11,
@@ -1521,9 +1522,9 @@
     ]
   },
   {
-    "number": 109,
+    "number": 110,
     "javaIndex": 147,
-    "file": "109.json",
+    "file": "110.json",
     "tier": "expert",
     "difficulty": "master",
     "fractions": 11,
@@ -1537,9 +1538,10 @@
     ]
   },
   {
+    "number": 111,
     "javaIndex": 148,
+    "file": "111.json",
     "tier": "expert",
-    "excluded": "invariants: OrphanHex: building Farm on orphan Coord { i1: 10, i2: 4 }; OrphanHex: building Farm on orphan Coord { i1: 10, i2: 6 }; OrphanHex: building Farm on orphan Coord { i1: 10, i2: 8 }; OrphanHex: building Farm on orphan Coord { i1: 12, i2: 4 }",
     "difficulty": "master",
     "fractions": 11,
     "hexes": 278,
@@ -1552,9 +1554,9 @@
     ]
   },
   {
-    "number": 110,
+    "number": 112,
     "javaIndex": 149,
-    "file": "110.json",
+    "file": "112.json",
     "tier": "expert",
     "difficulty": "master",
     "fractions": 11,
@@ -1568,9 +1570,9 @@
     ]
   },
   {
-    "number": 111,
+    "number": 113,
     "javaIndex": 150,
-    "file": "111.json",
+    "file": "113.json",
     "tier": "expert",
     "difficulty": "master",
     "fractions": 11,
@@ -1584,9 +1586,10 @@
     ]
   },
   {
+    "number": 114,
     "javaIndex": 151,
+    "file": "114.json",
     "tier": "expert",
-    "excluded": "invariants: OrphanHex: building Farm on orphan Coord { i1: 3, i2: 6 }; OrphanHex: building Farm on orphan Coord { i1: 4, i2: 4 }; OrphanHex: building Farm on orphan Coord { i1: 4, i2: 7 }; OrphanHex: building Farm on orphan Coord { i1: 6, i2: 3 }; OrphanHex: building Farm on orphan Coord { i1: 6, i2: 6 }; OrphanHex: building Farm on orphan Coord { i1: 7, i2: 4 }",
     "difficulty": "master",
     "fractions": 11,
     "hexes": 60,
@@ -1599,9 +1602,9 @@
     ]
   },
   {
-    "number": 112,
+    "number": 115,
     "javaIndex": 152,
-    "file": "112.json",
+    "file": "115.json",
     "tier": "expert",
     "difficulty": "master",
     "fractions": 11,
@@ -1615,9 +1618,9 @@
     ]
   },
   {
-    "number": 113,
+    "number": 116,
     "javaIndex": 153,
-    "file": "113.json",
+    "file": "116.json",
     "tier": "expert",
     "difficulty": "master",
     "fractions": 11,
@@ -1631,9 +1634,9 @@
     ]
   },
   {
-    "number": 114,
+    "number": 117,
     "javaIndex": 154,
-    "file": "114.json",
+    "file": "117.json",
     "tier": "expert",
     "difficulty": "balancer",
     "fractions": 11,
@@ -1647,9 +1650,9 @@
     ]
   },
   {
-    "number": 115,
+    "number": 118,
     "javaIndex": 155,
-    "file": "115.json",
+    "file": "118.json",
     "tier": "expert",
     "difficulty": "balancer",
     "fractions": 11,
