@@ -91,6 +91,23 @@ JS glue + wasm.br + models), which is what the byte ceilings apply to, like for 
 and icons, everything the first frame waits for and is what the 10 s ceiling judges together with `check.mjs`'s
 `transferBytes`.
 
+### M6 notes (2026-11-01)
+
+| Measure | WebGPU | WebGL2 | Budget |
+|---|---|---|---|
+| wasm raw / brotli | 21,425,831 / 3,967,446 B (20.43 / 3.78 MB) | 23,003,906 / 4,439,030 B (21.94 / 4.23 MB) | in first-load |
+| first_load (a model counts its `.br`) | 4,135,086 B (3.94 MB) | 4,600,651 B (4.39 MB) | ≤ 4,681,055 B / ≤ 5,260,946 B: **met**, 545,969 B / 660,295 B under |
+| first_load, M3 definition (raw `.glb`, +224,784 B) | 4,359,870 B (4.16 MB) | 4,825,435 B (4.60 MB) | **met**, 321,185 B / 435,511 B under |
+| all_in (first_load + fonts br + @3x icons) | 4,225,146 B (4.03 MB) | 4,690,711 B (4.47 MB) | none |
+| delta vs M4b, first_load = wasm_br = all_in | +117,684 B (+2.9 %) | +119,858 B (+2.8 %) | none |
+| wasm raw delta vs M4b | +1,430,753 B | +1,429,764 B | none |
+
+Levels embedded (decisions D5). Build `20261031235956-28527d1` (`pwa/build.sh`, `pwa/sizes.sh`; HEAD at Task 4, 115 levels).
+The whole delta is wasm: the first_load and all_in deltas equal the wasm_br deltas to the byte (shell, glue, models, fonts and icons did not move). The wasm delta covers the 115 embedded levels (about 65 KB brotli,
+Task 2's estimate) and the Task 3 and 4 menu, level-select and progress code (M5's AI and the HUD work since M4b are also in
+it); this build was not split further, since both ceilings hold with room. `check.mjs` and the 10 s time to first frame were
+not re-run for this task (the title-screen deep link lands in Task 6, which re-measures both).
+
 ## Open decisions
 
 - None open. The HUD pivot (MVP-2) was decided 2026-10-31: Bevy UI stays (`docs/decisions.md` H13; the M4 HUD
